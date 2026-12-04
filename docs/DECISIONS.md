@@ -49,8 +49,22 @@
 | Python 3.13 через `py -3.13` (`python` в PATH = 3.5, не использовать) | ✅ |
 | JDK 17.0.12 в PATH; JAVA_HOME = LibericaJDK-11 | ⚠️ поправить до Спринта 3 |
 | Android SDK / adb | ❌ отсутствует, нужно до Спринта 3 |
-| MSVC C++ tools + Windows SDK | ❌ отсутствуют; установка вручную пользователем (VS Installer → Desktop development with C++). До установки Rust-код не компилируется/не тестируется |
+| MSVC C++ tools + Windows SDK | ✅ установлены пользователем вручную 2026-12-04: MSVC 14.52.37025 + Windows SDK 10.0.26100.0 (проверены файлы на диске, не только реестр) |
 
 ## 5. Статус спринтов
 
-- Спринт 0: в работе с 2026-12-04.
+- Спринт 0: ЗАКРЫТ 2026-12-04. Коммиты 09cb3e0 (docs+frontend), 132620f (Rust+CI), закрывающий коммит (CHANGELOG+DECISIONS). DoD: Windows-сборка ✅ (cargo build --workspace), темы/сайдбар персистентны ✅ (stores + browser-smoke), CLI config работает ✅ (smoke incl env/exit codes); тесты 19/19, clippy -D warnings ✅, fmt ✅. Linux-сборка — НЕ проверена (CI/VM, git remote нет); GUI runtime локально не запускался.
+- Спринт 1: не начат; старт по явному подтверждению пользователя.
+
+## 6. Disposition кросс-ревью Спринта 0 (deepseek-v4-pro, 2026-12-04)
+
+- F1/F2 (blocker/major, sqlx): исправлено — feature `macros`+`migrate` (проверено по docs.rs и исходникам sqlx-core 0.8.6 локально); `ensure_migrations_table()` перед `list_applied_migrations()` (в 0.8.6 без аргументов); detection первого запуска по существованию файла ДО connect; тест бэкапа проверяет pre-migration snapshot.
+- F3/F4 (major, config-пути): исправлено — GUI set_config вызывает cli_logic::config_set и перечитывает state; init персистит только config+flags, env не записывается.
+- F5 (major, wizard-ключи): частично отклонено — ключи frontend совпадают с whitelist core; реально исправлено: тема wizard теперь пишется в config (паритет CLI).
+- F6 (clippy): исправлено (derivable Default и пр. по фактическому выводу clippy).
+- F7 (VACUUM INTO injection): исправлено экранированием одинарных кавычек.
+- F8 (env race в тестах): mutex ENV_LOCK в env-тесте.
+- F9 (xtask npm cwd): исправлено current_dir("gui").
+- F10 (tauri beforeDevCommand cwd): отклонено как непроверенное — стандартный шаблон Tauri 2 исполняет beforeDevCommand из gui/; проверить при первом `tauri dev`.
+- F11 (CSP null): принято как осознанный риск спринта 0 (dev-shell); ужесточение CSP — спринт 8.
+- F12 (favicon): неактуально — inline data-URI в index.html.
