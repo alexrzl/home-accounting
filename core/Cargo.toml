@@ -12,6 +12,9 @@ sqlx.workspace = true
 chrono.workspace = true
 thiserror.workspace = true
 async-trait.workspace = true
+uuid.workspace = true
+reqwest.workspace = true
+quick-xml.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

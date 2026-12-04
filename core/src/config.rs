@@ -194,7 +194,7 @@ impl Config {
             self.general.theme = v.to_string();
         }
         if let Some(v) = base_currency {
-            self.general.base_currency = v.to_string();
+            self.general.base_currency = v.to_ascii_uppercase();
         }
     }
 
@@ -244,7 +244,13 @@ impl Config {
         match canonical {
             "general.language" => self.general.language = value.to_string(),
             "general.theme" => self.general.theme = value.to_string(),
-            "general.base_currency" => self.general.base_currency = value.to_string(),
+            "general.base_currency" => {
+                let normalized = value.to_ascii_uppercase();
+                if normalized.len() != 3 || !normalized.chars().all(|c| c.is_ascii_alphabetic()) {
+                    return Err(invalid());
+                }
+                self.general.base_currency = normalized;
+            }
             "general.first_run_done" => {
                 self.general.first_run_done = value.parse().map_err(|_| invalid())?;
             }

@@ -1,5 +1,12 @@
+pub mod accounts;
+pub mod categories;
 pub mod cli_logic;
 pub mod config;
 pub mod db;
+pub mod export;
 pub mod money;
+pub mod payees;
+pub mod rates;
+pub mod tags;
+pub mod transactions;
 pub mod update;

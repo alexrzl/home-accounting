@@ -1,4 +1,27 @@
 import { invoke } from '@tauri-apps/api/core'
+import { mock } from './mock'
+
+export { errorMessage } from './types'
+import type {
+  AccountAddInput,
+  AccountDto,
+  AccountUpdateInput,
+  BalancesDto,
+  CategoryAddInput,
+  CategoryDto,
+  CategoryUpdateInput,
+  NewTxn,
+  PayeeAddInput,
+  PayeeDto,
+  PayeeUpdateInput,
+  RateDto,
+  RateSetInput,
+  TagDto,
+  TransferInput,
+  TxnDto,
+  TxnFilter,
+  TxnUpdateInput,
+} from './types'
 
 export interface AppConfig {
   language: string
@@ -65,4 +88,151 @@ export async function setConfig(key: ConfigKey, value: string): Promise<void> {
   const record = readMock()
   record[key] = value
   writeMock(record)
+}
+
+export async function accountsList(): Promise<AccountDto[]> {
+  return isTauri() ? invoke<AccountDto[]>('accounts_list', {}) : mock.accountsList()
+}
+
+export async function accountAdd(input: AccountAddInput): Promise<AccountDto> {
+  return isTauri() ? invoke<AccountDto>('account_add', { input }) : mock.accountAdd(input)
+}
+
+export async function accountUpdate(input: AccountUpdateInput): Promise<void> {
+  if (isTauri()) {
+    await invoke('account_update', { input })
+    return
+  }
+  mock.accountUpdate(input)
+}
+
+export async function categoriesList(): Promise<CategoryDto[]> {
+  return isTauri() ? invoke<CategoryDto[]>('categories_list', {}) : mock.categoriesList()
+}
+
+export async function categoryAdd(input: CategoryAddInput): Promise<CategoryDto> {
+  return isTauri() ? invoke<CategoryDto>('category_add', { input }) : mock.categoryAdd(input)
+}
+
+export async function categoryUpdate(input: CategoryUpdateInput): Promise<void> {
+  if (isTauri()) {
+    await invoke('category_update', { input })
+    return
+  }
+  mock.categoryUpdate(input)
+}
+
+export async function categoryDelete(id: string): Promise<void> {
+  if (isTauri()) {
+    await invoke('category_delete', { id })
+    return
+  }
+  mock.categoryDelete(id)
+}
+
+export async function tagsList(): Promise<TagDto[]> {
+  return isTauri() ? invoke<TagDto[]>('tags_list', {}) : mock.tagsList()
+}
+
+export async function tagAdd(name: string): Promise<TagDto> {
+  return isTauri() ? invoke<TagDto>('tag_add', { name }) : mock.tagAdd(name)
+}
+
+export async function tagUpdate(id: string, name: string): Promise<TagDto> {
+  return isTauri() ? invoke<TagDto>('tag_update', { id, name }) : mock.tagUpdate(id, name)
+}
+
+export async function tagDelete(id: string): Promise<void> {
+  if (isTauri()) {
+    await invoke('tag_delete', { id })
+    return
+  }
+  mock.tagDelete(id)
+}
+
+export async function payeesList(): Promise<PayeeDto[]> {
+  return isTauri() ? invoke<PayeeDto[]>('payees_list', {}) : mock.payeesList()
+}
+
+export async function payeeAdd(input: PayeeAddInput): Promise<PayeeDto> {
+  return isTauri() ? invoke<PayeeDto>('payee_add', { input }) : mock.payeeAdd(input)
+}
+
+export async function payeeUpdate(input: PayeeUpdateInput): Promise<void> {
+  if (isTauri()) {
+    await invoke('payee_update', { input })
+    return
+  }
+  mock.payeeUpdate(input)
+}
+
+export async function payeeDelete(id: string): Promise<void> {
+  if (isTauri()) {
+    await invoke('payee_delete', { id })
+    return
+  }
+  mock.payeeDelete(id)
+}
+
+export async function transactionsList(filter: TxnFilter): Promise<TxnDto[]> {
+  return isTauri() ? invoke<TxnDto[]>('transactions_list', { filter }) : mock.transactionsList(filter)
+}
+
+export async function transactionAdd(input: NewTxn): Promise<TxnDto> {
+  return isTauri() ? invoke<TxnDto>('transaction_add', { input }) : mock.transactionAdd(input)
+}
+
+export async function transferAdd(input: TransferInput): Promise<TxnDto[]> {
+  return isTauri() ? invoke<TxnDto[]>('transfer_add', { input }) : mock.transferAdd(input)
+}
+
+export async function transactionUpdate(input: TxnUpdateInput): Promise<void> {
+  if (isTauri()) {
+    await invoke('transaction_update', { input })
+    return
+  }
+  mock.transactionUpdate(input)
+}
+
+export async function transactionsDelete(ids: string[]): Promise<void> {
+  if (isTauri()) {
+    await invoke('transactions_delete', { ids })
+    return
+  }
+  mock.transactionsDelete(ids)
+}
+
+export async function transactionsSetCategory(
+  ids: string[],
+  categoryId: string | null,
+): Promise<void> {
+  if (isTauri()) {
+    await invoke('transactions_set_category', { ids, category_id: categoryId })
+    return
+  }
+  mock.transactionsSetCategory(ids, categoryId)
+}
+
+export async function ratesList(date: string | null): Promise<RateDto[]> {
+  return isTauri() ? invoke<RateDto[]>('rates_list', { date }) : mock.ratesList(date)
+}
+
+export async function ratesFetch(date: string | null): Promise<RateDto[]> {
+  return isTauri() ? invoke<RateDto[]>('rates_fetch', { date }) : mock.ratesFetch(date)
+}
+
+export async function rateSet(input: RateSetInput): Promise<void> {
+  if (isTauri()) {
+    await invoke('rate_set', { input })
+    return
+  }
+  mock.rateSet(input)
+}
+
+export async function exportCsv(filter: TxnFilter): Promise<string> {
+  return isTauri() ? invoke<string>('export_csv', { filter }) : mock.exportCsv(filter)
+}
+
+export async function balances(date: string | null = null): Promise<BalancesDto> {
+  return isTauri() ? invoke<BalancesDto>('balances', { date }) : mock.balances(date)
 }

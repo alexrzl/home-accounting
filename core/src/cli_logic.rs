@@ -10,6 +10,22 @@ pub enum CoreError {
     Config(#[from] ConfigError),
     #[error(transparent)]
     Db(#[from] DbError),
+    #[error("io error: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("json error: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error(transparent)]
+    Accounts(#[from] crate::accounts::AccountsError),
+    #[error(transparent)]
+    Rates(#[from] crate::rates::RatesError),
+    #[error(transparent)]
+    Transactions(#[from] crate::transactions::TransactionsError),
+    #[error(transparent)]
+    Categories(#[from] crate::categories::CategoriesError),
+    #[error(transparent)]
+    Tags(#[from] crate::tags::TagsError),
+    #[error(transparent)]
+    Payees(#[from] crate::payees::PayeesError),
 }
 
 #[derive(Debug, Default, Clone)]
@@ -30,6 +46,7 @@ pub async fn init(data_dir: &Path, options: InitOptions) -> Result<Config, CoreE
     config.save(data_dir)?;
     config.apply_env();
     let pool = crate::db::open(data_dir).await?;
+    crate::accounts::ensure_household(&pool, &config.general.base_currency).await?;
     pool.close().await;
     Ok(config)
 }

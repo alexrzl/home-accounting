@@ -10,6 +10,8 @@ export const navItems: NavItem[] = [
   { path: '/accounts', label: 'Счета', shortLabel: 'Счета', symbol: '▤' },
   { path: '/transactions', label: 'Операции', shortLabel: 'Операции', symbol: '⇄' },
   { path: '/categories', label: 'Категории', shortLabel: 'Категории', symbol: '❖' },
+  { path: '/directory', label: 'Справочники', shortLabel: 'Справочники', symbol: '⚏' },
+  { path: '/rates', label: 'Курсы валют', shortLabel: 'Курсы', symbol: '¤' },
   { path: '/budgets', label: 'Бюджеты', shortLabel: 'Бюджеты', symbol: '◔' },
   { path: '/reports', label: 'Отчёты', shortLabel: 'Отчёты', symbol: '◫' },
   { path: '/settings', label: 'Настройки', shortLabel: 'Настройки', symbol: '⚙' },

@@ -15,3 +15,4 @@ finance-core.workspace = true
 tauri.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sqlx.workspace = true

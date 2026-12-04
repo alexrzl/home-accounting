@@ -25,6 +25,14 @@ pub fn convert(amount: f64, rate: f64, target_currency: &str) -> f64 {
     round_amount(amount * rate, target_currency)
 }
 
+/// fx_rate хранится с 8 знаками (DECISIONS §2.5): HALF_UP с epsilon в scaled-домене.
+pub fn round_rate(rate: f64) -> f64 {
+    let factor = 1e8;
+    let scaled = rate * factor;
+    let magnitude = (scaled.abs() + 0.5 + 1e-7).floor();
+    magnitude.copysign(scaled) / factor
+}
+
 /// Агрегаты: SUM хранимых округлённых значений + повторное округление результата.
 pub fn round_sum(values: &[f64], currency: &str) -> f64 {
     round_amount(values.iter().sum::<f64>(), currency)

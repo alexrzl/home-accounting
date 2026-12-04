@@ -23,7 +23,7 @@
 4. Агрегаты: SUM хранимых округлённых значений + повторное округление результата.
 5. Конвертация: `round(amount * rate, exp)`; `fx_rate` хранится с 8 знаками; курс НА ДАТУ транзакции (FR-CUR-03).
 6. Переводы: две записи с одной округлённой суммой; инвариант «сумма переводов по всем счетам = 0» (тесты Спринта 1).
-7. НЕПРОВЕРЕНО (проверить при реализации Спринта 1): ЦБ РФ публикует курсы за номинал (JPY — за 100); нормализация `rate = value / nominal`.
+7. ПРОВЕРЕНО вживую 2026-12-04 (Спринт 1, CLI rates fetch): ЦБ РФ публикует курсы за номинал (JPY — за 100); нормализация `rate = value / nominal` подтверждена (live JPY ≈ 0.5152 RUB за 1 JPY, source=cbr).
 
 ## 3. Технические решения исполнителя (Спринт 0)
 
@@ -54,10 +54,20 @@
 ## 5. Статус спринтов
 
 - Спринт 0: ЗАКРЫТ 2026-12-04. Коммиты 09cb3e0 (docs+frontend), 132620f (Rust+CI), закрывающий коммит (CHANGELOG+DECISIONS). DoD: Windows-сборка ✅ (cargo build --workspace), темы/сайдбар персистентны ✅ (stores + browser-smoke), CLI config работает ✅ (smoke incl env/exit codes); тесты 19/19, clippy -D warnings ✅, fmt ✅. Linux-сборка — НЕ проверена (CI/VM, git remote нет); GUI runtime локально не запускался.
-- Спринт 1: не начат; старт по явному подтверждению пользователя.
+- Спринт 1: ЗАКРЫТ 2026-12-04. DoD: CRUD accounts/categories/transactions/tags/payees ✅ (core+CLI+GUI), курсы ЦБ+fallback+кэш ✅ (live smoke, nominal проверен), unit-тесты денег/курсов/переводов ✅ 39/39, фильтры ✅, экспорт CSV ✅ (BOM, formula-injection protection). clippy -D warnings/fmt ✅; frontend vue-tsc+vite ✅; browser-smoke CRUD/wizard/знаки ✅; Tauri-режим: старт проверен (изолированный data-dir), UI-операции в Tauri-режиме не автоматизированы. Linux — по-прежнему отложен.
 - Linux-верификация отложена пользователем 2026-12-04 (VM позже). Окружение проверено: Win10 Pro, Hyper-V включён (vmms Running), VirtualBox 7.1.6 установлен. Рекомендация: VirtualBox-гость Ubuntu 24.04 LTS (4 vCPU/8GB/64GB, Guest Additions) только для install/smoke по ТЗ 12.3; Linux-сборки — CI; Hyper-V не отключать. libfuse2 для AppImage на 24.04 — непроверено, проверить при smoke.
 
-## 6. Disposition кросс-ревью Спринта 0 (deepseek-v4-pro, 2026-12-04)
+## 6. Решения Спринта 1 (утверждены пользователем 2026-12-04)
+
+- Переводы разных валют: две связанные записи (transfer_id); target-сумма = round(X * курс A→B на дату, exp); fx_rate хранится в обеих записях; инвариант общего баланса — в тестах (same- и cross-currency).
+- Вложения транзакций (FR-TXN-01): отложены до чеков (Sprint 5–6); в Спринте 1 транзакции без вложений (в эскизе DDL колонки нет).
+- FR-EXP-01: CSV в Спринте 1 (DoD), Excel (.xlsx) в Спринте 7; новая crate-зависимость под Excel не добавляется сейчас.
+- Курсы (техническое решение исполнителя): primary — cbr.ru XML_daily.asp?date_req=DD/MM/YYYY (поддерживает историю); fallback — open.er-api.com/v6/latest/<base> (только сегодня); ручной ввод — на любую дату. Кэш exchange_rates(date,base,quote). Конвенция: rate = единиц base за 1 quote; amount_base = round(amount * rate). ЦБ: rate = Value/Nominal (запятая→точка); er-api: инверсия rates[quote]. Cross-base через RUB: rate_B_per_Q = (RUB per Q)/(RUB per B).
+- Инфраструктурные зависимости сверх ТЗ: reqwest (rustls-tls, json) для HTTP курсов/облака, quick-xml (serde) для XML ЦБ.
+- Один household по умолчанию: id 'household-default', создаётся при init (FK схемы раздела 9); имя/валюта из config.
+- CLI/GUI контракт Спринта 1: команды accounts_*/categories_*/tags_*/payees_*/transactions_*/transfer_add/rates_*/rate_set/export_csv/balances (DTO kind вместо type).
+
+## 7. Disposition кросс-ревью Спринта 0 (deepseek-v4-pro, 2026-12-04)
 
 - F1/F2 (blocker/major, sqlx): исправлено — feature `macros`+`migrate` (проверено по docs.rs и исходникам sqlx-core 0.8.6 локально); `ensure_migrations_table()` перед `list_applied_migrations()` (в 0.8.6 без аргументов); detection первого запуска по существованию файла ДО connect; тест бэкапа проверяет pre-migration snapshot.
 - F3/F4 (major, config-пути): исправлено — GUI set_config вызывает cli_logic::config_set и перечитывает state; init персистит только config+flags, env не записывается.
@@ -69,3 +79,16 @@
 - F10 (tauri beforeDevCommand cwd): отклонено как непроверенное — стандартный шаблон Tauri 2 исполняет beforeDevCommand из gui/; проверить при первом `tauri dev`.
 - F11 (CSP null): принято как осознанный риск спринта 0 (dev-shell); ужесточение CSP — спринт 8.
 - F12 (favicon): неактуально — inline data-URI в index.html.
+
+## 8. Disposition кросс-ревью Спринта 1 (deepseek-v4-pro, 30 findings, 2026-12-04)
+
+- Blocker 1 (balance в accounts_list): исправлено — accounts::list_with_balances (serde flatten), GUI/CLI используют его.
+- Blocker 2 (знак расхода): исправлено — конвенция «expense хранится положительным, знак только при отображении»; UI/mock/оптимистичная строка/редактирование выровнены (txnDisplayAmount, Math.abs в формах).
+- Major 3 (атомарность): все многошаговые операции обёрнуты в sqlx::Transaction (add/transfer/update/delete/set_category/tags::delete); сетевые rate_on — до транзакции.
+- Major 4 (конечность/положительность): is_finite+>0 на границах amount/rate; GUI min>0 и isFinite.
+- Major 5/6 (смена валюты счёта / типа категории при использовании): запрещены (CurrencyInUse / InUse+HasChildren).
+- Major 7 (cross-currency дрейф): допуск = 0.5 * 10^-exp(to) * rate_to; тест inexact_cross_currency_drift_within_tolerance (1000 RUB @ 92.3456); doc-комментарий исправлен.
+- Major 8 (mock): выровнен с core (знаки, cross-currency через mock-курсы).
+- Minor 9–23: исправлены (OFFSET только с LIMIT/LIMIT -1; запрет ';' в тегах; fx_rate round_rate до 8 знаков; HTTP timeout 10 с; er-api fallback при отсутствии валюты в списке ЦБ; семантика balances задокументирована + date в GUI; редактирование перевода обновляет обе ноги; init/config без pool; export --format value_enum (exit 2); --archived Option<bool>; tags::update + UI; экспоненты валют в UI; CSV formula-injection protect; base_currency uppercase+3 буквы; visited/depth-limit в validate_parent + UNIQUE→Duplicate).
+- Nit 24–29: исправлены (нейтральный текст InvalidAmount; BOM в CLI-экспорте; print_json через ?; индекс transfer_id (миграция 0002) + WAL + busy_timeout 5 с; pool только для DB-команд; оптимистичная строка только при прохождении фильтра).
+- Nit 30 (имя household «Дом» захардкожено): ПРИНЯТО как отклонение — ключа имени в config нет; зафиксировано здесь, изменение не требуется.
