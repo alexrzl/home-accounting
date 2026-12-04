@@ -1,0 +1,41 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import { useConfigStore } from '../stores/config'
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    { path: '/', name: 'dashboard', component: () => import('../views/DashboardView.vue') },
+    { path: '/accounts', name: 'accounts', component: () => import('../views/AccountsView.vue') },
+    {
+      path: '/transactions',
+      name: 'transactions',
+      component: () => import('../views/TransactionsView.vue'),
+    },
+    {
+      path: '/categories',
+      name: 'categories',
+      component: () => import('../views/CategoriesView.vue'),
+    },
+    { path: '/budgets', name: 'budgets', component: () => import('../views/BudgetsView.vue') },
+    { path: '/reports', name: 'reports', component: () => import('../views/ReportsView.vue') },
+    { path: '/settings', name: 'settings', component: () => import('../views/SettingsView.vue') },
+    { path: '/wizard', name: 'wizard', component: () => import('../views/WizardView.vue') },
+  ],
+})
+
+router.beforeEach(async (to) => {
+  const configStore = useConfigStore()
+  if (!configStore.loaded) {
+    await configStore.load()
+  }
+  const config = configStore.config
+  if (config !== null && !config.first_run_done && to.name !== 'wizard') {
+    return { name: 'wizard' }
+  }
+  if (config !== null && config.first_run_done && to.name === 'wizard') {
+    return { name: 'dashboard' }
+  }
+  return true
+})
+
+export default router
