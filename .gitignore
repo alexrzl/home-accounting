@@ -29,8 +29,10 @@ backups/
 logs/
 *.log
 
-# OS / IDE
+# OS / IDE / tooling
 .DS_Store
 Thumbs.db
 .idea/
 .vscode/
+.qwen/
+.playwright-mcp/

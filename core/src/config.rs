@@ -1,0 +1,348 @@
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct GeneralConfig {
+    pub language: String,
+    pub theme: String,
+    pub base_currency: String,
+    pub first_run_done: bool,
+}
+
+impl Default for GeneralConfig {
+    fn default() -> Self {
+        Self {
+            language: "ru".to_string(),
+            theme: "light".to_string(),
+            base_currency: "RUB".to_string(),
+            first_run_done: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct GitHubConfig {
+    pub repo: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct VpsConfig {
+    pub base_url: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct UpdateConfig {
+    pub sources: Vec<String>,
+    pub auto: bool,
+    pub check_interval_hours: u32,
+    pub github: GitHubConfig,
+    pub vps: VpsConfig,
+}
+
+impl Default for UpdateConfig {
+    fn default() -> Self {
+        Self {
+            sources: vec![
+                "github".to_string(),
+                "vps".to_string(),
+                "manual".to_string(),
+            ],
+            auto: false,
+            check_interval_hours: 24,
+            github: GitHubConfig::default(),
+            vps: VpsConfig::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct MatchingConfig {
+    pub amount_tolerance: f64,
+}
+
+impl Default for MatchingConfig {
+    fn default() -> Self {
+        Self {
+            amount_tolerance: 0.01,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct Config {
+    pub general: GeneralConfig,
+    pub update: UpdateConfig,
+    pub matching: MatchingConfig,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error("io error: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("config parse error: {0}")]
+    Parse(#[from] toml::de::Error),
+    #[error("config serialize error: {0}")]
+    Serialize(#[from] toml::ser::Error),
+    #[error("unknown config key: {0}")]
+    UnknownKey(String),
+    #[error("invalid value for key {key}: {value}")]
+    InvalidValue { key: String, value: String },
+}
+
+/// Крючок под portable-режим (backlog): единственная точка выбора каталога данных.
+/// Приоритет: явный override > env FINANCE_DATA_DIR > платформенный default (FR-DEP-05).
+pub fn resolve_data_dir(override_dir: Option<&Path>) -> PathBuf {
+    if let Some(dir) = override_dir {
+        return dir.to_path_buf();
+    }
+    if let Ok(dir) = std::env::var("FINANCE_DATA_DIR") {
+        if !dir.is_empty() {
+            return PathBuf::from(dir);
+        }
+    }
+    platform_data_dir()
+}
+
+#[cfg(windows)]
+fn platform_data_dir() -> PathBuf {
+    let appdata = std::env::var("APPDATA").unwrap_or_else(|_| {
+        std::env::var("USERPROFILE")
+            .map(|home| format!("{home}\\AppData\\Roaming"))
+            .unwrap_or_else(|_| ".".to_string())
+    });
+    PathBuf::from(appdata).join("Finance")
+}
+
+#[cfg(not(windows))]
+fn platform_data_dir() -> PathBuf {
+    let base = std::env::var("XDG_DATA_HOME").unwrap_or_else(|_| {
+        let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
+        format!("{home}/.local/share")
+    });
+    PathBuf::from(base).join("finance")
+}
+
+pub fn config_path(data_dir: &Path) -> PathBuf {
+    data_dir.join("config.toml")
+}
+
+impl Config {
+    pub fn load(data_dir: &Path) -> Result<Self, ConfigError> {
+        let path = config_path(data_dir);
+        if path.exists() {
+            let raw = std::fs::read_to_string(&path)?;
+            Ok(toml::from_str(&raw)?)
+        } else {
+            Ok(Self::default())
+        }
+    }
+
+    pub fn save(&self, data_dir: &Path) -> Result<(), ConfigError> {
+        std::fs::create_dir_all(data_dir)?;
+        let raw = toml::to_string_pretty(self)?;
+        std::fs::write(config_path(data_dir), raw)?;
+        Ok(())
+    }
+
+    /// Слой env (FINANCE_*) поверх config.toml; flags применяются отдельно после env.
+    pub fn apply_env(&mut self) {
+        self.apply_env_from(std::env::vars());
+    }
+
+    pub fn apply_env_from(&mut self, vars: impl Iterator<Item = (String, String)>) {
+        for (key, value) in vars {
+            match key.as_str() {
+                "FINANCE_LANGUAGE" => self.general.language = value,
+                "FINANCE_THEME" => self.general.theme = value,
+                "FINANCE_BASE_CURRENCY" => self.general.base_currency = value,
+                "FINANCE_UPDATE_AUTO" => {
+                    if let Ok(v) = value.parse() {
+                        self.update.auto = v;
+                    }
+                }
+                "FINANCE_UPDATE_CHECK_INTERVAL_HOURS" => {
+                    if let Ok(v) = value.parse() {
+                        self.update.check_interval_hours = v;
+                    }
+                }
+                "FINANCE_MATCHING_AMOUNT_TOLERANCE" => {
+                    if let Ok(v) = value.parse() {
+                        self.matching.amount_tolerance = v;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    pub fn apply_flags(
+        &mut self,
+        language: Option<&str>,
+        theme: Option<&str>,
+        base_currency: Option<&str>,
+    ) {
+        if let Some(v) = language {
+            self.general.language = v.to_string();
+        }
+        if let Some(v) = theme {
+            self.general.theme = v.to_string();
+        }
+        if let Some(v) = base_currency {
+            self.general.base_currency = v.to_string();
+        }
+    }
+
+    fn canonical_key(key: &str) -> Option<&'static str> {
+        match key {
+            "language" | "general.language" => Some("general.language"),
+            "theme" | "general.theme" => Some("general.theme"),
+            "base_currency" | "general.base_currency" => Some("general.base_currency"),
+            "first_run_done" | "general.first_run_done" => Some("general.first_run_done"),
+            "update.sources" => Some("update.sources"),
+            "update.auto" => Some("update.auto"),
+            "update.check_interval_hours" => Some("update.check_interval_hours"),
+            "update.github.repo" => Some("update.github.repo"),
+            "update.vps.base_url" => Some("update.vps.base_url"),
+            "matching.amount_tolerance" => Some("matching.amount_tolerance"),
+            _ => None,
+        }
+    }
+
+    pub fn get(&self, key: &str) -> Result<String, ConfigError> {
+        let canonical =
+            Self::canonical_key(key).ok_or_else(|| ConfigError::UnknownKey(key.to_string()))?;
+        let value = match canonical {
+            "general.language" => self.general.language.clone(),
+            "general.theme" => self.general.theme.clone(),
+            "general.base_currency" => self.general.base_currency.clone(),
+            "general.first_run_done" => self.general.first_run_done.to_string(),
+            "update.sources" => self.update.sources.join(","),
+            "update.auto" => self.update.auto.to_string(),
+            "update.check_interval_hours" => self.update.check_interval_hours.to_string(),
+            "update.github.repo" => self.update.github.repo.clone(),
+            "update.vps.base_url" => self.update.vps.base_url.clone(),
+            "matching.amount_tolerance" => self.matching.amount_tolerance.to_string(),
+            _ => unreachable!(),
+        };
+        Ok(value)
+    }
+
+    /// Меняет только слой config.toml (env/flags не персистентны).
+    pub fn set(&mut self, key: &str, value: &str) -> Result<(), ConfigError> {
+        let canonical =
+            Self::canonical_key(key).ok_or_else(|| ConfigError::UnknownKey(key.to_string()))?;
+        let invalid = || ConfigError::InvalidValue {
+            key: key.to_string(),
+            value: value.to_string(),
+        };
+        match canonical {
+            "general.language" => self.general.language = value.to_string(),
+            "general.theme" => self.general.theme = value.to_string(),
+            "general.base_currency" => self.general.base_currency = value.to_string(),
+            "general.first_run_done" => {
+                self.general.first_run_done = value.parse().map_err(|_| invalid())?;
+            }
+            "update.sources" => {
+                self.update.sources = value
+                    .split(',')
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect();
+            }
+            "update.auto" => self.update.auto = value.parse().map_err(|_| invalid())?,
+            "update.check_interval_hours" => {
+                self.update.check_interval_hours = value.parse().map_err(|_| invalid())?;
+            }
+            "update.github.repo" => self.update.github.repo = value.to_string(),
+            "update.vps.base_url" => self.update.vps.base_url = value.to_string(),
+            "matching.amount_tolerance" => {
+                self.matching.amount_tolerance = value.parse().map_err(|_| invalid())?;
+            }
+            _ => unreachable!(),
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_match_spec() {
+        let cfg = Config::default();
+        assert_eq!(cfg.general.language, "ru");
+        assert_eq!(cfg.general.theme, "light");
+        assert_eq!(cfg.general.base_currency, "RUB");
+        assert!(!cfg.general.first_run_done);
+        assert!(!cfg.update.auto);
+        assert_eq!(cfg.update.check_interval_hours, 24);
+        assert_eq!(cfg.matching.amount_tolerance, 0.01);
+    }
+
+    #[test]
+    fn priority_flags_over_env_over_config_over_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut cfg = Config::default();
+        cfg.general.language = "en".to_string();
+        cfg.save(dir.path()).unwrap();
+
+        let mut loaded = Config::load(dir.path()).unwrap();
+        assert_eq!(loaded.general.language, "en");
+        loaded.apply_env_from([("FINANCE_LANGUAGE".to_string(), "de".to_string())].into_iter());
+        assert_eq!(loaded.general.language, "de");
+        loaded.apply_flags(Some("fr"), None, None);
+        assert_eq!(loaded.general.language, "fr");
+    }
+
+    #[test]
+    fn set_get_roundtrip_and_persistence() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut cfg = Config::default();
+        cfg.set("theme", "dark").unwrap();
+        cfg.set("matching.amount_tolerance", "0.05").unwrap();
+        cfg.set("first_run_done", "true").unwrap();
+        cfg.save(dir.path()).unwrap();
+
+        let loaded = Config::load(dir.path()).unwrap();
+        assert_eq!(loaded.get("theme").unwrap(), "dark");
+        assert_eq!(loaded.get("general.theme").unwrap(), "dark");
+        assert_eq!(loaded.get("matching.amount_tolerance").unwrap(), "0.05");
+        assert_eq!(loaded.get("first_run_done").unwrap(), "true");
+    }
+
+    #[test]
+    fn unknown_key_and_invalid_value_rejected() {
+        let mut cfg = Config::default();
+        assert!(matches!(
+            cfg.set("nope", "1"),
+            Err(ConfigError::UnknownKey(_))
+        ));
+        assert!(matches!(
+            cfg.set("update.auto", "not-bool"),
+            Err(ConfigError::InvalidValue { .. })
+        ));
+    }
+
+    #[test]
+    fn resolve_data_dir_override_wins() {
+        let override_dir = Path::new("X:/portable/finance");
+        assert_eq!(resolve_data_dir(Some(override_dir)), override_dir);
+    }
+
+    static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn resolve_data_dir_env_hook() {
+        let _guard = ENV_LOCK.lock().unwrap();
+        std::env::set_var("FINANCE_DATA_DIR", "Y:/env/finance");
+        assert_eq!(resolve_data_dir(None), PathBuf::from("Y:/env/finance"));
+        std::env::remove_var("FINANCE_DATA_DIR");
+    }
+}

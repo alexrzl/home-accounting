@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "Sprint 0 shell capabilities",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

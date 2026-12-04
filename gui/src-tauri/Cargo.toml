@@ -1,0 +1,17 @@
+[package]
+name = "finance-gui"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "finance_gui_lib"
+crate-type = ["staticlib", "cdylib", "lib"]
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+finance-core.workspace = true
+tauri.workspace = true
+serde.workspace = true
+serde_json.workspace = true

@@ -1,0 +1,27 @@
+[workspace]
+resolver = "2"
+members = ["core", "cli", "gui/src-tauri", "xtask"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[workspace.dependencies]
+finance-core = { path = "core" }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "fs"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+thiserror = "2"
+clap = { version = "4", features = ["derive"] }
+async-trait = "0.1"
+tempfile = "3"
+tauri = { version = "2" }
+tauri-build = { version = "2" }
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1

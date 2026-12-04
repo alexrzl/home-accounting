@@ -1,0 +1,13 @@
+[package]
+name = "finance-cli"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "finance"
+path = "src/main.rs"
+
+[dependencies]
+finance-core.workspace = true
+clap.workspace = true
+tokio.workspace = true

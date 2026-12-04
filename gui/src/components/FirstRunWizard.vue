@@ -46,6 +46,20 @@ function next(): void {
   }
 }
 
+async function chooseTheme(theme: 'light' | 'dark'): Promise<void> {
+  ui.setTheme(theme)
+  try {
+    await configStore.set('theme', theme)
+  } catch (cause: unknown) {
+    toast.add({
+      severity: 'error',
+      summary: 'Не удалось сохранить тему',
+      detail: cause instanceof Error ? cause.message : String(cause),
+      life: 5000,
+    })
+  }
+}
+
 async function finish(): Promise<void> {
   finishing.value = true
   try {
@@ -96,12 +110,12 @@ async function finish(): Promise<void> {
         <Button
           :outlined="ui.theme !== 'light'"
           label="Светлая"
-          @click="ui.setTheme('light')"
+          @click="chooseTheme('light')"
         />
         <Button
           :outlined="ui.theme !== 'dark'"
           label="Тёмная"
-          @click="ui.setTheme('dark')"
+          @click="chooseTheme('dark')"
         />
       </div>
       <div v-else class="wizard-placeholder">
