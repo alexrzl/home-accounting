@@ -1,5 +1,5 @@
 use finance_core::config::{self, Config};
-use finance_core::{accounts, categories, export, payees, rates, tags, transactions};
+use finance_core::{accounts, categories, cloud, export, payees, rates, tags, transactions};
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use std::path::PathBuf;
@@ -10,6 +10,7 @@ struct AppState {
     data_dir: PathBuf,
     config: Mutex<Config>,
     pool: SqlitePool,
+    secrets: cloud::KeyringStore,
 }
 
 fn base_currency(state: &State<'_, AppState>) -> Result<String, String> {
@@ -385,6 +386,73 @@ async fn balances(
         .map_err(|e| e.to_string())
 }
 
+#[derive(Deserialize)]
+struct CloudAddInput {
+    provider: String,
+    url: String,
+    root: String,
+    token: Option<String>,
+}
+
+#[derive(Serialize)]
+struct PairDto {
+    payload: String,
+    qr_svg_base64: String,
+}
+
+#[tauri::command]
+async fn cloud_list(state: State<'_, AppState>) -> Result<Vec<cloud::CloudConfigRow>, String> {
+    cloud::list_configs(&state.pool)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn cloud_add(
+    input: CloudAddInput,
+    state: State<'_, AppState>,
+) -> Result<cloud::CloudConfigRow, String> {
+    cloud::add_config(
+        &state.pool,
+        &state.secrets,
+        &input.provider,
+        &input.url,
+        &input.root,
+        input.token.as_deref(),
+    )
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn cloud_remove(id: String, state: State<'_, AppState>) -> Result<(), String> {
+    cloud::remove_config(&state.pool, &state.secrets, &id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn cloud_test(id: String, state: State<'_, AppState>) -> Result<(), String> {
+    let prefs = {
+        let config = state.config.lock().map_err(|e| e.to_string())?;
+        config.clone()
+    };
+    cloud::test_config(&state.pool, &state.secrets, &prefs, &id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn cloud_pair(id: String, state: State<'_, AppState>) -> Result<PairDto, String> {
+    let payload = cloud::pairing::build_payload(&state.pool, &state.secrets, &id)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(PairDto {
+        payload: cloud::pairing::payload_json(&payload).map_err(|e| e.to_string())?,
+        qr_svg_base64: cloud::pairing::render_svg_base64(&payload).map_err(|e| e.to_string())?,
+    })
+}
+
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
@@ -402,6 +470,7 @@ pub fn run() {
                 data_dir,
                 config: Mutex::new(config),
                 pool,
+                secrets: cloud::KeyringStore,
             });
             Ok(())
         })
@@ -433,7 +502,12 @@ pub fn run() {
             rates_fetch,
             rate_set,
             export_csv,
-            balances
+            balances,
+            cloud_list,
+            cloud_add,
+            cloud_remove,
+            cloud_test,
+            cloud_pair
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

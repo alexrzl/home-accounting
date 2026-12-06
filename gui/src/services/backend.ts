@@ -10,7 +10,10 @@ import type {
   CategoryAddInput,
   CategoryDto,
   CategoryUpdateInput,
+  CloudAddInput,
+  CloudConfigRow,
   NewTxn,
+  PairDto,
   PayeeAddInput,
   PayeeDto,
   PayeeUpdateInput,
@@ -235,4 +238,32 @@ export async function exportCsv(filter: TxnFilter): Promise<string> {
 
 export async function balances(date: string | null = null): Promise<BalancesDto> {
   return isTauri() ? invoke<BalancesDto>('balances', { date }) : mock.balances(date)
+}
+
+export async function cloudList(): Promise<CloudConfigRow[]> {
+  return isTauri() ? invoke<CloudConfigRow[]>('cloud_list', {}) : mock.cloudList()
+}
+
+export async function cloudAdd(input: CloudAddInput): Promise<CloudConfigRow> {
+  return isTauri() ? invoke<CloudConfigRow>('cloud_add', { input }) : mock.cloudAdd(input)
+}
+
+export async function cloudRemove(id: string): Promise<void> {
+  if (isTauri()) {
+    await invoke('cloud_remove', { id })
+    return
+  }
+  mock.cloudRemove(id)
+}
+
+export async function cloudTest(id: string): Promise<void> {
+  if (isTauri()) {
+    await invoke('cloud_test', { id })
+    return
+  }
+  return mock.cloudTest(id)
+}
+
+export async function cloudPair(id: string): Promise<PairDto> {
+  return isTauri() ? invoke<PairDto>('cloud_pair', { id }) : mock.cloudPair(id)
 }

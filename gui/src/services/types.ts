@@ -151,6 +151,28 @@ export interface RateSetInput {
   rate: number
 }
 
+export type CloudProviderKind = 'local' | 'webdav' | 's3'
+
+export interface CloudConfigRow {
+  id: string
+  provider: CloudProviderKind
+  url: string
+  root: string
+  token_ref: string | null
+}
+
+export interface CloudAddInput {
+  provider: CloudProviderKind
+  url: string
+  root: string
+  token: string | null
+}
+
+export interface PairDto {
+  payload: string
+  qr_svg_base64: string
+}
+
 export function emptyFilter(): TxnFilter {
   return {
     from: null,

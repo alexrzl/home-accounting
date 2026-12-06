@@ -1,5 +1,34 @@
 # CHANGELOG — Finance
 
+## [0.3.0] - 2026-12-06 — Спринт 2
+
+Коммит: единый закрывающий коммит Спринта 2 (код + docs).
+
+### Added
+- `CloudProvider` trait + провайдеры `local`, `webdav`, `s3` (rust-s3, path-style для MinIO).
+- E2E-шифрование: контейнер `HFE1` + nonce(24B) + XChaCha20-Poly1305, AAD = нормализованный путь; policy WebDAV/S3 — всегда, local — по флагу `cloud.encrypt`.
+- Секреты: keyring (service `finance`: семейный ключ + токены провайдеров), в `cloud_config` — только `token_ref`.
+- Pairing: QR payload `{schema_version, provider, url, root, token?, family_key_b64}`; CLI — ASCII, GUI — SVG-base64 из core.
+- CLI `cloud add|list|test|remove|pair --qr`; Tauri-команды `cloud_*`; экран `CloudView.vue`.
+- Конфиг `cloud.encrypt` + env `FINANCE_CLOUD_ENCRYPT`.
+- Валидация url/root (https; http только localhost; s3 root с bucket), `normalize_aad`, path-traversal guard в `LocalProvider`.
+
+### Verified
+- cargo fmt / clippy -D warnings / test 57/57 / build workspace.
+- Frontend: vue-tsc strict + vite build.
+- local-folder DoD: при `encrypt=true` на диске только шифротекст; по умолчанию — plaintext.
+- SMOKE S2: CLI cloud CRUD/test/pair --qr, lifecycle keyring, exit-коды.
+
+### Fixed (финальное ревью deepseek-v4-pro, PASS WITH MINOR)
+- `add_config`: очистка осиротевшего секрета при сбое INSERT; пустой token трактуется как отсутствие.
+- `remove_config`: сначала DELETE строки, затем секрет (не оставляем висячий `token_ref`).
+- Disposition остальных находок — `docs/DECISIONS.md` §12.
+
+### Unverified
+- Живые WebDAV (Яндекс.Диск/Nextcloud/Mail.ru) и S3/MinIO: `cloud test` и «только шифротекст» в реальном облаке — нет endpoint'ов.
+- Linux keyring на headless-Linux.
+- Контракт AAD с Android (Спринт 3).
+
 ## [0.2.0] - 2026-12-04 — Спринт 1
 
 Коммит: ae47f56.

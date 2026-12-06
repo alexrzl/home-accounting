@@ -6,7 +6,11 @@ import type {
   CategoryAddInput,
   CategoryDto,
   CategoryUpdateInput,
+  CloudAddInput,
+  CloudConfigRow,
+  CloudProviderKind,
   NewTxn,
+  PairDto,
   PayeeAddInput,
   PayeeDto,
   PayeeUpdateInput,
@@ -373,6 +377,34 @@ function demoFx(db: MockDb, quote: string, base: string, date: string): number {
     return cached.rate
   }
   return DEMO_FX[quote] ?? 1
+}
+
+// --- Облако (Спринт 2): конфиги только в памяти, токены не в localStorage ---
+
+interface MockPairingPayload {
+  schema_version: number
+  provider: CloudProviderKind
+  url: string
+  root: string
+  token?: string
+  family_key_b64: string
+}
+
+// 64 hex-символа — заглушка семейного ключа (в core это base64 32B)
+const DEMO_FAMILY_KEY = '0123456789abcdef'.repeat(4)
+
+const mockCloud: { seq: number; rows: CloudConfigRow[]; tokens: Map<string, string> } = {
+  seq: 0,
+  rows: [],
+  tokens: new Map(),
+}
+
+function findCloudRow(id: string): CloudConfigRow {
+  const row = mockCloud.rows.find((item) => item.id === id)
+  if (row === undefined) {
+    throw new Error(`Облачный конфиг не найден: ${id}`)
+  }
+  return row
 }
 
 // Курс НА ДАТУ из кэша mock (как cache_get в core); без курса — понятная ошибка.
@@ -832,5 +864,63 @@ export const mock = {
       base,
     )
     return { base_currency: base, total_base: total, accounts }
+  },
+
+  cloudList(): CloudConfigRow[] {
+    return mockCloud.rows.map((row) => ({ ...row }))
+  },
+
+  cloudAdd(input: CloudAddInput): CloudConfigRow {
+    mockCloud.seq += 1
+    const id = `mock-cloud-${mockCloud.seq}`
+    const token = input.token === null ? '' : input.token.trim()
+    if (token.length > 0) {
+      mockCloud.tokens.set(id, token)
+    }
+    const row: CloudConfigRow = {
+      id,
+      provider: input.provider,
+      url: input.url.trim(),
+      root: input.root.trim(),
+      token_ref: token.length > 0 ? `cloud-${id}` : null,
+    }
+    mockCloud.rows.push(row)
+    return { ...row }
+  },
+
+  cloudRemove(id: string): void {
+    findCloudRow(id)
+    mockCloud.rows = mockCloud.rows.filter((row) => row.id !== id)
+    mockCloud.tokens.delete(id)
+  },
+
+  async cloudTest(id: string): Promise<void> {
+    const row = findCloudRow(id)
+    await new Promise<void>((resolve) => setTimeout(resolve, 300))
+    if (row.url.trim().length === 0) {
+      throw new Error('провайдер недоступен')
+    }
+  },
+
+  cloudPair(id: string): PairDto {
+    const row = findCloudRow(id)
+    const payload: MockPairingPayload = {
+      schema_version: 1,
+      provider: row.provider,
+      url: row.url,
+      root: row.root,
+      family_key_b64: DEMO_FAMILY_KEY,
+    }
+    const token = mockCloud.tokens.get(id)
+    if (token !== undefined) {
+      payload.token = token
+    }
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320">' +
+      '<rect width="320" height="320" fill="#ffffff"/>' +
+      '<rect x="20" y="20" width="280" height="280" fill="none" stroke="#000000" stroke-width="8"/>' +
+      '<text x="160" y="168" text-anchor="middle" font-family="monospace" font-size="24" ' +
+      'fill="#000000">QR demo</text></svg>'
+    return { payload: JSON.stringify(payload), qr_svg_base64: btoa(svg) }
   },
 }

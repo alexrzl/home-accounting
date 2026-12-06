@@ -1,6 +1,7 @@
 pub mod accounts;
 pub mod categories;
 pub mod cli_logic;
+pub mod cloud;
 pub mod config;
 pub mod db;
 pub mod export;

@@ -1,13 +1,13 @@
 # PROGRESS — Finance
 
-Обновлено: 2026-12-05 (рабочая сессия 2026-12-04).
+Обновлено: 2026-12-06 (сессия закрытия Спринта 2).
 Источники истины: `docs/AI_SPEC.md` v2.1 (требования), `docs/DECISIONS.md` (согласованные решения и disposition ревью), `CHANGELOG.md` (история версий).
 
 ## Чек-лист фаз (roadmap ТЗ §14)
 
 - [x] **Спринт 0** — workspace core/gui/cli/xtask, Tauri+Vue3/TS/PrimeVue shell, SQLite-миграции, config + resolve_data_dir, UpdateProvider stub, wizard skeleton. v0.1.0. Коммиты: `09cb3e0`, `132620f`, `208f24c`.
 - [x] **Спринт 1** — CRUD accounts/categories/transactions/tags/payees, курсы ЦБ РФ + fallback + кэш по датам, переводы (в т.ч. cross-currency), фильтры, массовые операции, CSV-экспорт. v0.2.0. Коммиты: `ae47f56`, `a4a4fd7`.
-- [ ] **Спринт 2** — CloudProvider (WebDAV/S3/MinIO/local), конфиг облака UI+CLI, pairing QR, E2E-шифрование, структура inbox/outbox (manifest last).
+- [x] **Спринт 2** — CloudProvider (WebDAV/S3/MinIO/local), конфиг облака UI+CLI, pairing QR, E2E-шифрование; структура папок (`CLOUD_ROOT`) заложена, manifest-last — Спринт 4. v0.3.0. Коммит: единый закрывающий коммит Спринта 2.
 - [ ] **Спринт 3** — Android MVP: CameraX, ручные позиции, Room-очередь, WorkManager upload, pairing.
 - [ ] **Спринт 4** — PC-импорт: download, validation, dedup, state machine, двухфазное удаление, retry, headless CLI.
 - [ ] **Спринт 5** — Python OCR через PyO3: OpenCV preprocess, QR ФНС, Tesseract rus+eng, парсинг, confidence, worker.
@@ -21,6 +21,7 @@
 
 - **Документы:** `docs/AI_SPEC.md` (копия ТЗ), `docs/DECISIONS.md` (§1 решения пользователя, §2 правила денег, §3 техрешения С0, §4 аудит окружения, §5 статусы, §6 решения С1, §7–8 disposition ревью), `CHANGELOG.md` (0.1.0, 0.2.0), `docs/PROGRESS.md` (этот файл).
 - **Core (Rust):** `core/src/config.rs` (приоритет flags>env>config>defaults, resolve_data_dir, нормализация base_currency), `core/src/money.rs` (REAL + ROUND_HALF_UP epsilon, ISO-экспоненты, round_rate 8 знаков), `core/src/db.rs` (миграции + VACUUM INTO бэкап, WAL, busy_timeout), `core/migrations/0001_init.sql`, `0002_transfer_index.sql`, `core/src/update.rs` (UpdateProvider trait + LocalFile, stubs), `core/src/cli_logic.rs`, `core/src/accounts.rs` (CRUD/архив/балансы/list_with_balances), `core/src/categories.rs` (иерархия, guards), `core/src/tags.rs` (CRUD incl rename), `core/src/payees.rs` (нормализация), `core/src/transactions.rs` (income/expense/transfer парой, фильтры, bulk, SQL-транзакции), `core/src/rates.rs` (ЦБ XML + er-api fallback + manual, кэш, nominal, timeout 10с), `core/src/export.rs` (CSV, BOM-паритет, formula-injection protection).
+- **Cloud (Спринт 2):** `core/src/cloud/{mod,crypto,local,webdav,s3,pairing}.rs` — CloudProvider trait, EncryptedProvider (HFE1+XChaCha20-Poly1305), keyring-секреты, cloud_config CRUD, pairing QR (ASCII/SVG); CLI `cloud add|list|test|remove|pair`; Tauri `cloud_*`; `gui/src/views/CloudView.vue`; `config.rs` — `cloud.encrypt` + `FINANCE_CLOUD_ENCRYPT`.
 - **CLI:** `cli/src/main.rs` — init, config, accounts, categories, tags, payees, transactions, rates, export, balances; exit codes 0/1/2.
 - **GUI shell:** `gui/src-tauri/src/lib.rs` (28 Tauri-команд контракта), `tauri.conf.json`, `capabilities/default.json`, `icons/`.
 - **Frontend:** `gui/src/` — shell (App.vue, navigation, router, stores ui/config/finance), CRUD-экраны `views/{Accounts,Categories,Directory,Transactions,Rates,Dashboard}View.vue`, wizard `components/FirstRunWizard.vue`, сервисы `services/{backend,mock,types}.ts`, `utils/{format,money}.ts`; персистентные тема/сайдбар, FAB mobile, фильтры, массовые операции, экспорт blob.
@@ -30,7 +31,9 @@
 
 ## В работе / открытые хвосты
 
-- Активных незавершённых код-задач нет: Спринт 1 закрыт, рабочее дерево чистое (кроме этого файла).
+- Активных незавершённых код-задач нет: Спринты 0–2 закрыты, рабочее дерево чистое после закрывающего коммита Спринта 2.
+- **Спринт 2 unverified:** живые WebDAV (Яндекс.Диск/Nextcloud/Mail.ru) и S3/MinIO — нет endpoint'ов; Linux keyring на headless-Linux; контракт AAD с Android (Спринт 3).
+- **Отложено на Спринт 4 (hardening импорта):** санитизация `..`/`\` в webdav/s3 путях, percent_decode в WebDAV `list`, атомарность/диагностика S3 `get/put` — см. `docs/DECISIONS.md` §12.
 - **Linux-контур:** отложен пользователем; план — CI (нужен GitHub-remote) + VirtualBox-гость Ubuntu 24.04 LTS (4 vCPU/8GB/64GB) для smoke по ТЗ 12.3; Hyper-V не отключать. Файлы: `.github/workflows/ci.yml` (готов, не запускался).
 - **Tauri runtime UI:** операции внутри окна не автоматизированы; ручная проверка или будущий e2e-инструмент. Файлы: `gui/src-tauri/src/lib.rs`, `gui/src/views/*`.
 - **Окружение Спринта 3:** Android SDK/adb отсутствуют; JAVA_HOME указывает на JDK 11 при JDK 17 в PATH — поправить до С3.
@@ -40,12 +43,12 @@
 
 ## Следующие шаги
 
-1. Подтверждение пользователя на **Спринт 2**; перед кодингом — дизайн E2E-формата (шифрование содержимого включая manifest, имена файлов открытые, sha256 от plaintext, nonce на файл) и pairing QR payload.
-2. GitHub-remote + первый прогон CI → закрыть Linux-пункт DoD С0/С1.
-3. До Спринта 3: установить Android SDK, поправить JAVA_HOME на 17.
+1. **Спринт 3 (Android MVP):** предусловие — Android SDK + `JAVA_HOME`→JDK 17; старт по согласованию пользователя.
+2. GitHub-remote + первый прогон CI → закрыть Linux-пункт DoD С0/С2.
+3. Живые endpoint'ы WebDAV/S3 от пользователя → снять unverified Спринта 2.
 4. Спринт 8: VirtualBox-гость для Linux smoke (deb/AppImage), NSIS offline-инсталлятор.
 
 ## Что закоммитить
 
-- **Единственный незакоммиченный файл: `docs/PROGRESS.md`** (этот итог). Рекомендуемое сообщение: `docs: PROGRESS — итог сессии 2026-12-04, чек-лист фаз и следующие шаги`.
-- Всё остальное уже в истории: `09cb3e0`, `132620f`, `208f24c`, `4865fef`, `ae47f56`, `a4a4fd7` (ветка main, дерево чистое).
+- **Рабочее дерево чистое** после единого закрывающего коммита Спринта 2 (код + CHANGELOG 0.3.0 + PROGRESS + DECISIONS §12).
+- История: `09cb3e0`, `132620f`, `208f24c`, `4865fef`, `ae47f56`, `a4a4fd7`, `63e1f46` + закрывающий коммит Спринта 2 (ветка main).

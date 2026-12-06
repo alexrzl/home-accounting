@@ -26,6 +26,8 @@ pub enum CoreError {
     Tags(#[from] crate::tags::TagsError),
     #[error(transparent)]
     Payees(#[from] crate::payees::PayeesError),
+    #[error(transparent)]
+    Cloud(#[from] crate::cloud::CloudError),
 }
 
 #[derive(Debug, Default, Clone)]

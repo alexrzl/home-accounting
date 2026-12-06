@@ -1,7 +1,7 @@
 use clap::{Parser, Subcommand};
 use finance_core::cli_logic::{self, InitOptions};
 use finance_core::config::resolve_data_dir;
-use finance_core::{accounts, categories, export, payees, rates, tags, transactions};
+use finance_core::{accounts, categories, cloud, export, payees, rates, tags, transactions};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -84,6 +84,40 @@ enum Command {
     Balances {
         #[arg(long)]
         date: Option<String>,
+    },
+    /// Облачные конфиги и pairing (FR-CLD-01..05)
+    Cloud {
+        #[command(subcommand)]
+        action: CloudAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum CloudAction {
+    /// Добавить конфиг провайдера (токен — в keyring, не в БД)
+    Add {
+        #[arg(long)]
+        provider: String,
+        #[arg(long)]
+        url: String,
+        #[arg(long, default_value = "")]
+        root: String,
+        #[arg(long)]
+        token: Option<String>,
+    },
+    List,
+    /// Проверка доступности и создание структуры home-finance/ (FR-CLD-02)
+    Test {
+        id: String,
+    },
+    Remove {
+        id: String,
+    },
+    /// Pairing-параметры для Android (FR-CLD-03); --qr — ASCII-QR в терминал
+    Pair {
+        id: String,
+        #[arg(long)]
+        qr: bool,
     },
 }
 
@@ -598,6 +632,42 @@ async fn run(
             };
             print_json(&accounts::balances(&pool, &base, date).await?)?
         }
+        Command::Cloud { action } => match action {
+            CloudAction::Add {
+                provider,
+                url,
+                root,
+                token,
+            } => print_json(
+                &cloud::add_config(
+                    &pool,
+                    &cloud::KeyringStore,
+                    &provider,
+                    &url,
+                    &root,
+                    token.as_deref(),
+                )
+                .await?,
+            )?,
+            CloudAction::List => print_json(&cloud::list_configs(&pool).await?)?,
+            CloudAction::Test { id } => {
+                // config уже загружен и прошёл apply_env выше по run()
+                cloud::test_config(&pool, &cloud::KeyringStore, &config, &id).await?;
+                println!("ok");
+            }
+            CloudAction::Remove { id } => {
+                cloud::remove_config(&pool, &cloud::KeyringStore, &id).await?;
+                println!("ok");
+            }
+            CloudAction::Pair { id, qr } => {
+                let payload =
+                    cloud::pairing::build_payload(&pool, &cloud::KeyringStore, &id).await?;
+                if qr {
+                    println!("{}", cloud::pairing::render_ascii(&payload)?);
+                }
+                print_json(&payload)?;
+            }
+        },
     }
     pool.close().await;
     Ok(())

@@ -7,7 +7,7 @@
 | # | Вопрос | Решение |
 |---|--------|---------|
 | 1 | Режим исполнения | Оркестратор (основная сессия) + субагенты по ролям |
-| 2 | Раскладка моделей | Qwen 3.8 max — оркестрация/Rust core/release (изменено 2026-12-05, ранее qwen4-max); deepseek-v4-pro — Android/OCR/сложная логика; deepseek-flash — рутина/UI/QA; промежуточное ревью — модель, отличная от автора кода; финальное ревью — qwen4-max (добавлено 2026-12-05). Переключение модели основной сессии выполняет пользователь в хосте |
+| 2 | Раскладка моделей | Оркестрация/Rust core/release — DeepSeek Flash (основная сессия); deepseek-v4-pro — Android/OCR/сложная логика и ревью; deepseek-flash — рутина/UI/QA; промежуточное и финальное ревью — deepseek-v4-pro (изменено 2026-12-05: qwen-модели исключены по требованию пользователя; ранее оркестрация Qwen 3.8 max, финальное ревью qwen4-max). Переключение модели основной сессии выполняет пользователь в хосте. Открытый вопрос (2026-12-05): доля Android/OCR-задач, доступных flash-моделям, — решается capability-probe перед С3/С5 |
 | 3 | Локальная 9B (LM Studio) | Только роль «Журналист» (CHANGELOG/журналы), данные малыми порциями |
 | 4 | 18.1 Деньги | REAL + фиксированное округление (правила ниже) |
 | 5 | FR-MAT-02 допуск сумм | `|Δ| ≤ 0.01` в валюте транзакции при совпадении валют; настройка `matching.amount_tolerance`; дата ±3 дня по ТЗ |
@@ -80,6 +80,37 @@
 - F11 (CSP null): принято как осознанный риск спринта 0 (dev-shell); ужесточение CSP — спринт 8.
 - F12 (favicon): неактуально — inline data-URI в index.html.
 
+## 9. Пилот «офисной» схемы делегирования — Спринт 2 (решение пользователя 2026-12-05)
+
+- Мелкие изолированные блоки (CLI-обвязка, UI-экраны по готовым DTO, mock, fixtures) — flash-моделям; критерий приёмки блока = механические проверки, субагент обязан прислать хвост вывода команд.
+- Связная и рискованная логика (крипто E2E, CloudProvider trait, manifest-порядок, ключи) — оркестратор или deepseek-v4-pro.
+- Ревью каждого блока — модель ≠ автор; итоговое ревью спринта — по раскладке (промежуточное и финальное — deepseek-v4-pro).
+- Метрики пилота (фиксировать в отчёте спринта): итерации на блок, время оркестратора на доводку, findings на блок, wall-time. Протокол расхождений: 2+ итерации или спор автор↔ревьюер → оркестратор; систематический паттерн 3+ → обсуждение с пользователем.
+- Решение о масштабировании на С3+ — по итогам пилота.
+
+## 10. Решения Спринта 2 (утверждены пользователем 2026-12-05)
+
+- Старт по декомпозиции B1–B9 (пилот §9): связное ядро — оркестратор/v4-pro; B6 CLI-обвязка, B8 GUI-экран облака, B9 mock — flash-блоки.
+- E2E-формат (п.1–4 утверждены): контейнер `HFE1`(4B magic) + nonce(24B) + XChaCha20-Poly1305 ciphertext; AAD = относительный путь файла внутри батча (UTF-8); имена файлов открытые (структура §8.1 ТЗ); manifest тоже шифруется; sha256 в manifest — от plaintext; семейный ключ 32B random в OS keychain (keyring, service "finance"); QR payload = {schema_version, provider, url, root, token?, family_key_b64} — секретный, показ только внутри приложений; токены провайдеров — только keychain, в cloud_config хранится token_ref.
+- Политика шифрования: WebDAV/S3 — всегда (без отключения); local-folder — plaintext по умолчанию, флаг config `cloud.encrypt=true` включает E2E (решение 18.3).
+- S3/MinIO: crate `rust-s3` (tokio-rustls) — согласованное отклонение от фиксированного стека ТЗ.
+- Конвенции аутентификации: WebDAV token = "user:password"; S3 url = endpoint, root = "bucket/prefix", token = "access_key:secret_key".
+- QR: CLI — ASCII-рендер (crate qrcode); GUI — SVG-base64 рендерится В CORE (render_svg_base64), клиент показывает data-URI. Уточнение 2026-12-05: npm-зависимость qrcode не нужна и не добавлялась.
+- DoD-проверка «в облаке только шифротекст»: полный цикл (test/pairing/шифротекст) на local-folder с encrypt=true; WebDAV/S3 — при наличии реального endpoint от пользователя, иначе помечается unverified.
+
+## 11. Disposition промежуточного ревью Спринта 2 (deepseek-v4-pro, 2026-12-05)
+
+- Blocker (S3 virtual-hosted → MinIO недоступен): исправлено — `Bucket::new(..).with_path_style()` (path-style всегда).
+- M1 AAD не нормализован: исправлено — `normalize_aad` (схлопывание '/', без ведущего/trailing); EncryptedProvider использует нормализованный AAD; `LocalProvider::resolve` нормализует сегменты идентично (ведущий '/' больше не ломает Windows-join); контракт для Android (S3/S5) — та же нормализация.
+- M2 webdav test() ложный успех при 404: исправлено — `mkdir_p("")` теперь делает MKCOL корня; ошибка создания → ошибка test.
+- M3 ensure_family_key при выключенном шифровании: исправлено — ключ читается/создаётся только при enabled; disabled+контейнер → ошибка PlaintextMode.
+- M4 10с total-timeout для WebDAV: исправлено — отдельный клиент (connect_timeout 15 с, без total-timeout).
+- M5 Debug печатал секреты pairing: исправлено — ручной Debug с [redacted] + тест на неутечку token/ключа.
+- M6 тавтологичный тест политики: заменён на encryption_enabled-тесты + реальный тест EncryptedProvider (контейнер на диске, PlaintextMode, эквивалентность форм пути AAD).
+- M7 нет валидации url/root: исправлено — validate_config (scheme http/https; http только localhost/127.*; s3 root содержит bucket), ошибка InvalidUrl + тесты.
+- Отклонение от реестра (QR рендерится в core, а не на клиенте): синхронизировано в §10; npm qrcode не добавлялся.
+- Верификация после фиксов: cargo fmt/clippy -D warnings/test 57/57, npm run build, SMOKE S2 PASS (CLI cloud CRUD/test/pair --qr, keyring lifecycle, exit-коды). Живые WebDAV/S3 — unverified (нет endpoint'ов).
+
 ## 8. Disposition кросс-ревью Спринта 1 (deepseek-v4-pro, 30 findings, 2026-12-04)
 
 - Blocker 1 (balance в accounts_list): исправлено — accounts::list_with_balances (serde flatten), GUI/CLI используют его.
@@ -92,3 +123,13 @@
 - Minor 9–23: исправлены (OFFSET только с LIMIT/LIMIT -1; запрет ';' в тегах; fx_rate round_rate до 8 знаков; HTTP timeout 10 с; er-api fallback при отсутствии валюты в списке ЦБ; семантика balances задокументирована + date в GUI; редактирование перевода обновляет обе ноги; init/config без pool; export --format value_enum (exit 2); --archived Option<bool>; tags::update + UI; экспоненты валют в UI; CSV formula-injection protect; base_currency uppercase+3 буквы; visited/depth-limit в validate_parent + UNIQUE→Duplicate).
 - Nit 24–29: исправлены (нейтральный текст InvalidAmount; BOM в CLI-экспорте; print_json через ?; индекс transfer_id (миграция 0002) + WAL + busy_timeout 5 с; pool только для DB-команд; оптимистичная строка только при прохождении фильтра).
 - Nit 30 (имя household «Дом» захардкожено): ПРИНЯТО как отклонение — ключа имени в config нет; зафиксировано здесь, изменение не требуется.
+
+## 12. Disposition финального ревью Спринта 2 (deepseek-v4-pro, 2026-12-06)
+
+Вердикт ревью: PASS WITH MINOR (blockers/majors нет).
+
+- **Fixed:** `add_config` — очистка осиротевшего секрета при сбое INSERT; пустой token трактуется как отсутствие. `remove_config` — сначала DELETE строки, затем секрет (не оставляем висячий `token_ref`).
+- **Отклонено как некорректное:** «`validate_config` для local принимает пустой url» — пустой url отвергается общей проверкой (`core/src/cloud/mod.rs:268–270`) для всех провайдеров.
+- **Отложено на Спринт 4 (hardening импорт-конвейера):** санитизация `..`/`\` в путях webdav/s3; `percent_decode` в WebDAV `list`; диагностика/атомарность S3 `get/put` (re-verify по rust-s3 0.35); валидация формата токенов (`user:pass`, `access:secret`) — проверить на первом реальном endpoint.
+- **Принято осознанно:** `build_payload` генерирует семейный ключ и для `local`+`encrypt=false` (pairing plaintext-папки — dev-only, не production-путь); `CloudError::Secret` переиспользуется для несекретных ошибок рендера (косметика); формат `DEMO_FAMILY_KEY` в mock — только демонстрация.
+- **Unverified:** живые WebDAV/S3 (нет endpoint'ов), Linux keyring на headless-Linux, AAD-контракт с Android (Спринт 3).

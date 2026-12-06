@@ -18,6 +18,12 @@ thiserror = "2"
 clap = { version = "4", features = ["derive"] }
 async-trait = "0.1"
 uuid = { version = "1", features = ["v4"] }
+chacha20poly1305 = "0.10"
+getrandom = "0.3"
+keyring = { version = "3", features = ["windows-native", "linux-native-sync-persistent", "apple-native"] }
+qrcode = "0.14"
+rust-s3 = { version = "0.35", default-features = false, features = ["tokio-rustls-tls"] }
+base64 = "0.22"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 quick-xml = { version = "0.38", features = ["serialize"] }
 tempfile = "3"

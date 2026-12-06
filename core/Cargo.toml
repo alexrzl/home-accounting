@@ -15,6 +15,12 @@ async-trait.workspace = true
 uuid.workspace = true
 reqwest.workspace = true
 quick-xml.workspace = true
+chacha20poly1305.workspace = true
+getrandom.workspace = true
+keyring.workspace = true
+qrcode.workspace = true
+rust-s3.workspace = true
+base64.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -73,12 +73,20 @@ impl Default for MatchingConfig {
     }
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct CloudPrefs {
+    /// E2E для local-folder провайдера (решение 18.3): WebDAV/S3 шифруются всегда.
+    pub encrypt: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(default)]
 pub struct Config {
     pub general: GeneralConfig,
     pub update: UpdateConfig,
     pub matching: MatchingConfig,
+    pub cloud: CloudPrefs,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -176,6 +184,11 @@ impl Config {
                         self.matching.amount_tolerance = v;
                     }
                 }
+                "FINANCE_CLOUD_ENCRYPT" => {
+                    if let Ok(v) = value.parse() {
+                        self.cloud.encrypt = v;
+                    }
+                }
                 _ => {}
             }
         }
@@ -210,6 +223,7 @@ impl Config {
             "update.github.repo" => Some("update.github.repo"),
             "update.vps.base_url" => Some("update.vps.base_url"),
             "matching.amount_tolerance" => Some("matching.amount_tolerance"),
+            "cloud.encrypt" => Some("cloud.encrypt"),
             _ => None,
         }
     }
@@ -228,6 +242,7 @@ impl Config {
             "update.github.repo" => self.update.github.repo.clone(),
             "update.vps.base_url" => self.update.vps.base_url.clone(),
             "matching.amount_tolerance" => self.matching.amount_tolerance.to_string(),
+            "cloud.encrypt" => self.cloud.encrypt.to_string(),
             _ => unreachable!(),
         };
         Ok(value)
@@ -270,6 +285,7 @@ impl Config {
             "matching.amount_tolerance" => {
                 self.matching.amount_tolerance = value.parse().map_err(|_| invalid())?;
             }
+            "cloud.encrypt" => self.cloud.encrypt = value.parse().map_err(|_| invalid())?,
             _ => unreachable!(),
         }
         Ok(())
