@@ -1,34 +1,34 @@
 # PROGRESS — Finance
 
-Обновлено: 2026-12-07 (снимок статусов после закрытия Спринта 2).
+Обновлено: 2026-12-07 (Спринт 3: окружение + каркас android/).
 Источники истины: `docs/AI_SPEC.md` v2.1 (требования), `docs/DECISIONS.md` (согласованные решения и disposition ревью), `CHANGELOG.md` (история версий).
 
 ## Текущий статус (2026-12-07)
 
 | Область | Статус |
 |---------|--------|
-| Спринты 0–2 | ✅ закрыты (v0.1.0–0.3.0), HEAD `668522e`, рабочее дерево чистое |
-| Спринт 3 (Android MVP) | ⏸ не начат — нужны Android SDK + `JAVA_HOME`→JDK 17 и согласие пользователя |
+| Спринты 0–2 | ✅ закрыты (v0.1.0–0.3.0), HEAD `e6f1ef6` |
+| Спринт 3 (Android MVP) | 🚧 в работе — каркас `android/` собран, `assembleDebug` ✅ |
 | Спринты 4–8 | ⏸ не начаты (импорт → OCR → матчинг → бюджеты/отчёты → packaging) |
-| Верификация | ✅ fmt / clippy -D warnings / test 57/57 / GUI build — зелёные (сессия 2026-12-06) |
-| Linux / CI | ⏸ отложено — нет GitHub-remote, CI не запускался, VM позже |
+| Верификация | ✅ Rust: fmt / clippy -D warnings / test 57/57; GUI build; Android `assembleDebug` ✅ |
+| Linux / CI | ✅ CI (windows+ubuntu) пройден 2026-12-07; VM-smoke — Спринт 8 |
 | Живые WebDAV/S3 | ❌ нет endpoint'ов — DoD «только шифротекст» проверен лишь на local-folder |
-| Окружение С3 | ❌ Android SDK/adb отсутствуют; ⚠️ `JAVA_HOME` = JDK 11 (нужен 17) |
+| Окружение С3 | ✅ Android SDK (platform 37.1, build-tools 37, cmdline-tools), `JAVA_HOME`=JDK 17, VirtualBox 7.2.22 |
 | Модели | qwen исключены (DECISIONS §2/§9): lead — Flash, сложная логика/ревью — deepseek-v4-pro, журналист — локальная 9B |
 
 ## Чек-лист фаз (roadmap ТЗ §14)
 
-- [x] **Спринт 0** — workspace core/gui/cli/xtask, Tauri+Vue3/TS/PrimeVue shell, SQLite-миграции, config + resolve_data_dir, UpdateProvider stub, wizard skeleton. v0.1.0. Коммиты: `09cb3e0`, `132620f`, `208f24c`.
+- [x] **Спринт 0** — workspace core/gui/cli/xtask, Tauri+Vue3/TS+PrimeVue shell, SQLite-миграции, config + resolve_data_dir, UpdateProvider stub, wizard skeleton. v0.1.0. Коммиты: `09cb3e0`, `132620f`, `208f24c`.
 - [x] **Спринт 1** — CRUD accounts/categories/transactions/tags/payees, курсы ЦБ РФ + fallback + кэш по датам, переводы (в т.ч. cross-currency), фильтры, массовые операции, CSV-экспорт. v0.2.0. Коммиты: `ae47f56`, `a4a4fd7`.
 - [x] **Спринт 2** — CloudProvider (WebDAV/S3/MinIO/local), конфиг облака UI+CLI, pairing QR, E2E-шифрование; структура папок (`CLOUD_ROOT`) заложена, manifest-last — Спринт 4. v0.3.0. Коммит: единый закрывающий коммит Спринта 2.
-- [ ] **Спринт 3** — Android MVP: CameraX, ручные позиции, Room-очередь, WorkManager upload, pairing.
+- [ ] **Спринт 3 (в работе)** — каркас `android/` (Gradle 9.9.3 + AGP 9.5.3 + Compose) и `assembleDebug` ✅; далее CameraX-скан, Room-очередь, WorkManager upload, pairing.
 - [ ] **Спринт 4** — PC-импорт: download, validation, dedup, state machine, двухфазное удаление, retry, headless CLI.
 - [ ] **Спринт 5** — Python OCR через PyO3: OpenCV preprocess, QR ФНС, Tesseract rus+eng, парсинг, confidence, worker.
 - [ ] **Спринт 6** — матчинг: dedup, fuzzy vs transactions/rules, статусы, мастер «Новая позиция», обучение правилам.
 - [ ] **Спринт 7** — бюджеты/отчёты, outbox (categories/rules/status), статусы Android, полировка UI, Excel-экспорт (FR-EXP-01).
 - [ ] **Спринт 8** — packaging: NSIS+WebView2 offline, deb/AppImage, updater mirrors+signature, xtask release, doctor, backup, Android APK-канал.
 
-Оговорки к закрытым фазам: Linux-сборка (пункт DoD С0/С1/С2) НЕ проверена — отложена пользователем, закрывается CI/VM; UI-операции в Tauri-режиме не автоматизированы (проверен только старт приложения).
+Оговорки к закрытым фазам: Linux-сборка подтверждена CI (ubuntu-latest, 2026-12-07); VM-smoke (deb/AppImage) — Спринт 8. UI-операции в Tauri-режиме не автоматизированы (проверен только старт приложения).
 
 ## Что сделано (по областям и файлам)
 
@@ -38,30 +38,31 @@
 - **CLI:** `cli/src/main.rs` — init, config, accounts, categories, tags, payees, transactions, rates, export, balances; exit codes 0/1/2.
 - **GUI shell:** `gui/src-tauri/src/lib.rs` (28 Tauri-команд контракта), `tauri.conf.json`, `capabilities/default.json`, `icons/`.
 - **Frontend:** `gui/src/` — shell (App.vue, navigation, router, stores ui/config/finance), CRUD-экраны `views/{Accounts,Categories,Directory,Transactions,Rates,Dashboard}View.vue`, wizard `components/FirstRunWizard.vue`, сервисы `services/{backend,mock,types}.ts`, `utils/{format,money}.ts`; персистентные тема/сайдбар, FAB mobile, фильтры, массовые операции, экспорт blob.
-- **Инфраструктура:** `xtask/src/main.rs` (check), `.github/workflows/ci.yml` (matrix windows/ubuntu; remote ещё нет — CI не запускался), `Cargo.toml`/`Cargo.lock`, `.gitignore`.
-- **Верификация (выполнена и подтверждена выводом):** cargo fmt/clippy -D warnings/test 57/57/build --workspace (Windows); CLI e2e smoke с живыми курсами ЦБ; vue-tsc strict + vite build; browser-smoke (wizard, CRUD, знаки расходов); старт Tauri-приложения в изолированном data-dir.
-- **Окружение:** rustup 1.100.1 (per-user), MSVC 14.52.37025 + Windows SDK 10.0.26100.0 (установлены пользователем вручную), Node 26.13/npm 10.9, WebView2 158, Python 3.13 через `py -3.13`, git identity настроен.
+- **Инфраструктура:** `xtask/src/main.rs` (check), `.github/workflows/ci.yml` (matrix windows/ubuntu), `Cargo.toml`/`Cargo.lock`, `.gitignore`.
+- **Android (Спринт 3, в работе):** `android/` — Gradle 9.9.3 wrapper, AGP 9.5.3 (built-in Kotlin, Compose-plugin 2.5.0), compileSdk 37.1 (new DSL), minSdk 26, JDK 17; каркас Compose-экрана захвата (`MainActivity.kt`); `assembleDebug` → APK ~13 МБ; `local.properties`/`.gradle`/`build` в `.gitignore`.
+- **Верификация (выполнена и подтверждена выводом):** cargo fmt/clippy -D warnings/test 57/57/build --workspace (Windows); CLI e2e smoke с живыми курсами ЦБ; vue-tsc strict + vite build; browser-smoke (wizard, CRUD, знаки расходов); старт Tauri-приложения в изолированном data-dir; Android `assembleDebug` (Gradle 9.9.3, AGP 9.5.3).
+- **Окружение:** rustup 1.100.1 (per-user), MSVC 14.52.37025 + Windows SDK 10.0.26100.0, Node 26.13/npm 10.9, WebView2 158, Python 3.13 (py -3.13), git identity; **Android SDK** `C:\Users\Orphen\AppData\Local\Android\Sdk` (platform 37.1, build-tools 37.0.0, cmdline-tools 17093898, AVD `Medium_Phone_API_37.0`), **JDK 17** + `JAVA_HOME` исправлen, **VirtualBox 7.2.22**.
 
 ## В работе / открытые хвосты
 
-- Активных незавершённых код-задач нет: Спринты 0–2 закрыты, рабочее дерево чистое после закрывающего коммита Спринта 2.
+- Спринт 3 в работе (каркас `android/` собран); Спринты 0–2 закрыты. Незакоммиченный каркас — см. «Что закоммитить».
 - **Спринт 2 unverified:** живые WebDAV (Яндекс.Диск/Nextcloud/Mail.ru) и S3/MinIO — нет endpoint'ов; Linux keyring на headless-Linux; контракт AAD с Android (Спринт 3).
 - **Отложено на Спринт 4 (hardening импорта):** санитизация `..`/`\` в webdav/s3 путях, percent_decode в WebDAV `list`, атомарность/диагностика S3 `get/put` — см. `docs/DECISIONS.md` §12.
-- **Linux-контур:** отложен пользователем; план — CI (нужен GitHub-remote) + VirtualBox-гость Ubuntu 24.04 LTS (4 vCPU/8GB/64GB) для smoke по ТЗ 12.3; Hyper-V не отключать. Файлы: `.github/workflows/ci.yml` (готов, не запускался).
+- **Linux-контур:** CI (windows+ubuntu) пройден 2026-12-07; VM-smoke Ubuntu 24.04 (deb/AppImage) — Спринт 8; Hyper-V не отключать.
 - **Tauri runtime UI:** операции внутри окна не автоматизированы; ручная проверка или будущий e2e-инструмент. Файлы: `gui/src-tauri/src/lib.rs`, `gui/src/views/*`.
-- **Окружение Спринта 3:** Android SDK/adb отсутствуют; JAVA_HOME указывает на JDK 11 при JDK 17 в PATH — поправить до С3.
+- **Android runtime:** эмулятор/устройство для проверки запуска и CameraX ещё не прогонялись (только сборка APK).
 - **Excel-экспорт:** FR-EXP-01 закрыт частично (CSV); .xlsx — Спринт 7.
 - **Внешние остатки:** dev-server Vite на порту 5199 от завершённой frontend-сессии может быть ещё жив (порт 5173 занят посторонним Laravel-проектом — не трогать); мой сервер на 5200 остановлен.
 - **Промежуточные файлы вне репозитория:** `.qwen/tmp/smoke_s1.py` (e2e smoke CLI) — игнорируется git; при желании перенести в репозиторий как постоянный тест-скрипт (решение не принято).
 
 ## Следующие шаги
 
-1. **Спринт 3 (Android MVP):** предусловие — Android SDK + `JAVA_HOME`→JDK 17; старт по согласованию пользователя.
-2. GitHub-remote + первый прогон CI → закрыть Linux-пункт DoD С0/С2.
+1. **Спринт 3:** CameraX-скан, Room-очередь (offline), WorkManager upload, pairing QR — по `docs/DECISIONS.md` §13.
+2. Закоммитить и запушить каркас `android/` (origin: `alexrzl/home-accounting`).
 3. Живые endpoint'ы WebDAV/S3 от пользователя → снять unverified Спринта 2.
 4. Спринт 8: VirtualBox-гость для Linux smoke (deb/AppImage), NSIS offline-инсталлятор.
 
 ## Что закоммитить
 
-- **Незакоммичено:** только `docs/PROGRESS.md` (снимок статусов 2026-12-07). Рекомендуемое сообщение: `docs: PROGRESS — снимок статусов 2026-12-07`.
-- История: `09cb3e0`, `132620f`, `208f24c`, `4865fef`, `ae47f56`, `a4a4fd7`, `63e1f46`, `668522e` (ветка main).
+- **Незакоммичено:** `android/` (каркас Спринта 3) + правки `docs/PROGRESS.md`, `docs/DECISIONS.md`. Рекомендуемое сообщение: `sprint 3: Android scaffold (Gradle 9.9.3/AGP 9.5.3/Compose), assembleDebug; env docs`.
+- История: `09cb3e0`, `132620f`, `208f24c`, `4865fef`, `ae47f56`, `a4a4fd7`, `63e1f46`, `668522e`, `e6f1ef6` (ветка main, origin `alexrzl/home-accounting`).

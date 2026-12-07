@@ -133,3 +133,11 @@
 - **Отложено на Спринт 4 (hardening импорт-конвейера):** санитизация `..`/`\` в путях webdav/s3; `percent_decode` в WebDAV `list`; диагностика/атомарность S3 `get/put` (re-verify по rust-s3 0.35); валидация формата токенов (`user:pass`, `access:secret`) — проверить на первом реальном endpoint.
 - **Принято осознанно:** `build_payload` генерирует семейный ключ и для `local`+`encrypt=false` (pairing plaintext-папки — dev-only, не production-путь); `CloudError::Secret` переиспользуется для несекретных ошибок рендера (косметика); формат `DEMO_FAMILY_KEY` в mock — только демонстрация.
 - **Unverified:** живые WebDAV/S3 (нет endpoint'ов), Linux keyring на headless-Linux, AAD-контракт с Android (Спринт 3).
+
+## 13. Спринт 3 — Android окружение и каркас (2026-12-07)
+
+- **Окружение:** Android SDK `C:\Users\Orphen\AppData\Local\Android\Sdk`; `ANDROID_HOME`/`ANDROID_SDK_ROOT` заданы (User), PATH += `platform-tools`/`emulator`; `JAVA_HOME` → `C:\Program Files\Java\jdk-17` (был JDK 11); VirtualBox 7.2.22; cmdline-tools 17093898; установлены platform `android-37.1` + build-tools `37.0.0`.
+- **Стек Android:** Gradle 9.9.3 (wrapper), AGP 9.5.3 (built-in Kotlin — `org.jetbrains.kotlin.android` не применяется), Compose-plugin 2.5.0 (задаёт KGP), `compileSdk` 37.1 через new DSL `compileSdk { version = release(37) { minorApiLevel = 1 } }`, `minSdk` 26, JDK 17.
+- **Почему 37.1:** Compose 1.13.1 (BOM 2026.12.00) требует API 37.1+; android-37.0/compileSdk=37 недостаточно.
+- **Каркас:** `android/` — `settings.gradle.kts`, корневой и `app/build.gradle.kts`, Gradle wrapper, `AndroidManifest.xml`, `MainActivity.kt` (Compose-экран захвата); `assembleDebug` → APK ~13 МБ. `local.properties`, `.gradle`, `build` — в `.gitignore`.
+- **Ограничения:** runtime на эмуляторе/устройстве не проверялся; CameraX/Room/WorkManager/pairing QR — следующие инкременты Спринта 3.
