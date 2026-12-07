@@ -1,7 +1,20 @@
 # PROGRESS — Finance
 
-Обновлено: 2026-12-06 (сессия закрытия Спринта 2).
+Обновлено: 2026-12-07 (снимок статусов после закрытия Спринта 2).
 Источники истины: `docs/AI_SPEC.md` v2.1 (требования), `docs/DECISIONS.md` (согласованные решения и disposition ревью), `CHANGELOG.md` (история версий).
+
+## Текущий статус (2026-12-07)
+
+| Область | Статус |
+|---------|--------|
+| Спринты 0–2 | ✅ закрыты (v0.1.0–0.3.0), HEAD `668522e`, рабочее дерево чистое |
+| Спринт 3 (Android MVP) | ⏸ не начат — нужны Android SDK + `JAVA_HOME`→JDK 17 и согласие пользователя |
+| Спринты 4–8 | ⏸ не начаты (импорт → OCR → матчинг → бюджеты/отчёты → packaging) |
+| Верификация | ✅ fmt / clippy -D warnings / test 57/57 / GUI build — зелёные (сессия 2026-12-06) |
+| Linux / CI | ⏸ отложено — нет GitHub-remote, CI не запускался, VM позже |
+| Живые WebDAV/S3 | ❌ нет endpoint'ов — DoD «только шифротекст» проверен лишь на local-folder |
+| Окружение С3 | ❌ Android SDK/adb отсутствуют; ⚠️ `JAVA_HOME` = JDK 11 (нужен 17) |
+| Модели | qwen исключены (DECISIONS §2/§9): lead — Flash, сложная логика/ревью — deepseek-v4-pro, журналист — локальная 9B |
 
 ## Чек-лист фаз (roadmap ТЗ §14)
 
@@ -15,18 +28,18 @@
 - [ ] **Спринт 7** — бюджеты/отчёты, outbox (categories/rules/status), статусы Android, полировка UI, Excel-экспорт (FR-EXP-01).
 - [ ] **Спринт 8** — packaging: NSIS+WebView2 offline, deb/AppImage, updater mirrors+signature, xtask release, doctor, backup, Android APK-канал.
 
-Оговорки к закрытым фазам: Linux-сборка (пункт DoD С0/С1) НЕ проверена — отложена пользователем, закрывается CI/VM; UI-операции в Tauri-режиме не автоматизированы (проверен только старт приложения).
+Оговорки к закрытым фазам: Linux-сборка (пункт DoD С0/С1/С2) НЕ проверена — отложена пользователем, закрывается CI/VM; UI-операции в Tauri-режиме не автоматизированы (проверен только старт приложения).
 
 ## Что сделано (по областям и файлам)
 
-- **Документы:** `docs/AI_SPEC.md` (копия ТЗ), `docs/DECISIONS.md` (§1 решения пользователя, §2 правила денег, §3 техрешения С0, §4 аудит окружения, §5 статусы, §6 решения С1, §7–8 disposition ревью), `CHANGELOG.md` (0.1.0, 0.2.0), `docs/PROGRESS.md` (этот файл).
+- **Документы:** `docs/AI_SPEC.md` (копия ТЗ), `docs/DECISIONS.md` (§1 решения пользователя, §2 правила денег, §3 техрешения С0, §4 аудит окружения, §5 статусы, §6 решения С1, §7–8 disposition ревью), `CHANGELOG.md` (0.1.0, 0.2.0, 0.3.0), `docs/PROGRESS.md` (этот файл).
 - **Core (Rust):** `core/src/config.rs` (приоритет flags>env>config>defaults, resolve_data_dir, нормализация base_currency), `core/src/money.rs` (REAL + ROUND_HALF_UP epsilon, ISO-экспоненты, round_rate 8 знаков), `core/src/db.rs` (миграции + VACUUM INTO бэкап, WAL, busy_timeout), `core/migrations/0001_init.sql`, `0002_transfer_index.sql`, `core/src/update.rs` (UpdateProvider trait + LocalFile, stubs), `core/src/cli_logic.rs`, `core/src/accounts.rs` (CRUD/архив/балансы/list_with_balances), `core/src/categories.rs` (иерархия, guards), `core/src/tags.rs` (CRUD incl rename), `core/src/payees.rs` (нормализация), `core/src/transactions.rs` (income/expense/transfer парой, фильтры, bulk, SQL-транзакции), `core/src/rates.rs` (ЦБ XML + er-api fallback + manual, кэш, nominal, timeout 10с), `core/src/export.rs` (CSV, BOM-паритет, formula-injection protection).
 - **Cloud (Спринт 2):** `core/src/cloud/{mod,crypto,local,webdav,s3,pairing}.rs` — CloudProvider trait, EncryptedProvider (HFE1+XChaCha20-Poly1305), keyring-секреты, cloud_config CRUD, pairing QR (ASCII/SVG); CLI `cloud add|list|test|remove|pair`; Tauri `cloud_*`; `gui/src/views/CloudView.vue`; `config.rs` — `cloud.encrypt` + `FINANCE_CLOUD_ENCRYPT`.
 - **CLI:** `cli/src/main.rs` — init, config, accounts, categories, tags, payees, transactions, rates, export, balances; exit codes 0/1/2.
 - **GUI shell:** `gui/src-tauri/src/lib.rs` (28 Tauri-команд контракта), `tauri.conf.json`, `capabilities/default.json`, `icons/`.
 - **Frontend:** `gui/src/` — shell (App.vue, navigation, router, stores ui/config/finance), CRUD-экраны `views/{Accounts,Categories,Directory,Transactions,Rates,Dashboard}View.vue`, wizard `components/FirstRunWizard.vue`, сервисы `services/{backend,mock,types}.ts`, `utils/{format,money}.ts`; персистентные тема/сайдбар, FAB mobile, фильтры, массовые операции, экспорт blob.
 - **Инфраструктура:** `xtask/src/main.rs` (check), `.github/workflows/ci.yml` (matrix windows/ubuntu; remote ещё нет — CI не запускался), `Cargo.toml`/`Cargo.lock`, `.gitignore`.
-- **Верификация (выполнена и подтверждена выводом):** cargo fmt/clippy -D warnings/test 39/39/build --workspace (Windows); CLI e2e smoke с живыми курсами ЦБ; vue-tsc strict + vite build; browser-smoke (wizard, CRUD, знаки расходов); старт Tauri-приложения в изолированном data-dir.
+- **Верификация (выполнена и подтверждена выводом):** cargo fmt/clippy -D warnings/test 57/57/build --workspace (Windows); CLI e2e smoke с живыми курсами ЦБ; vue-tsc strict + vite build; browser-smoke (wizard, CRUD, знаки расходов); старт Tauri-приложения в изолированном data-dir.
 - **Окружение:** rustup 1.100.1 (per-user), MSVC 14.52.37025 + Windows SDK 10.0.26100.0 (установлены пользователем вручную), Node 26.13/npm 10.9, WebView2 158, Python 3.13 через `py -3.13`, git identity настроен.
 
 ## В работе / открытые хвосты
@@ -50,5 +63,5 @@
 
 ## Что закоммитить
 
-- **Рабочее дерево чистое** после единого закрывающего коммита Спринта 2 (код + CHANGELOG 0.3.0 + PROGRESS + DECISIONS §12).
-- История: `09cb3e0`, `132620f`, `208f24c`, `4865fef`, `ae47f56`, `a4a4fd7`, `63e1f46` + закрывающий коммит Спринта 2 (ветка main).
+- **Незакоммичено:** только `docs/PROGRESS.md` (снимок статусов 2026-12-07). Рекомендуемое сообщение: `docs: PROGRESS — снимок статусов 2026-12-07`.
+- История: `09cb3e0`, `132620f`, `208f24c`, `4865fef`, `ae47f56`, `a4a4fd7`, `63e1f46`, `668522e` (ветка main).
