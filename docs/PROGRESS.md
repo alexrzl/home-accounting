@@ -8,7 +8,7 @@
 | Область | Статус |
 |---------|--------|
 | Спринты 0–2 | ✅ закрыты (v0.1.0–0.3.0), HEAD `e6f1ef6` |
-| Спринт 3 (Android MVP) | 🚧 в работе — каркас `android/` собран, `assembleDebug` ✅ |
+| Спринт 3 (Android MVP) | 🚧 в работе — каркас + Room-очередь, `assembleDebug` ✅ |
 | Спринты 4–8 | ⏸ не начаты (импорт → OCR → матчинг → бюджеты/отчёты → packaging) |
 | Верификация | ✅ Rust: fmt / clippy -D warnings / test 57/57; GUI build; Android `assembleDebug` ✅ |
 | Linux / CI | ✅ CI (windows+ubuntu) пройден 2026-12-07; VM-smoke — Спринт 8 |
@@ -21,7 +21,7 @@
 - [x] **Спринт 0** — workspace core/gui/cli/xtask, Tauri+Vue3/TS+PrimeVue shell, SQLite-миграции, config + resolve_data_dir, UpdateProvider stub, wizard skeleton. v0.1.0. Коммиты: `09cb3e0`, `132620f`, `208f24c`.
 - [x] **Спринт 1** — CRUD accounts/categories/transactions/tags/payees, курсы ЦБ РФ + fallback + кэш по датам, переводы (в т.ч. cross-currency), фильтры, массовые операции, CSV-экспорт. v0.2.0. Коммиты: `ae47f56`, `a4a4fd7`.
 - [x] **Спринт 2** — CloudProvider (WebDAV/S3/MinIO/local), конфиг облака UI+CLI, pairing QR, E2E-шифрование; структура папок (`CLOUD_ROOT`) заложена, manifest-last — Спринт 4. v0.3.0. Коммит: единый закрывающий коммит Спринта 2.
-- [ ] **Спринт 3 (в работе)** — каркас `android/` (Gradle 9.9.3 + AGP 9.5.3 + Compose) и `assembleDebug` ✅; далее CameraX-скан, Room-очередь, WorkManager upload, pairing.
+- [ ] **Спринт 3 (в работе)** — каркас `android/` + **Room-очередь** (PendingExpense/DAO/DB) и `assembleDebug` ✅; далее CameraX-скан, WorkManager upload, pairing.
 - [ ] **Спринт 4** — PC-импорт: download, validation, dedup, state machine, двухфазное удаление, retry, headless CLI.
 - [ ] **Спринт 5** — Python OCR через PyO3: OpenCV preprocess, QR ФНС, Tesseract rus+eng, парсинг, confidence, worker.
 - [ ] **Спринт 6** — матчинг: dedup, fuzzy vs transactions/rules, статусы, мастер «Новая позиция», обучение правилам.
@@ -39,7 +39,7 @@
 - **GUI shell:** `gui/src-tauri/src/lib.rs` (28 Tauri-команд контракта), `tauri.conf.json`, `capabilities/default.json`, `icons/`.
 - **Frontend:** `gui/src/` — shell (App.vue, navigation, router, stores ui/config/finance), CRUD-экраны `views/{Accounts,Categories,Directory,Transactions,Rates,Dashboard}View.vue`, wizard `components/FirstRunWizard.vue`, сервисы `services/{backend,mock,types}.ts`, `utils/{format,money}.ts`; персистентные тема/сайдбар, FAB mobile, фильтры, массовые операции, экспорт blob.
 - **Инфраструктура:** `xtask/src/main.rs` (check), `.github/workflows/ci.yml` (matrix windows/ubuntu), `Cargo.toml`/`Cargo.lock`, `.gitignore`.
-- **Android (Спринт 3, в работе):** `android/` — Gradle 9.9.3 wrapper, AGP 9.5.3 (built-in Kotlin, Compose-plugin 2.5.0), compileSdk 37.1 (new DSL), minSdk 26, JDK 17; каркас Compose-экрана захвата (`MainActivity.kt`); `assembleDebug` → APK ~13 МБ; `local.properties`/`.gradle`/`build` в `.gitignore`.
+- **Android (Спринт 3, в работе):** `android/` — Gradle 9.9.3 wrapper, AGP 9.5.3 (built-in Kotlin, Compose-plugin 2.5.0), compileSdk 37.1 (new DSL), minSdk 26, JDK 17; **Room-очередь** `data/{PendingExpense,PendingExpenseDao,CaptureDatabase,ExpenseQueueRepository}.kt` (offline `pending_expenses` по контракту expenses.jsonl §7.2; kapt `com.android.legacy-kapt` + Room 2.8.5); Compose-экран захвата пишет позицию в Room и показывает счётчик; `assembleDebug` → APK ~13 МБ; `local.properties`/`.gradle`/`build` в `.gitignore`.
 - **Верификация (выполнена и подтверждена выводом):** cargo fmt/clippy -D warnings/test 57/57/build --workspace (Windows); CLI e2e smoke с живыми курсами ЦБ; vue-tsc strict + vite build; browser-smoke (wizard, CRUD, знаки расходов); старт Tauri-приложения в изолированном data-dir; Android `assembleDebug` (Gradle 9.9.3, AGP 9.5.3).
 - **Окружение:** rustup 1.100.1 (per-user), MSVC 14.52.37025 + Windows SDK 10.0.26100.0, Node 26.13/npm 10.9, WebView2 158, Python 3.13 (py -3.13), git identity; **Android SDK** `C:\Users\Orphen\AppData\Local\Android\Sdk` (platform 37.1, build-tools 37.0.0, cmdline-tools 17093898, AVD `Medium_Phone_API_37.0`), **JDK 17** + `JAVA_HOME` исправлen, **VirtualBox 7.2.22**.
 

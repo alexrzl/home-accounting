@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("com.android.legacy-kapt")
 }
 
 android {
@@ -51,4 +52,12 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
+
+    // Спринт 3: офлайн-очередь захвата.
+    implementation("androidx.room:room-runtime:2.8.5")
+    implementation("androidx.room:room-ktx:2.8.5")
+    kapt("androidx.room:room-compiler:2.8.5")
+    // Room 2.8.5 читает Kotlin-metadata до 2.3.0; поднимаем lib под KGP 2.5.0.
+    kapt("org.jetbrains.kotlin:kotlin-metadata-jvm:2.5.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 }
