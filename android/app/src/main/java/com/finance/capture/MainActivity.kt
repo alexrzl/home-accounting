@@ -138,7 +138,11 @@ fun AppRoot(
                         files.forEach { receiptRepository.addCapturedReceipt(it) }
                         refreshCounts()
                         UploadScheduler.schedule(context)
-                        status = "Отсканировано страниц: ${files.size}"
+                        status = if (files.size == uris.size) {
+                            "Отсканировано страниц: ${files.size}"
+                        } else {
+                            "Импортировано ${files.size} из ${uris.size} страниц (ошибки чтения)"
+                        }
                     }
                 },
                 onError = { message -> status = message },

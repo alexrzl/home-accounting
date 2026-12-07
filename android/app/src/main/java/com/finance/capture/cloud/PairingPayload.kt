@@ -25,7 +25,7 @@ data class PairingPayload(
     )
 
     companion object {
-        private val PROVIDERS = setOf("local", "webdav", "s3")
+        private val PROVIDERS = setOf("local", "webdav")
 
         fun parse(json: String): PairingPayload {
             val obj = JSONObject(json)
@@ -33,6 +33,9 @@ data class PairingPayload(
             require(schema == 1) { "unsupported schema_version: $schema" }
 
             val provider = obj.optString("provider", "")
+            require(provider != "s3") {
+                "S3 не поддерживается на Android; используйте WebDAV или local"
+            }
             require(provider in PROVIDERS) { "unsupported provider: $provider" }
 
             val familyKey = obj.optString("family_key_b64", "")

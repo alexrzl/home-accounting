@@ -11,19 +11,23 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Постановка отправки в WorkManager (FR-AND-03): одно уникальное work-имя,
- * constraint сети, экспоненциальный backoff.
+ * экспоненциальный backoff. Сеть требуется только для remote-провайдеров —
+ * local-folder работает и офлайн (NFR-02).
  */
 object UploadScheduler {
 
     const val WORK_NAME = "receipt-upload"
 
     fun schedule(context: Context) {
+        val settings = CloudSettingsStore(context.applicationContext).load()
+        val constraints = Constraints.Builder().apply {
+            if (settings.provider != CloudSettingsStore.PROVIDER_LOCAL) {
+                setRequiredNetworkType(NetworkType.CONNECTED)
+            }
+        }.build()
+
         val request = OneTimeWorkRequestBuilder<UploadWorker>()
-            .setConstraints(
-                Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
-                    .build()
-            )
+            .setConstraints(constraints)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
 

@@ -64,6 +64,17 @@ class PairingPayloadTest {
     }
 
     @Test
+    fun rejectsS3Provider() {
+        var failed = false
+        try {
+            PairingPayload.parse(json(provider = "s3"))
+        } catch (_: Exception) {
+            failed = true
+        }
+        assertTrue(failed)
+    }
+
+    @Test
     fun toSettingsEnablesE2eAndKeepsDeviceId() {
         val current = CloudSettings(
             provider = "local",

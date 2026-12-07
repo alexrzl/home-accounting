@@ -1,6 +1,7 @@
 package com.finance.capture.cloud
 
 import android.content.Context
+import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.finance.capture.data.CaptureDatabase
@@ -8,7 +9,7 @@ import com.finance.capture.data.CaptureDatabase
 /**
  * WorkManager-воркер отправки офлайн-очереди (Спринт 3, FR-AND-03):
  * собирает батч, пишет файлы, manifest последним, помечает строки uploaded.
- * Транзиентные ошибки → Result.retry() с экспоненциальным backoff; после [MAX_ATTEMPTS] — failure.
+ * Транзиентные ошибки → Result.retry() с экспоненциальным backoff; всего до [MAX_ATTEMPTS] попыток.
  */
 class UploadWorker(
     context: Context,
@@ -36,12 +37,14 @@ class UploadWorker(
         return try {
             uploader.uploadPending()
             Result.success()
-        } catch (_: Exception) {
-            if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
+        } catch (error: Exception) {
+            Log.e(TAG, "upload attempt ${runAttemptCount + 1} failed", error)
+            if (runAttemptCount + 1 < MAX_ATTEMPTS) Result.retry() else Result.failure()
         }
     }
 
     companion object {
+        private const val TAG = "UploadWorker"
         private const val MAX_ATTEMPTS = 5
     }
 }

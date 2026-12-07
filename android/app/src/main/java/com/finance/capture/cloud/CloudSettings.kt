@@ -23,6 +23,13 @@ data class CloudSettings(
     /** WebDAV/S3 — всегда E2E; local — только по флагу (DECISIONS §10). */
     val encryptionRequired: Boolean
         get() = provider != CloudSettingsStore.PROVIDER_LOCAL || encrypt
+
+    /** Не печатаем секреты при случайном логировании/отладке. */
+    override fun toString(): String =
+        "CloudSettings(provider=$provider, url=$url, root=$root, " +
+            "token=${if (token != null) "[redacted]" else "null"}, encrypt=$encrypt, " +
+            "deviceId=$deviceId, memberId=$memberId, " +
+            "familyKeyB64=${if (familyKeyB64 != null) "[redacted]" else "null"})"
 }
 
 class CloudSettingsStore(context: Context) {

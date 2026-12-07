@@ -23,6 +23,7 @@ data class PendingPhoto(
     companion object {
         const val STATUS_PENDING = "pending"
         const val STATUS_UPLOADED = "uploaded"
+        const val STATUS_FAILED = "failed"
         const val MIME_JPEG = "image/jpeg"
     }
 }

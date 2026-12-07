@@ -27,7 +27,7 @@ sealed interface UploadResult {
 /**
  * Сборка и отправка батча inbox (AI_SPEC §8.1–8.2): сначала файлы, затем manifest.json;
  * после успешной отправки строки очереди помечаются `uploaded` с batch_id.
- * Повторный запуск переиспользует batch_id (assignPendingBatch), т.к. строки ещё pending.
+ * Повторный запуск переиспользует уже назначенный batch_id (retry не плодит батчи).
  */
 class BatchUploader(
     private val expenseDao: PendingExpenseDao,
@@ -41,12 +41,22 @@ class BatchUploader(
         val expenses = expenseDao.pending()
         val photos = photoDao.pending()
         val existingPhotos = photos.filter { File(it.filePath).exists() }
+        val missingPhotos = photos.filterNot { File(it.filePath).exists() }
+
+        // Фото с пропавшим файлом отправить нельзя — помечаем failed, чтобы не висели pending.
+        if (missingPhotos.isNotEmpty()) {
+            photoDao.markStatus(missingPhotos.map { it.id }, PendingPhoto.STATUS_FAILED, null)
+        }
 
         if (expenses.isEmpty() && existingPhotos.isEmpty()) {
             return UploadResult.NothingToUpload
         }
 
-        val batchId = UUID.randomUUID().toString()
+        // Retry переиспользует назначенный batch_id; новый — только если его ещё нет.
+        val knownBatchIds = (expenses.mapNotNull { it.batchId } +
+            existingPhotos.mapNotNull { it.batchId }).distinct()
+        val batchId = knownBatchIds.singleOrNull() ?: UUID.randomUUID().toString()
+
         expenseDao.assignPendingBatch(batchId)
         if (existingPhotos.isNotEmpty()) photoDao.assignPendingBatch(batchId)
 
@@ -113,7 +123,8 @@ class BatchUploader(
                     put("file", file.name)
                     put("sha256", sha256(file.bytes))
                     put("size", file.bytes.size)
-                    put("mime", file.mime)
+                    // §7.1: mime указан для photo; для expense он не требуется.
+                    if (file.type != "expense") put("mime", file.mime)
                 })
             }
         })

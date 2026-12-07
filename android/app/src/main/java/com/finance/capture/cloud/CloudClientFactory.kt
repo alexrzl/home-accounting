@@ -10,7 +10,15 @@ object CloudClientFactory {
             CloudSettingsStore.PROVIDER_WEBDAV ->
                 WebDavClient(settings.url, settings.root, settings.token)
 
-            else -> LocalFolderClient(File(context.filesDir, "cloud-sim"))
+            CloudSettingsStore.PROVIDER_LOCAL ->
+                LocalFolderClient(File(context.filesDir, "cloud-sim"))
+
+            // Android MVP не реализует S3 — явная ошибка вместо молчаливого fall-through в local.
+            "s3" -> throw IllegalStateException(
+                "S3 не поддерживается Android-клиентом; используйте WebDAV или local"
+            )
+
+            else -> throw IllegalStateException("Неизвестный провайдер: ${settings.provider}")
         }
 
         return if (settings.encryptionRequired) {
