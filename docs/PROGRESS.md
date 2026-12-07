@@ -8,9 +8,9 @@
 | Область | Статус |
 |---------|--------|
 | Спринты 0–2 | ✅ закрыты (v0.1.0–0.3.0), HEAD `e6f1ef6` |
-| Спринт 3 (Android MVP) | 🚧 в работе — каркас + Room-очередь, `assembleDebug` ✅ |
+| Спринт 3 (Android MVP) | 🚧 в работе — каркас + Room-очередь + CameraX-скан; сборка и тесты 8/8 ✅ |
 | Спринты 4–8 | ⏸ не начаты (импорт → OCR → матчинг → бюджеты/отчёты → packaging) |
-| Верификация | ✅ Rust: fmt / clippy -D warnings / test 57/57; GUI build; Android `assembleDebug` + `connectedDebugAndroidTest` (5/5) ✅ |
+| Верификация | ✅ Rust: fmt / clippy -D warnings / test 57/57; GUI build; Android `assembleDebug` + `connectedDebugAndroidTest` (8/8) ✅ |
 | Linux / CI | ✅ CI (windows+ubuntu) пройден 2026-12-07; VM-smoke — Спринт 8 |
 | Живые WebDAV/S3 | ❌ нет endpoint'ов — DoD «только шифротекст» проверен лишь на local-folder |
 | Окружение С3 | ✅ Android SDK (platform 37.1, build-tools 37, cmdline-tools), `JAVA_HOME`=JDK 17, VirtualBox 7.2.22 |
@@ -21,7 +21,7 @@
 - [x] **Спринт 0** — workspace core/gui/cli/xtask, Tauri+Vue3/TS+PrimeVue shell, SQLite-миграции, config + resolve_data_dir, UpdateProvider stub, wizard skeleton. v0.1.0. Коммиты: `09cb3e0`, `132620f`, `208f24c`.
 - [x] **Спринт 1** — CRUD accounts/categories/transactions/tags/payees, курсы ЦБ РФ + fallback + кэш по датам, переводы (в т.ч. cross-currency), фильтры, массовые операции, CSV-экспорт. v0.2.0. Коммиты: `ae47f56`, `a4a4fd7`.
 - [x] **Спринт 2** — CloudProvider (WebDAV/S3/MinIO/local), конфиг облака UI+CLI, pairing QR, E2E-шифрование; структура папок (`CLOUD_ROOT`) заложена, manifest-last — Спринт 4. v0.3.0. Коммит: единый закрывающий коммит Спринта 2.
-- [ ] **Спринт 3 (в работе)** — каркас `android/` + **Room-очередь** (PendingExpense/DAO/DB) и `assembleDebug` ✅; далее CameraX-скан, WorkManager upload, pairing.
+- [ ] **Спринт 3 (в работе)** — каркас `android/` + **Room-очередь** + **CameraX-скан** (фото → сжатие → `PendingPhoto`), `assembleDebug` и instrumented-тесты 8/8 ✅; далее WorkManager upload, pairing QR.
 - [ ] **Спринт 4** — PC-импорт: download, validation, dedup, state machine, двухфазное удаление, retry, headless CLI.
 - [ ] **Спринт 5** — Python OCR через PyO3: OpenCV preprocess, QR ФНС, Tesseract rus+eng, парсинг, confidence, worker.
 - [ ] **Спринт 6** — матчинг: dedup, fuzzy vs transactions/rules, статусы, мастер «Новая позиция», обучение правилам.
@@ -39,7 +39,7 @@
 - **GUI shell:** `gui/src-tauri/src/lib.rs` (28 Tauri-команд контракта), `tauri.conf.json`, `capabilities/default.json`, `icons/`.
 - **Frontend:** `gui/src/` — shell (App.vue, navigation, router, stores ui/config/finance), CRUD-экраны `views/{Accounts,Categories,Directory,Transactions,Rates,Dashboard}View.vue`, wizard `components/FirstRunWizard.vue`, сервисы `services/{backend,mock,types}.ts`, `utils/{format,money}.ts`; персистентные тема/сайдбар, FAB mobile, фильтры, массовые операции, экспорт blob.
 - **Инфраструктура:** `xtask/src/main.rs` (check), `.github/workflows/ci.yml` (matrix windows/ubuntu), `Cargo.toml`/`Cargo.lock`, `.gitignore`.
-- **Android (Спринт 3, в работе):** `android/` — Gradle 9.9.3 wrapper, AGP 9.5.3 (built-in Kotlin, Compose-plugin 2.5.0), compileSdk 37.1 (new DSL), minSdk 26, JDK 17; **Room-очередь** `data/{PendingExpense,PendingExpenseDao,CaptureDatabase,ExpenseQueueRepository}.kt` (offline `pending_expenses` по контракту expenses.jsonl §7.2; kapt `com.android.legacy-kapt` + Room 2.8.5); Compose-экран захвата пишет позицию в Room и показывает счётчик; **instrumented DAO-тесты** `androidTest/.../PendingExpenseDaoTest.kt` — 5/5 на эмуляторе API 37; `assembleDebug` → APK ~13 МБ; `local.properties`/`.gradle`/`build` в `.gitignore`.
+- **Android (Спринт 3, в работе):** `android/` — Gradle 9.9.3 wrapper, AGP 9.5.3 (built-in Kotlin, Compose-plugin 2.5.0), compileSdk 37.1 (new DSL), minSdk 26, JDK 17; **Room-очередь** `data/{PendingExpense,PendingExpenseDao,CaptureDatabase,ExpenseQueueRepository}.kt` (offline `pending_expenses` по контракту expenses.jsonl §7.2; kapt `com.android.legacy-kapt` + Room 2.8.5); **CameraX-скан** `ui/CameraCapture.kt` + `media/ReceiptCompressor.kt` (превью, runtime-разрешение, capture → сжатие → `PendingPhoto`/`PendingPhotoDao`/`ReceiptRepository`, миграция БД v1→v2); Compose-экран захвата пишет позицию в Room и показывает счётчики; **instrumented DAO-тесты** `androidTest/.../{PendingExpenseDaoTest,PendingPhotoDaoTest}.kt` — 8/8 на эмуляторе API 37; `assembleDebug` → APK ~13 МБ; `local.properties`/`.gradle`/`build` в `.gitignore`.
 - **Верификация (выполнена и подтверждена выводом):** cargo fmt/clippy -D warnings/test 57/57/build --workspace (Windows); CLI e2e smoke с живыми курсами ЦБ; vue-tsc strict + vite build; browser-smoke (wizard, CRUD, знаки расходов); старт Tauri-приложения в изолированном data-dir; Android `assembleDebug` (Gradle 9.9.3, AGP 9.5.3).
 - **Окружение:** rustup 1.100.1 (per-user), MSVC 14.52.37025 + Windows SDK 10.0.26100.0, Node 26.13/npm 10.9, WebView2 158, Python 3.13 (py -3.13), git identity; **Android SDK** `C:\Users\Orphen\AppData\Local\Android\Sdk` (platform 37.1, build-tools 37.0.0, cmdline-tools 17093898, AVD `Medium_Phone_API_37.0`), **JDK 17** + `JAVA_HOME` исправлen, **VirtualBox 7.2.22**.
 
@@ -50,7 +50,7 @@
 - **Отложено на Спринт 4 (hardening импорта):** санитизация `..`/`\` в webdav/s3 путях, percent_decode в WebDAV `list`, атомарность/диагностика S3 `get/put` — см. `docs/DECISIONS.md` §12.
 - **Linux-контур:** CI (windows+ubuntu) пройден 2026-12-07; VM-smoke Ubuntu 24.04 (deb/AppImage) — Спринт 8; Hyper-V не отключать.
 - **Tauri runtime UI:** операции внутри окна не автоматизированы; ручная проверка или будущий e2e-инструмент. Файлы: `gui/src-tauri/src/lib.rs`, `gui/src/views/*`.
-- **Android runtime:** ✅ проверен на эмуляторе `Medium_Phone_API_37.0` (API 37): запуск, добавление позиции, persistence после `force-stop`; DAO-тесты 5/5. CameraX/WorkManager/pairing ещё нет.
+- **Android runtime:** ✅ проверен на эмуляторе `Medium_Phone_API_37.0` (API 37): запуск, добавление позиции, persistence после `force-stop`, CameraX-превью + фото (сжатое ~100 КБ) → «фото 1»; DAO-тесты 8/8. WorkManager upload/pairing ещё нет.
 - **Excel-экспорт:** FR-EXP-01 закрыт частично (CSV); .xlsx — Спринт 7.
 - **Внешние остатки:** dev-server Vite на порту 5199 от завершённой frontend-сессии может быть ещё жив (порт 5173 занят посторонним Laravel-проектом — не трогать); мой сервер на 5200 остановлен.
 - **Промежуточные файлы вне репозитория:** `.qwen/tmp/smoke_s1.py` (e2e smoke CLI) — игнорируется git; при желании перенести в репозиторий как постоянный тест-скрипт (решение не принято).

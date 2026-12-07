@@ -27,74 +27,103 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.finance.capture.data.CaptureDatabase
 import com.finance.capture.data.ExpenseQueueRepository
+import com.finance.capture.data.ReceiptRepository
+import com.finance.capture.ui.CameraGate
 import kotlinx.coroutines.launch
+
+private enum class Screen { Home, Camera }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val repository = ExpenseQueueRepository(
-            CaptureDatabase.get(this).pendingExpenseDao()
-        )
+        val database = CaptureDatabase.get(this)
+        val expenseRepository = ExpenseQueueRepository(database.pendingExpenseDao())
+        val receiptRepository = ReceiptRepository(database.pendingPhotoDao())
+
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    CaptureHome(repository)
+                    AppRoot(expenseRepository, receiptRepository)
                 }
             }
         }
     }
 }
 
-/**
- * Каркас экрана захвата (Спринт 3): ручная позиция пишется в Room-очередь.
- * Далее: CameraX-скан, WorkManager upload, pairing QR.
- */
 @Composable
-fun CaptureHome(repository: ExpenseQueueRepository) {
+fun AppRoot(
+    expenseRepository: ExpenseQueueRepository,
+    receiptRepository: ReceiptRepository,
+) {
     val scope = rememberCoroutineScope()
+    var screen by remember { mutableStateOf(Screen.Home) }
     var amount by remember { mutableStateOf("") }
-    var pending by remember { mutableIntStateOf(0) }
+    var pendingExpenses by remember { mutableIntStateOf(0) }
+    var pendingPhotos by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(Unit) {
-        pending = repository.pendingCount()
+    suspend fun refreshCounts() {
+        pendingExpenses = expenseRepository.pendingCount()
+        pendingPhotos = receiptRepository.photoCount()
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text("Finance — захват расходов", style = MaterialTheme.typography.headlineSmall)
+    LaunchedEffect(Unit) { refreshCounts() }
 
-        OutlinedTextField(
-            value = amount,
-            onValueChange = { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
-            label = { Text("Сумма") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Button(
-            onClick = {
-                val value = amount.replace(',', '.').toDoubleOrNull()
-                if (value != null && value > 0.0) {
-                    scope.launch {
-                        repository.addManualExpense(value)
-                        amount = ""
-                        pending = repository.pendingCount()
-                    }
-                }
-            }
+    when (screen) {
+        Screen.Home -> Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Добавить в очередь")
+            Text("Finance — захват расходов", style = MaterialTheme.typography.headlineSmall)
+
+            OutlinedTextField(
+                value = amount,
+                onValueChange = { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
+                label = { Text("Сумма") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Button(
+                onClick = {
+                    val value = amount.replace(',', '.').toDoubleOrNull()
+                    if (value != null && value > 0.0) {
+                        scope.launch {
+                            expenseRepository.addManualExpense(value)
+                            amount = ""
+                            refreshCounts()
+                        }
+                    }
+                },
+            ) {
+                Text("Добавить в очередь")
+            }
+
+            Button(onClick = { screen = Screen.Camera }) {
+                Text("Сканировать чек (камера)")
+            }
+
+            Text(
+                "Офлайн-очередь: позиций $pendingExpenses, фото $pendingPhotos",
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+                "Room-очередь + CameraX; далее WorkManager upload / pairing",
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
 
-        Text("В офлайн-очереди: $pending", style = MaterialTheme.typography.bodyLarge)
-        Text(
-            "Room-очередь готова; далее CameraX / WorkManager upload / pairing",
-            style = MaterialTheme.typography.bodySmall
+        Screen.Camera -> CameraGate(
+            onCaptured = { file ->
+                scope.launch {
+                    receiptRepository.addCapturedReceipt(file)
+                    refreshCounts()
+                    screen = Screen.Home
+                }
+            },
+            onClose = { screen = Screen.Home },
         )
     }
 }
