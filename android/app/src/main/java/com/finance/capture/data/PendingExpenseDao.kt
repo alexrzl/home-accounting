@@ -32,4 +32,7 @@ interface PendingExpenseDao {
 
     @Query("DELETE FROM pending_expenses WHERE status = :status")
     suspend fun deleteByStatus(status: String)
+
+    @Query("UPDATE pending_expenses SET batchId = :batchId WHERE status = 'pending'")
+    suspend fun assignPendingBatch(batchId: String)
 }

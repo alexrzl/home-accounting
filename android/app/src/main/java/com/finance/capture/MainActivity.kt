@@ -23,12 +23,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.work.WorkManager
+import com.finance.capture.cloud.CloudSettingsStore
+import com.finance.capture.cloud.UploadScheduler
 import com.finance.capture.data.CaptureDatabase
 import com.finance.capture.data.ExpenseQueueRepository
 import com.finance.capture.data.ReceiptRepository
 import com.finance.capture.ui.CameraGate
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 private enum class Screen { Home, Camera }
@@ -37,7 +42,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val database = CaptureDatabase.get(this)
-        val expenseRepository = ExpenseQueueRepository(database.pendingExpenseDao())
+        val cloudSettings = CloudSettingsStore(this).load()
+        val expenseRepository = ExpenseQueueRepository(
+            dao = database.pendingExpenseDao(),
+            memberId = cloudSettings.memberId,
+            deviceId = cloudSettings.deviceId,
+        )
         val receiptRepository = ReceiptRepository(database.pendingPhotoDao())
 
         setContent {
@@ -56,6 +66,7 @@ fun AppRoot(
     receiptRepository: ReceiptRepository,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var screen by remember { mutableStateOf(Screen.Home) }
     var amount by remember { mutableStateOf("") }
     var pendingExpenses by remember { mutableIntStateOf(0) }
@@ -66,7 +77,11 @@ fun AppRoot(
         pendingPhotos = receiptRepository.photoCount()
     }
 
-    LaunchedEffect(Unit) { refreshCounts() }
+    LaunchedEffect(Unit) {
+        WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWorkFlow(UploadScheduler.WORK_NAME)
+            .collect { refreshCounts() }
+    }
 
     when (screen) {
         Screen.Home -> Column(
@@ -94,6 +109,7 @@ fun AppRoot(
                             expenseRepository.addManualExpense(value)
                             amount = ""
                             refreshCounts()
+                            UploadScheduler.schedule(context)
                         }
                     }
                 },
@@ -103,6 +119,10 @@ fun AppRoot(
 
             Button(onClick = { screen = Screen.Camera }) {
                 Text("Сканировать чек (камера)")
+            }
+
+            Button(onClick = { UploadScheduler.schedule(context) }) {
+                Text("Отправить в облако")
             }
 
             Text(
@@ -120,6 +140,7 @@ fun AppRoot(
                 scope.launch {
                     receiptRepository.addCapturedReceipt(file)
                     refreshCounts()
+                    UploadScheduler.schedule(context)
                     screen = Screen.Home
                 }
             },

@@ -28,4 +28,7 @@ interface PendingPhotoDao {
 
     @Query("DELETE FROM pending_photos WHERE status = :status")
     suspend fun deleteByStatus(status: String)
+
+    @Query("UPDATE pending_photos SET batchId = :batchId WHERE status = 'pending'")
+    suspend fun assignPendingBatch(batchId: String)
 }
