@@ -32,10 +32,14 @@ import com.finance.capture.cloud.UploadScheduler
 import com.finance.capture.data.CaptureDatabase
 import com.finance.capture.data.ExpenseQueueRepository
 import com.finance.capture.data.ReceiptRepository
+import com.finance.capture.media.ReceiptImporter
 import com.finance.capture.ui.CameraGate
+import com.finance.capture.ui.DocumentScanButton
 import com.finance.capture.ui.QrPairingGate
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private enum class Screen { Home, Camera, Pairing }
 
@@ -72,6 +76,7 @@ fun AppRoot(
     var amount by remember { mutableStateOf("") }
     var pendingExpenses by remember { mutableIntStateOf(0) }
     var pendingPhotos by remember { mutableIntStateOf(0) }
+    var status by remember { mutableStateOf<String?>(null) }
 
     suspend fun refreshCounts() {
         pendingExpenses = expenseRepository.pendingCount()
@@ -122,6 +127,23 @@ fun AppRoot(
                 Text("Сканировать чек (камера)")
             }
 
+            DocumentScanButton(
+                onScanned = { uris ->
+                    scope.launch {
+                        val files = withContext(Dispatchers.IO) {
+                            uris.mapNotNull { uri ->
+                                runCatching { ReceiptImporter.importPage(context, uri) }.getOrNull()
+                            }
+                        }
+                        files.forEach { receiptRepository.addCapturedReceipt(it) }
+                        refreshCounts()
+                        UploadScheduler.schedule(context)
+                        status = "Отсканировано страниц: ${files.size}"
+                    }
+                },
+                onError = { message -> status = message },
+            )
+
             Button(onClick = { UploadScheduler.schedule(context) }) {
                 Text("Отправить в облако")
             }
@@ -134,6 +156,7 @@ fun AppRoot(
                 "Офлайн-очередь: позиций $pendingExpenses, фото $pendingPhotos",
                 style = MaterialTheme.typography.bodyLarge,
             )
+            status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             Text(
                 "Room-очередь + CameraX; далее WorkManager upload / pairing",
                 style = MaterialTheme.typography.bodySmall,

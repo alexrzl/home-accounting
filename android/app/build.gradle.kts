@@ -67,6 +67,7 @@ dependencies {
 
     // Спринт 3: pairing QR + E2E.
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     implementation("androidx.security:security-crypto:1.1.0")
 
