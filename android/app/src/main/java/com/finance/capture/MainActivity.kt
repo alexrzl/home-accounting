@@ -33,10 +33,11 @@ import com.finance.capture.data.CaptureDatabase
 import com.finance.capture.data.ExpenseQueueRepository
 import com.finance.capture.data.ReceiptRepository
 import com.finance.capture.ui.CameraGate
+import com.finance.capture.ui.QrPairingGate
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
-private enum class Screen { Home, Camera }
+private enum class Screen { Home, Camera, Pairing }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -125,6 +126,10 @@ fun AppRoot(
                 Text("Отправить в облако")
             }
 
+            Button(onClick = { screen = Screen.Pairing }) {
+                Text("Спарить с ПК (QR)")
+            }
+
             Text(
                 "Офлайн-очередь: позиций $pendingExpenses, фото $pendingPhotos",
                 style = MaterialTheme.typography.bodyLarge,
@@ -143,6 +148,15 @@ fun AppRoot(
                     UploadScheduler.schedule(context)
                     screen = Screen.Home
                 }
+            },
+            onClose = { screen = Screen.Home },
+        )
+
+        Screen.Pairing -> QrPairingGate(
+            onPaired = { payload ->
+                val store = CloudSettingsStore(context)
+                store.save(payload.toSettings(store.load()))
+                screen = Screen.Home
             },
             onClose = { screen = Screen.Home },
         )

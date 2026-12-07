@@ -1,11 +1,14 @@
 package com.finance.capture.cloud
 
 import android.content.Context
+import android.content.SharedPreferences
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 import java.util.UUID
 
 /**
- * Настройки облака (Спринт 3). Позже заполняются pairing QR (provider/url/root/token/encrypt);
- * device_id создаётся один раз на устройство, member_id — до появления pairing.
+ * Настройки облака (Спринт 3). Не секретные поля — в обычный SharedPreferences,
+ * token и семейный ключ E2E — в EncryptedSharedPreferences (master key в Android Keystore).
  */
 data class CloudSettings(
     val provider: String,
@@ -15,12 +18,31 @@ data class CloudSettings(
     val encrypt: Boolean,
     val deviceId: String,
     val memberId: String,
-)
+    val familyKeyB64: String? = null,
+) {
+    /** WebDAV/S3 — всегда E2E; local — только по флагу (DECISIONS §10). */
+    val encryptionRequired: Boolean
+        get() = provider != CloudSettingsStore.PROVIDER_LOCAL || encrypt
+}
 
 class CloudSettingsStore(context: Context) {
 
-    private val prefs = context.applicationContext
-        .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val secure: SharedPreferences by lazy { createSecurePrefs(appContext) }
+
+    private fun createSecurePrefs(context: Context): SharedPreferences {
+        val masterKey = MasterKey.Builder(context)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
+        return EncryptedSharedPreferences.create(
+            context,
+            SECURE_PREFS,
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+        )
+    }
 
     fun load(): CloudSettings {
         val deviceId = prefs.getString(KEY_DEVICE_ID, null)
@@ -31,10 +53,11 @@ class CloudSettingsStore(context: Context) {
             provider = prefs.getString(KEY_PROVIDER, PROVIDER_LOCAL) ?: PROVIDER_LOCAL,
             url = prefs.getString(KEY_URL, "") ?: "",
             root = prefs.getString(KEY_ROOT, "") ?: "",
-            token = prefs.getString(KEY_TOKEN, null),
+            token = secure.getString(KEY_TOKEN, null),
             encrypt = prefs.getBoolean(KEY_ENCRYPT, false),
             deviceId = deviceId,
             memberId = prefs.getString(KEY_MEMBER_ID, DEFAULT_MEMBER_ID) ?: DEFAULT_MEMBER_ID,
+            familyKeyB64 = secure.getString(KEY_FAMILY_KEY, null),
         )
     }
 
@@ -43,10 +66,14 @@ class CloudSettingsStore(context: Context) {
             .putString(KEY_PROVIDER, settings.provider)
             .putString(KEY_URL, settings.url)
             .putString(KEY_ROOT, settings.root)
-            .putString(KEY_TOKEN, settings.token)
             .putBoolean(KEY_ENCRYPT, settings.encrypt)
             .putString(KEY_DEVICE_ID, settings.deviceId)
             .putString(KEY_MEMBER_ID, settings.memberId)
+            .apply()
+
+        secure.edit()
+            .putString(KEY_TOKEN, settings.token)
+            .putString(KEY_FAMILY_KEY, settings.familyKeyB64)
             .apply()
     }
 
@@ -56,12 +83,14 @@ class CloudSettingsStore(context: Context) {
         const val DEFAULT_MEMBER_ID = "member-default"
 
         private const val PREFS = "cloud_settings"
+        private const val SECURE_PREFS = "secure_cloud"
         private const val KEY_PROVIDER = "provider"
         private const val KEY_URL = "url"
         private const val KEY_ROOT = "root"
-        private const val KEY_TOKEN = "token"
         private const val KEY_ENCRYPT = "encrypt"
         private const val KEY_DEVICE_ID = "device_id"
         private const val KEY_MEMBER_ID = "member_id"
+        private const val KEY_TOKEN = "token"
+        private const val KEY_FAMILY_KEY = "family_key"
     }
 }

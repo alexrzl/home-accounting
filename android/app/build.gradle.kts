@@ -65,6 +65,11 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
 
+    // Спринт 3: pairing QR + E2E.
+    implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.87")
+    implementation("androidx.security:security-crypto:1.1.0")
+
     // Спринт 3: офлайн-очередь захвата.
     implementation("androidx.room:room-runtime:2.8.5")
     implementation("androidx.room:room-ktx:2.8.5")
@@ -78,4 +83,5 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.room:room-testing:2.8.5")
     androidTestImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
+    androidTestImplementation("com.google.zxing:core:3.5.3")
 }
