@@ -24,6 +24,20 @@ object Hfe1 {
 
     fun encrypt(key: FamilyKey, aad: ByteArray, plaintext: ByteArray): ByteArray {
         val nonce = ByteArray(NONCE_LEN).also { random.nextBytes(it) }
+        return encryptWithNonce(key, nonce, aad, plaintext)
+    }
+
+    /**
+     * Детерминированное шифрование с данным nonce — только для кросс-языкового
+     * тест-вектора (совпадает с Rust `xchacha_vector_matches_android`).
+     */
+    internal fun encryptWithNonce(
+        key: FamilyKey,
+        nonce: ByteArray,
+        aad: ByteArray,
+        plaintext: ByteArray,
+    ): ByteArray {
+        require(nonce.size == NONCE_LEN) { "nonce must be $NONCE_LEN bytes" }
         val cipher = XChaCha20Poly1305()
         cipher.init(true, AEADParameters(KeyParameter(key.bytes()), TAG_BITS, nonce, aad))
 

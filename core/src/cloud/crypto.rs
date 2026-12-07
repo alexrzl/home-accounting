@@ -151,4 +151,33 @@ mod tests {
         assert_eq!(restored.0, key.0);
         assert!(FamilyKey::from_base64("not-base64!").is_err());
     }
+
+    /// Кросс-языковой вектор: должен совпадать с Android `Hfe1VectorTest`
+    /// (BouncyCastle XChaCha20Poly1305; решение ревью Спринта 3).
+    #[test]
+    fn xchacha_vector_matches_android() {
+        use chacha20poly1305::aead::{Aead, KeyInit, Payload};
+        use chacha20poly1305::{XChaCha20Poly1305, XNonce};
+
+        let key: Vec<u8> = (0u8..32).collect();
+        let nonce: Vec<u8> = (0x40u8..0x58).collect();
+        let aad = b"home-finance/inbox/dev/batch/receipt.jpg";
+        let plaintext = b"finance-receipt-vector";
+        let expected =
+            "b2506b11be831c3bfd91e4dbc6ec11bfe4dfceb07c2b790294a93e661cf4a2af55f60aaa1d39";
+
+        let cipher = XChaCha20Poly1305::new_from_slice(&key).unwrap();
+        let ct = cipher
+            .encrypt(
+                XNonce::from_slice(&nonce),
+                Payload {
+                    msg: plaintext,
+                    aad,
+                },
+            )
+            .unwrap();
+
+        let hex = ct.iter().map(|b| format!("{b:02x}")).collect::<String>();
+        assert_eq!(hex, expected);
+    }
 }
