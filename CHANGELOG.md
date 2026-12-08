@@ -1,5 +1,27 @@
 # CHANGELOG — Finance
 
+## [0.5.0] - 2026-12-08 — Спринт 5
+
+Коммит: закрывающий коммит Спринта 5 (код + docs).
+
+### Added
+- Python OCR-пакет `ocr/finance_ocr`: OpenCV-препроцессинг (perspective/deskew/denoise/CLAHE), QR ФНС через pyzbar + OpenCV, Tesseract rus+eng, парсинг продавца/ИНН/даты/итога/позиций/оплаты, confidence, dHash, JSON `RecognizedReceipt` (§7.3 + аддитивные `payment_type`/`field_confidence`/`preprocess_steps`).
+- Rust PyO3-мост `core/src/ocr/mod.rs` (auto-initialize, `sys.path`, `spawn_blocking`, валидация контракта/sha256/лимитов); OCR-обработка `core/src/ocr/receipts.rs` (downloaded/ocr_failed → recognized/needs_review, receipt_items, ocr_json, статус батча).
+- Миграция `0005_ocr.sql` (`receipts.payment_type/ocr_json/error/updated_at`, индекс статуса).
+- Конфиг `ocr.{enabled,tesseract_cmd,lang,psm,min_confidence,currency}` + env `FINANCE_OCR_*`; feature `ocr` (CLI — да, GUI — без PyO3).
+- CLI `finance ocr <image>`, `finance receipts list|ocr`, `finance import --no-ocr`; автоматический OCR после импорта, headless-отчёт дополнен `ocr`/`ocr_error`.
+- CI job `ocr-python` (Tesseract rus, ruff/mypy/pytest); `setup-python 3.13` для PyO3 в основной job.
+
+### Verified
+- Rust: `cargo fmt`, `cargo clippy --workspace --all-targets -D warnings` — 0, `cargo test --workspace` — **100/100**.
+- Python: `pytest ocr/tests` — **9/9**, `ruff check ocr` — 0, `mypy --config-file ocr/pyproject.toml ocr/finance_ocr` — 0.
+- Реальный PyO3-тест `FINANCE_OCR_TEST=1` — PASS; `finance ocr` на синтетическом чеке: QR `fn=9289000100123456`, total 250.00, дата, 2 позиции.
+- E2E `finance import` фото-батча: OCR выполнился, receipt/batch `recognized` (confidence 0.9493), items milk/bread, облако не удалено до С6.
+
+### Unverified
+- Реальные фото чеков и качество Tesseract rus+eng; Linux runtime PyO3; GUI-OCR (не подключён); упаковка Python/Tesseract в инсталлятор (С8); лимит повторов `ocr_failed`.
+- Матчинг/commit чеков и удаление облака — Спринт 6.
+
 ## [0.4.0] - 2026-12-08 — Спринт 4
 
 Коммит: `afc4b49` (код + docs).

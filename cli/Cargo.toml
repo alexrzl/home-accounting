@@ -8,7 +8,7 @@ name = "finance"
 path = "src/main.rs"
 
 [dependencies]
-finance-core.workspace = true
+finance-core = { workspace = true, features = ["ocr"] }
 clap.workspace = true
 tokio.workspace = true
 serde.workspace = true

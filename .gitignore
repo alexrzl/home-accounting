@@ -11,8 +11,9 @@ gui/src-tauri/gen/
 __pycache__/
 *.pyc
 .venv/
-ocr/.mypy_cache/
-ocr/.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
 
 # Android
 android/.gradle/

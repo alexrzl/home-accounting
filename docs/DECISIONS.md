@@ -207,3 +207,54 @@ Unverified Спринта 4: живые WebDAV/S3 (нет endpoint'ов); watch-
 - **Добавлены тесты по рекомендациям ревью:** offset-дата, запрет `manifest.json`-как-item/неверного expense-имени/photo=`expenses.jsonl`, исчерпание retry и delete, терминальный `manual_entry` не переимпортируется, смешанный фото-батч, кросс-девайсный одинаковый `client_tx_id`, округление в ноль. Итог: Rust **84/84**, clippy 0; Android `assembleDebug` ✅.
 
 Unverified после фиксов: те же живые WebDAV/S3, watch под нагрузкой, Android-устройство; старые UTC-даты в уже загруженных очередях.
+
+## 17. Спринт 5 — OCR (2026-12-08)
+
+Окружение (установлено исполнителем, без admin):
+- **Tesseract 5.4.0.20240606** — NSIS-инсталлятор извлечён 7-Zip в `%LOCALAPPDATA%\Tesseract-OCR` (UAC не требовался); языки `eng`, `osd`, `rus` (`rus.traineddata` из `tessdata_fast`, 3.86 МБ). Поиск: `ocr.tesseract_cmd` → env `TESSERACT_CMD` → PATH → `%LOCALAPPDATA%` → `Program Files`.
+- **Python 3.13** (`C:\Python313`, `py -3.13`): `opencv-python-headless 4.14`, numpy 2.5, Pillow 13, pyzbar 0.1.9, pytesseract 0.3.13, qrcode, pytest, ruff, mypy.
+- **PyO3 0.30.1** (`auto-initialize`), Python dev headers/libs из `C:\Python313\libs`. `.cargo/config.toml` задаёт `PYO3_PYTHON=py` (Windows); env имеет приоритет, CI ставит `PYO3_PYTHON=python` + `LD_LIBRARY_PATH` на Linux.
+
+Архитектура:
+- **`ocr/finance_ocr/`** — Python-пакет: `preprocess.py` (perspective/deskew/denoise/CLAHE, FR-OCR-01), `qr.py` (pyzbar + OpenCV QRCodeDetector, разбор FNS `t/s/fn/i/fp/n`), `parse.py` (продавец/ИНН/дата/итог/позиции/оплата, confidence), `pipeline.py` (`recognize_receipt` → JSON), тесты. Сетевых вызовов нет.
+- **`core/src/ocr/mod.rs`** — PyO3-мост: `sys.path.insert(ocr/)`, импорт `finance_ocr`, вызов в `spawn_blocking` (`recognize_async`), валидация контракта (schema_version, sha256 файла, конечность сумм/confidence, лимиты позиций). `OcrConfig::from_prefs`.
+- **`core/src/ocr/receipts.rs`** — OCR-обработка `receipts.status='downloaded'/'ocr_failed'`: запись полей чека, `receipt_items`, `ocr_json`, `error`; статус `recognized` при confidence ≥ `ocr.min_confidence` и отсутствии критичных warnings, иначе `needs_review`; батч → `recognized`/`needs_review` (при наличии `import_batches.error` — `needs_review`). `PyReceiptRecognizer` + trait для тестов. `receipts.attempts` + `MAX_OCR_ATTEMPTS=3`: перманентно падающий чек перестаёт пере-OCR-иться.
+- **Миграция `0005_ocr.sql`:** `receipts.payment_type/ocr_json/error/updated_at`, индекс статуса.
+- **Импорт:** после `import::run_once` CLI запускает `receipts::process_pending` (если `ocr.enabled` и не `--no-ocr`); импорт пропускает терминальные для S5 статусы `recognized`/`needs_review`, не переимпортируя батч.
+- **CLI:** `finance ocr <image>` (отладка, JSON RecognizedReceipt), `finance receipts list [--status]`, `finance receipts ocr [--limit]`; `finance import [--no-ocr]` — OCR автоматически. Headless-отчёт импорта дополняется `ocr`/`ocr_error`.
+
+Контракт и решения:
+- **RecognizedReceipt §7.3** сохранён; аддитивно добавлены `receipt.payment_type`, `receipt.field_confidence`, `receipt.preprocess_steps` (обязательные поля не менялись, schema_version=1). Потребители могут игнорировать новые поля.
+- **QR ФНС:** `t` (YYYYMMDDTHHMM[SS] или ISO), `s` (decimal), `fn/i/fp/n`; QR-сумма/дата перекрывают OCR (field confidence 0.99), расхождение суммы → warning `qr_total_mismatch`; пустой QR → `qr_not_found`/`qr_not_fns`. Ключ дедупа `sha256(fn+i+fp)` формируется в Спринте 6.
+- **Дата:** `purchased_at` — ISO8601 без timezone, как в QR/чеке; локальная семантика. `expenses.jsonl.date` из С4 остаётся date-only.
+- **Overall confidence:** среднее word-confidence Tesseract; порог `ocr.min_confidence` (0.6). `needs_review` также при `total_missing`/`date_missing`/`items_missing`/`low_confidence_*`. Field confidence используется для warnings, в БД хранится overall.
+- **Позиции:** эвристика «имя до первой суммы + до трёх чисел» (устойчива к мусору OCR в конце строки), qty `N x`, price/sum; имена нормализуются lowercase. Итог — по меткам ИТОГ/ИТОГО/TOTAL/…; fallback — сумма позиций с warning.
+- **Валютa:** `ocr.currency` → иначе базовая валюта household.
+- **Feature `ocr`:** включён у CLI; GUI собирается без PyO3 (`finance-core` workspace dep `default-features=false`; cli добавляет `features=["ocr"]`), чтобы desktop-приложение не требовало Python DLL до С7/S8. `cargo build --workspace` объединяет фичи и линкует PyO3 через CLI — для чистой GUI-сборки использовать `-p finance-gui`.
+- **Runtime:** CLI/тесты требуют `python313.dll` в PATH (локально `C:\Python313`); упаковка Python/Tesseract — Спринт 8. CI ставит Python 3.13 и Tesseract/рус и гоняет отдельную `ocr-python` job (ruff/mypy/pytest).
+
+Верификация Спринта 5 (2026-12-08): Python `pytest` — **9/9**, `ruff check` — 0, `mypy --config-file ocr/pyproject.toml` — 0; Rust `cargo fmt`, `cargo clippy --workspace --all-targets -D warnings` — 0, `cargo test --workspace` — **100/100** (включая receipts-тесты с fake-распознавателем); реальный PyO3-тест `FINANCE_OCR_TEST=1` — PASS; `finance ocr` на синтетическом чеке: QR `fn=9289000100123456`, total 250.00, дата 2026-12-08T20:30, 2 позиции; e2e `finance import` фото-батча: receipt `recognized` (confidence 0.9493), batch `recognized`, items milk/bread, облако не удалено (С6).
+
+Unverified Спринта 5: реальные фото чеков (камеры/эмулятора) и качество Tesseract rus+eng; Linux runtime PyO3 (CI-job добавлен, локально не запускался); GUI-OCR (не подключён); упаковка Python/Tesseract в инсталлятор (С8); pyzbar на Linux/иных дистрибутивах; матчинг/commit чеков — Спринт 6.
+
+## 18. Disposition финального ревью Спринта 5 (deepseek-v4-pro, 2026-12-08)
+
+Вердикт: **PASS WITH MINOR** (Blockers/Majors нет; 13 findings: 7 Minor, 6 Nit). Все рассмотрены.
+
+- **F1 (Minor, total брал последнее совпадение):** исправлено — `STRONG_TOTAL_RE` (ИТОГО/ИТОГ/К ОПЛАТЕ/TOTAL/AMOUNT DUE, с исключением НДС/VAT) приоритетнее `WEAK_TOTAL_RE` (СУММА/ВСЕГО/SUBTOTAL), возвращается первый сильный итог; регрессионный тест «ИТОГО 250 / СУММА НДС 25».
+- **F2 (Minor, QR-шум занижал overall):** исправлено — QR-detector возвращает bounding-box; перед Tesseract QR закрашивается белым (`_mask_qr`) на prepared-изображении. E2E confidence вырос 0.5787 → **0.9493**, receipt/batch стали `recognized`; INN/мерчант/позиции распознаются заметно лучше.
+- **F3 (Minor, qr_total_mismatch не вёл в ревью):** исправлено — `qr_total_mismatch` и `qr_incomplete` добавлены в триггеры `needs_review`; тест.
+- **F4 (Minor, нет лимита OCR-повторов):** исправлено — `receipts.attempts` + `MAX_OCR_ATTEMPTS=3`; после лимита чек остаётся `ocr_failed`/`needs_review` и не пере-OCR-ится; тест.
+- **F5 (Minor, неполная валидация контракта):** исправлено — проверки `image_phash` (16 hex), длин merchant/inn/purchased_at/payment_type/qr-полей, конечности `qr.s`, неотрицательности `qr.n`, диапазона `field_confidence`, лимитов warnings/preprocess_steps; тесты.
+- **F6 (Minor, env-ключи OCR без guard'ов):** исправлено — `FINANCE_OCR_*` проверяют psm ≤ 13, min_confidence 0..1, 3-буквенную валюту, непустой lang; тест.
+- **F7 (Minor, PyO3-мост не в CI):** исправлено — в job `ocr-python` добавлены Rust toolchain и реальный `FINANCE_OCR_TEST=1` тест с `LD_LIBRARY_PATH`; CI теперь проверяет Rust↔Python контракт.
+- **F8 (Minor, непокрытые ветки):** добавлены тесты контракта (sha mismatch, phash, total, confidence, длины), missing image, идемпотентность, лимит повторов, batch error → needs_review, несколько чеков в батче, qr mismatch. Итог Rust **100/100**, Python **9/9**.
+- **F9 (Nit, doc↔код warning/счёт):** исправлено — DECISIONS §17 использует `qr_not_found`/`qr_not_fns`, счёт pytest 9/9.
+- **F10 (Nit, `finance ocr` требовал init):** исправлено — команда обрабатывается в `run_no_db` (config без БД), работает до init.
+- **F11 (Nit, merchant_missing/n не триггеры):** принято осознанно — merchant нужен для fallback-ключа С6, но его отсутствие не должно блокировать OCR-статус; сверка `n` с числом OCR-позиций даст ложные срабатывания при потере строк. Вернуться в С6.
+- **F12 (Nit, аддитивные поля без schema_version):** принято/задокументировано — обязательные поля §7.3 не менялись; аддитивные поля игнорируются старыми потребителями, потребителей ещё нет.
+- **F13 (Nit, последовательный OCR):** принято для MVP; `spawn_blocking` не блокирует реактор, параллелизм/пул — при необходимости в С6–С7.
+
+Верификация после фиксов: Rust **100/100**, clippy 0, fmt 0; Python **9/9**, ruff/mypy 0; реальный PyO3-тест PASS; e2e import+OCR — receipt/batch `recognized` (0.9493), 2 позиции, облако не удалено (С6).
+
+Unverified после фиксов: реальные фото/чеки и Linux runtime; CI-job `ocr-python` с PyO3 на Ubuntu — после push; GUI-OCR/упаковка — С7/С8; матчинг/коммит чеков — С6.

@@ -1,0 +1,5 @@
+# PyO3: локально Windows-лаунчер `py` находит Python 3.13.
+# CI/Linux должен переопределить PYO3_PYTHON (например, python3):
+# значение из окружения имеет приоритет над этим файлом.
+[env]
+PYO3_PYTHON = { value = "py", force = false }

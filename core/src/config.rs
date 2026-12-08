@@ -105,6 +105,36 @@ impl Default for ImportConfig {
     }
 }
 
+/// Настройки OCR (Спринт 5): Tesseract, язык, порог confidence.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct OcrPrefs {
+    pub enabled: bool,
+    /// Путь к tesseract.exe; None — автопоиск (PATH/LOCALAPPDATA/Program Files).
+    pub tesseract_cmd: Option<String>,
+    /// Языки Tesseract, например "rus+eng".
+    pub lang: String,
+    /// Page segmentation mode Tesseract (6 — блок текста).
+    pub psm: u32,
+    /// Порог overall confidence: ниже — needs_review.
+    pub min_confidence: f64,
+    /// Валюта чека, если не задана иначе; None — базовая валюта.
+    pub currency: Option<String>,
+}
+
+impl Default for OcrPrefs {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            tesseract_cmd: None,
+            lang: "rus+eng".to_string(),
+            psm: 6,
+            min_confidence: 0.6,
+            currency: None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(default)]
 pub struct Config {
@@ -113,6 +143,7 @@ pub struct Config {
     pub matching: MatchingConfig,
     pub cloud: CloudPrefs,
     pub import: ImportConfig,
+    pub ocr: OcrPrefs,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -231,6 +262,45 @@ impl Config {
                         self.import.max_attempts = v;
                     }
                 }
+                "FINANCE_OCR_ENABLED" => {
+                    if let Ok(v) = value.parse() {
+                        self.ocr.enabled = v;
+                    }
+                }
+                "FINANCE_OCR_TESSERACT_CMD" => {
+                    self.ocr.tesseract_cmd = (!value.is_empty()).then_some(value);
+                }
+                "FINANCE_OCR_LANG" => {
+                    if !value.trim().is_empty() {
+                        self.ocr.lang = value;
+                    }
+                }
+                "FINANCE_OCR_PSM" => {
+                    if let Ok(v) = value.parse::<u32>() {
+                        if v <= 13 {
+                            self.ocr.psm = v;
+                        }
+                    }
+                }
+                "FINANCE_OCR_MIN_CONFIDENCE" => {
+                    if let Ok(v) = value.parse::<f64>() {
+                        if (0.0..=1.0).contains(&v) {
+                            self.ocr.min_confidence = v;
+                        }
+                    }
+                }
+                "FINANCE_OCR_CURRENCY" => {
+                    let currency = value.trim().to_ascii_uppercase();
+                    if currency.is_empty() {
+                        self.ocr.currency = None;
+                    } else if currency.len() == 3
+                        && currency
+                            .chars()
+                            .all(|character| character.is_ascii_alphabetic())
+                    {
+                        self.ocr.currency = Some(currency);
+                    }
+                }
                 _ => {}
             }
         }
@@ -270,6 +340,12 @@ impl Config {
             "import.cloud_id" => Some("import.cloud_id"),
             "import.interval_secs" => Some("import.interval_secs"),
             "import.max_attempts" => Some("import.max_attempts"),
+            "ocr.enabled" => Some("ocr.enabled"),
+            "ocr.tesseract_cmd" => Some("ocr.tesseract_cmd"),
+            "ocr.lang" => Some("ocr.lang"),
+            "ocr.psm" => Some("ocr.psm"),
+            "ocr.min_confidence" => Some("ocr.min_confidence"),
+            "ocr.currency" => Some("ocr.currency"),
             _ => None,
         }
     }
@@ -293,6 +369,12 @@ impl Config {
             "import.cloud_id" => self.import.cloud_id.clone().unwrap_or_default(),
             "import.interval_secs" => self.import.interval_secs.to_string(),
             "import.max_attempts" => self.import.max_attempts.to_string(),
+            "ocr.enabled" => self.ocr.enabled.to_string(),
+            "ocr.tesseract_cmd" => self.ocr.tesseract_cmd.clone().unwrap_or_default(),
+            "ocr.lang" => self.ocr.lang.clone(),
+            "ocr.psm" => self.ocr.psm.to_string(),
+            "ocr.min_confidence" => self.ocr.min_confidence.to_string(),
+            "ocr.currency" => self.ocr.currency.clone().unwrap_or_default(),
             _ => unreachable!(),
         };
         Ok(value)
@@ -358,6 +440,41 @@ impl Config {
                 }
                 self.import.max_attempts = parsed;
             }
+            "ocr.enabled" => self.ocr.enabled = value.parse().map_err(|_| invalid())?,
+            "ocr.tesseract_cmd" => {
+                let trimmed = value.trim();
+                self.ocr.tesseract_cmd = (!trimmed.is_empty()).then(|| trimmed.to_string());
+            }
+            "ocr.lang" => {
+                if value.trim().is_empty() {
+                    return Err(invalid());
+                }
+                self.ocr.lang = value.trim().to_string();
+            }
+            "ocr.psm" => {
+                let parsed: u32 = value.parse().map_err(|_| invalid())?;
+                if parsed > 13 {
+                    return Err(invalid());
+                }
+                self.ocr.psm = parsed;
+            }
+            "ocr.min_confidence" => {
+                let parsed: f64 = value.parse().map_err(|_| invalid())?;
+                if !(0.0..=1.0).contains(&parsed) {
+                    return Err(invalid());
+                }
+                self.ocr.min_confidence = parsed;
+            }
+            "ocr.currency" => {
+                let trimmed = value.trim().to_ascii_uppercase();
+                if trimmed.is_empty() {
+                    self.ocr.currency = None;
+                } else if trimmed.len() == 3 && trimmed.chars().all(|c| c.is_ascii_alphabetic()) {
+                    self.ocr.currency = Some(trimmed);
+                } else {
+                    return Err(invalid());
+                }
+            }
             _ => unreachable!(),
         }
         Ok(())
@@ -381,6 +498,42 @@ mod tests {
         assert_eq!(cfg.import.interval_secs, 60);
         assert_eq!(cfg.import.max_attempts, 5);
         assert!(cfg.import.account_id.is_none());
+        assert!(cfg.ocr.enabled);
+        assert_eq!(cfg.ocr.lang, "rus+eng");
+        assert_eq!(cfg.ocr.psm, 6);
+        assert_eq!(cfg.ocr.min_confidence, 0.6);
+    }
+
+    #[test]
+    fn ocr_settings_roundtrip_and_guards() {
+        let mut cfg = Config::default();
+        cfg.set("ocr.enabled", "false").unwrap();
+        cfg.set("ocr.tesseract_cmd", r"C:\Tesseract\tesseract.exe")
+            .unwrap();
+        cfg.set("ocr.lang", "rus+eng").unwrap();
+        cfg.set("ocr.psm", "4").unwrap();
+        cfg.set("ocr.min_confidence", "0.75").unwrap();
+        cfg.set("ocr.currency", "rub").unwrap();
+        assert!(!cfg.ocr.enabled);
+        assert_eq!(
+            cfg.ocr.tesseract_cmd.as_deref(),
+            Some(r"C:\Tesseract\tesseract.exe")
+        );
+        assert_eq!(cfg.ocr.psm, 4);
+        assert_eq!(cfg.ocr.min_confidence, 0.75);
+        assert_eq!(cfg.ocr.currency.as_deref(), Some("RUB"));
+        assert!(matches!(
+            cfg.set("ocr.psm", "14"),
+            Err(ConfigError::InvalidValue { .. })
+        ));
+        assert!(matches!(
+            cfg.set("ocr.min_confidence", "1.5"),
+            Err(ConfigError::InvalidValue { .. })
+        ));
+        assert!(matches!(
+            cfg.set("ocr.currency", "RU"),
+            Err(ConfigError::InvalidValue { .. })
+        ));
     }
 
     #[test]
@@ -404,6 +557,33 @@ mod tests {
             cfg.set("import.max_attempts", "0"),
             Err(ConfigError::InvalidValue { .. })
         ));
+    }
+
+    #[test]
+    fn ocr_env_invalid_values_are_ignored() {
+        let mut cfg = Config::default();
+        cfg.apply_env_from(
+            [
+                ("FINANCE_OCR_PSM".to_string(), "99".to_string()),
+                ("FINANCE_OCR_MIN_CONFIDENCE".to_string(), "2.0".to_string()),
+                ("FINANCE_OCR_CURRENCY".to_string(), "RU".to_string()),
+                ("FINANCE_OCR_LANG".to_string(), "  ".to_string()),
+            ]
+            .into_iter(),
+        );
+        assert_eq!(cfg.ocr.psm, 6);
+        assert_eq!(cfg.ocr.min_confidence, 0.6);
+        assert!(cfg.ocr.currency.is_none());
+        assert_eq!(cfg.ocr.lang, "rus+eng");
+        cfg.apply_env_from(
+            [
+                ("FINANCE_OCR_PSM".to_string(), "4".to_string()),
+                ("FINANCE_OCR_CURRENCY".to_string(), "rub".to_string()),
+            ]
+            .into_iter(),
+        );
+        assert_eq!(cfg.ocr.psm, 4);
+        assert_eq!(cfg.ocr.currency.as_deref(), Some("RUB"));
     }
 
     #[test]

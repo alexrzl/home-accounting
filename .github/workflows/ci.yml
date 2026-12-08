@@ -12,8 +12,21 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
+    env:
+      # PyO3: setup-python кладёт нужный интерпретатор в PATH как `python`;
+      # значение окружения переопределяет `.cargo/config.toml` (там Windows `py`).
+      PYO3_PYTHON: python
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Python shared library path (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          echo "LD_LIBRARY_PATH=$(python -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))')" >> "$GITHUB_ENV"
 
       - name: Linux Tauri dependencies
         if: runner.os == 'Linux'
@@ -46,3 +59,41 @@ jobs:
 
       - name: workspace build
         run: cargo build --workspace
+
+  ocr-python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Tesseract (rus+eng) and zbar
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr tesseract-ocr-rus libzbar0
+
+      - name: Python OCR dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "opencv-python-headless>=4.10,<5" numpy pillow pyzbar pytesseract qrcode pytest ruff mypy
+
+      - name: ruff
+        run: ruff check ocr
+
+      - name: mypy
+        run: mypy --config-file ocr/pyproject.toml ocr/finance_ocr
+
+      - name: pytest (pipeline + QR + parse)
+        run: pytest ocr/tests -q
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust PyO3 contract test
+        env:
+          PYO3_PYTHON: python
+          FINANCE_OCR_TEST: '1'
+        run: |
+          export LD_LIBRARY_PATH="$(python -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))')"
+          cargo test -p finance-core ocr::tests::real_python_ocr_smoke

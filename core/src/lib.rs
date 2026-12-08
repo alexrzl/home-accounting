@@ -7,6 +7,7 @@ pub mod db;
 pub mod export;
 pub mod import;
 pub mod money;
+pub mod ocr;
 pub mod payees;
 pub mod rates;
 pub mod tags;

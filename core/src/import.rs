@@ -37,6 +37,8 @@ const MAX_JSONL_LINE_BYTES: usize = 16 * 1024;
 pub const STATUS_DOWNLOADED: &str = "downloaded";
 pub const STATUS_VALIDATED: &str = "validated";
 pub const STATUS_OCR_PENDING: &str = "ocr_pending";
+pub const STATUS_RECOGNIZED: &str = "recognized";
+pub const STATUS_NEEDS_REVIEW: &str = "needs_review";
 pub const STATUS_COMMITTED: &str = "committed";
 pub const STATUS_CLOUD_DELETED: &str = "cloud_deleted";
 pub const STATUS_RETRY_QUEUE: &str = "retry_queue";
@@ -311,7 +313,8 @@ async fn process_batch(
             )));
         }
         match row.status.as_str() {
-            STATUS_CLOUD_DELETED | STATUS_OCR_PENDING | STATUS_MANUAL_ENTRY => {
+            STATUS_CLOUD_DELETED | STATUS_OCR_PENDING | STATUS_MANUAL_ENTRY | STATUS_RECOGNIZED
+            | STATUS_NEEDS_REVIEW => {
                 return Ok(None);
             }
             STATUS_COMMITTED => {
@@ -1489,6 +1492,60 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(count, 1);
+    }
+
+    #[tokio::test]
+    async fn recognized_and_needs_review_batches_are_terminal_for_import() {
+        let (_dir, pool, provider, data_dir) = setup().await;
+        for (batch, status) in [
+            ("batch-recognized", STATUS_RECOGNIZED),
+            ("batch-review", STATUS_NEEDS_REVIEW),
+        ] {
+            let base = format!("home-finance/inbox/dev-1/{batch}");
+            let jsonl = expense_line("client-terminal", 10.0, "2026-12-08");
+            provider
+                .put(&format!("{base}/{EXPENSES_FILE}"), jsonl.as_bytes())
+                .await
+                .unwrap();
+            let manifest = manifest_json(
+                batch,
+                "dev-1",
+                &[(
+                    "expense",
+                    EXPENSES_FILE,
+                    "application/jsonl",
+                    jsonl.as_bytes(),
+                )],
+            );
+            provider
+                .put(&format!("{base}/{MANIFEST_FILE}"), manifest.as_bytes())
+                .await
+                .unwrap();
+            sqlx::query(
+                "INSERT INTO import_batches (batch_id, device_id, received_at, status, manifest_sha) VALUES (?1, 'dev-1', '2026-12-08T20:00:00Z', ?2, 'sha')",
+            )
+            .bind(batch)
+            .bind(status)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        let report = run_once(
+            &pool,
+            &provider,
+            &data_dir,
+            &prefs(),
+            &ImportOptions::default(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(report.skipped_batches, 2);
+        assert_eq!(report.imported_transactions, 0);
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM transactions")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(count, 0);
     }
 
     #[tokio::test]

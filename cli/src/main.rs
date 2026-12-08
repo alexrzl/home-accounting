@@ -1,6 +1,7 @@
 use clap::{Parser, Subcommand};
 use finance_core::cli_logic::{self, InitOptions};
 use finance_core::config::resolve_data_dir;
+use finance_core::ocr::{self, receipts, OcrConfig};
 use finance_core::{accounts, categories, cloud, export, payees, rates, tags, transactions};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -110,6 +111,39 @@ enum Command {
         /// Интервал watch, секунды (иначе import.interval_secs)
         #[arg(long)]
         interval: Option<u64>,
+        /// Не запускать OCR после импорта (фото останутся downloaded)
+        #[arg(long)]
+        no_ocr: bool,
+    },
+    /// Отладка OCR: распознать один чек и вывести RecognizedReceipt (FR-OCR-06)
+    Ocr {
+        image: PathBuf,
+        #[arg(long)]
+        lang: Option<String>,
+        #[arg(long)]
+        psm: Option<u32>,
+        #[arg(long)]
+        tesseract_cmd: Option<String>,
+        #[arg(long)]
+        currency: Option<String>,
+    },
+    /// Чеки: список и OCR-обработка скачанных (Спринт 5)
+    Receipts {
+        #[command(subcommand)]
+        action: ReceiptsAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum ReceiptsAction {
+    List {
+        #[arg(long)]
+        status: Option<String>,
+    },
+    /// Распознать чеки в статусе downloaded/ocr_failed
+    Ocr {
+        #[arg(long, default_value_t = 50)]
+        limit: usize,
     },
 }
 
@@ -354,6 +388,17 @@ fn print_json<T: serde::Serialize>(value: &T) -> Result<(), cli_logic::CoreError
     Ok(())
 }
 
+/// Отчёт импорта + OCR одного прохода (headless-контракт).
+#[derive(serde::Serialize)]
+struct ImportRun {
+    #[serde(flatten)]
+    report: finance_core::import::ImportReport,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ocr: Option<receipts::OcrReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ocr_error: Option<String>,
+}
+
 /// Init/Config не требуют pool (ревью findings 16/28): household создаётся в init
 /// уже с базой после применения flags.
 async fn run_no_db(
@@ -392,8 +437,50 @@ async fn run_no_db(
                 println!("ok");
             }
         },
+        Command::Ocr {
+            image,
+            lang,
+            psm,
+            tesseract_cmd,
+            currency,
+        } => run_ocr(data_dir, image, lang, psm, tesseract_cmd, currency)?,
         _ => unreachable!(),
     }
+    Ok(())
+}
+
+fn run_ocr(
+    data_dir: &std::path::Path,
+    image: PathBuf,
+    lang: Option<String>,
+    psm: Option<u32>,
+    tesseract_cmd: Option<String>,
+    currency: Option<String>,
+) -> Result<(), cli_logic::CoreError> {
+    let mut config = finance_core::config::Config::load(data_dir)?;
+    config.apply_env();
+    let mut ocr_config = OcrConfig::from_prefs(&config);
+    if let Some(lang) = lang {
+        ocr_config.lang = lang;
+    }
+    if let Some(psm) = psm {
+        if psm > 13 {
+            return Err(finance_core::config::ConfigError::InvalidValue {
+                key: "ocr.psm".to_string(),
+                value: psm.to_string(),
+            }
+            .into());
+        }
+        ocr_config.psm = psm;
+    }
+    if let Some(command) = tesseract_cmd {
+        ocr_config.tesseract_cmd = Some(command);
+    }
+    if let Some(currency) = currency {
+        ocr_config.currency = currency.to_ascii_uppercase();
+    }
+    let envelope = ocr::recognize(&image, &ocr_config)?;
+    print_json(&envelope)?;
     Ok(())
 }
 
@@ -401,7 +488,10 @@ async fn run(
     data_dir: &std::path::Path,
     command: Command,
 ) -> Result<(), finance_core::cli_logic::CoreError> {
-    if matches!(command, Command::Init { .. } | Command::Config { .. }) {
+    if matches!(
+        command,
+        Command::Init { .. } | Command::Config { .. } | Command::Ocr { .. }
+    ) {
         return run_no_db(data_dir, command).await;
     }
     let mut config = finance_core::config::Config::load(data_dir)?;
@@ -660,6 +750,7 @@ async fn run(
             cloud,
             account,
             interval,
+            no_ocr,
         } => {
             // --once конфликтует с --watch в clap; флаг оставлен для явного контракта.
             let watch = watch && !once;
@@ -684,6 +775,7 @@ async fn run(
                 account_id: account.or_else(|| config.import.account_id.clone()),
                 max_attempts: 0,
             };
+            let run_ocr = !no_ocr && config.ocr.enabled;
             loop {
                 let report = finance_core::import::run_once(
                     &pool,
@@ -693,10 +785,23 @@ async fn run(
                     &options,
                 )
                 .await?;
-                if headless {
-                    println!("{}", serde_json::to_string(&report)?);
+                let (ocr_report, ocr_error) = if run_ocr {
+                    match receipts::process_pending(&pool, &config, 50).await {
+                        Ok(report) => (Some(report), None),
+                        Err(error) => (None, Some(error.to_string())),
+                    }
                 } else {
-                    print_json(&report)?;
+                    (None, None)
+                };
+                let run = ImportRun {
+                    report,
+                    ocr: ocr_report,
+                    ocr_error,
+                };
+                if headless {
+                    println!("{}", serde_json::to_string(&run)?);
+                } else {
+                    print_json(&run)?;
                 }
                 if !watch {
                     break;
@@ -704,6 +809,16 @@ async fn run(
                 tokio::time::sleep(std::time::Duration::from_secs(interval)).await;
             }
         }
+        Command::Ocr { .. } => unreachable!("handled by run_no_db"),
+        Command::Receipts { action } => match action {
+            ReceiptsAction::List { status } => {
+                print_json(&receipts::list(&pool, status.as_deref()).await?)?
+            }
+            ReceiptsAction::Ocr { limit } => {
+                let report = receipts::process_pending(&pool, &config, limit).await?;
+                print_json(&report)?;
+            }
+        },
         Command::Cloud { action } => match action {
             CloudAction::Add {
                 provider,

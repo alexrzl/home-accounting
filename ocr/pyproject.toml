@@ -1,0 +1,34 @@
+[project]
+name = "finance-ocr"
+version = "0.1.0"
+description = "Finance receipt OCR pipeline (OpenCV + FNS QR + Tesseract)"
+requires-python = ">=3.11"
+dependencies = [
+    "opencv-python-headless>=4.10,<5",
+    "numpy>=1.26",
+    "pillow>=10",
+    "pyzbar==0.1.9",
+    "pytesseract>=0.3.13",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.11"
+check_untyped_defs = true
+ignore_missing_imports = true
+warn_unused_ignores = true
+disable_error_code = ["import-untyped"]
+
+[[tool.mypy.overrides]]
+module = ["cv2", "cv2.*", "pyzbar", "pyzbar.*", "pytesseract"]
+ignore_missing_imports = true

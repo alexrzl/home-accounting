@@ -7,7 +7,7 @@ version = "0.1.0"
 edition = "2021"
 
 [workspace.dependencies]
-finance-core = { path = "core" }
+finance-core = { path = "core", default-features = false }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "fs", "time"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -25,6 +25,7 @@ qrcode = "0.14"
 rust-s3 = { version = "0.35", default-features = false, features = ["tokio-rustls-tls"] }
 base64 = "0.22"
 sha2 = "0.10"
+pyo3 = { version = "0.30", features = ["auto-initialize"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 quick-xml = { version = "0.38", features = ["serialize"] }
 tempfile = "3"

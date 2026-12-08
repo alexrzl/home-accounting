@@ -3,6 +3,10 @@ name = "finance-core"
 version.workspace = true
 edition.workspace = true
 
+[features]
+default = ["ocr"]
+ocr = ["dep:pyo3"]
+
 [dependencies]
 tokio.workspace = true
 serde.workspace = true
@@ -22,6 +26,7 @@ qrcode.workspace = true
 rust-s3.workspace = true
 base64.workspace = true
 sha2.workspace = true
+pyo3 = { workspace = true, optional = true }
 
 [dev-dependencies]
 tempfile.workspace = true

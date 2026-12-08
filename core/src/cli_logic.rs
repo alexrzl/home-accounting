@@ -30,6 +30,10 @@ pub enum CoreError {
     Cloud(#[from] crate::cloud::CloudError),
     #[error(transparent)]
     Import(#[from] crate::import::ImportError),
+    #[error(transparent)]
+    Ocr(#[from] crate::ocr::OcrError),
+    #[error(transparent)]
+    Receipts(#[from] crate::ocr::receipts::ReceiptsError),
 }
 
 #[derive(Debug, Default, Clone)]
