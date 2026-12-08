@@ -26,7 +26,7 @@
 - [x] **Спринт 2** — CloudProvider (WebDAV/S3/MinIO/local), конфиг облака UI+CLI, pairing QR, E2E-шифрование; структура папок (`CLOUD_ROOT`) заложена, manifest-last — Спринт 4. v0.3.0. Коммит: единый закрывающий коммит Спринта 2.
 - [x] **Спринт 3** — Android MVP: Room-очередь + CameraX + WorkManager upload + pairing QR/E2E + **autocrop/многостраничность** (ML Kit Document Scanner), `assembleDebug` и тесты 24/24 (после ревью — 28/28) ✅. DoD «PC видит батч» закрыт в Спринте 4 (PC-импорт).
 - [x] **Спринт 4** — PC-импорт: download, validation, dedup, state machine, двухфазное удаление, retry, headless CLI. v0.4.0. DoD: идемпотентность ✅, двухфазное удаление ✅ (в т.ч. инъекция сбоя удаления), headless CLI ✅; фото-батчи — `ocr_pending` до Спринта 5. Коммит: `afc4b49`.
-- [x] **Спринт 5** — Python OCR через PyO3: OpenCV preprocess, QR ФНС, Tesseract rus+eng, парсинг, confidence, worker. v0.5.0. DoD: RecognizedReceipt §7.3 ✅ (аддитивные поля), QR даёт сумму/дату/ключ ✅, worker `spawn_blocking` не блокирует реактор ✅; фото-батчи после OCR → `recognized`/`needs_review`, удаление из облака — после матчинга С6.
+- [x] **Спринт 5** — Python OCR через PyO3: OpenCV preprocess, QR ФНС, Tesseract rus+eng, парсинг, confidence, worker. v0.5.0. DoD: RecognizedReceipt §7.3 ✅ (аддитивные поля), QR даёт сумму/дату/ключ ✅, worker `spawn_blocking` не блокирует реактор ✅; фото-батчи после OCR → `recognized`/`needs_review`, удаление из облака — после матчинга С6. Коммит: `fdc4698`.
 - [ ] **Спринт 6** — матчинг: dedup, fuzzy vs transactions/rules, статусы, мастер «Новая позиция», обучение правилам.
 - [ ] **Спринт 7** — бюджеты/отчёты, outbox (categories/rules/status), статусы Android, полировка UI, Excel-экспорт (FR-EXP-01).
 - [ ] **Спринт 8** — packaging: NSIS+WebView2 offline, deb/AppImage, updater mirrors+signature, xtask release, doctor, backup, Android APK-канал.
@@ -75,5 +75,5 @@
 
 ## Что закоммитить
 
-- **Дерево чистое:** Спринт 4 закрыт коммитом `afc4b49` (17 файлов; import.rs, migrations 0003/0004, config, cloud hardening, CLI, Android-фикс даты, docs/CHANGELOG). Push не выполнялся — по запросу пользователя.
-- История: `09cb3e0`, `132620f`, `208f24c`, `4865fef`, `ae47f56`, `a4a4fd7`, `63e1f46`, `668522e`, `e6f1ef6`, `3e29835`, `afc4b49` (ветка main, origin `alexrzl/home-accounting`).
+- **Дерево чистое:** Спринт 5 закрыт коммитом `fdc4698` (29 файлов; ocr/, core/src/ocr, migration 0005, config, CLI, CI, docs/CHANGELOG). Push не выполнялся — по запросу пользователя.
+- История: `09cb3e0`, `132620f`, `208f24c`, `4865fef`, `ae47f56`, `a4a4fd7`, `63e1f46`, `668522e`, `e6f1ef6`, `3e29835`, `afc4b49`, `fdc4698` (ветка main, origin `alexrzl/home-accounting`).

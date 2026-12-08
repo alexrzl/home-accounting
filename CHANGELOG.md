@@ -2,7 +2,7 @@
 
 ## [0.5.0] - 2026-12-08 — Спринт 5
 
-Коммит: закрывающий коммит Спринта 5 (код + docs).
+Коммит: `fdc4698` (код + docs).
 
 ### Added
 - Python OCR-пакет `ocr/finance_ocr`: OpenCV-препроцессинг (perspective/deskew/denoise/CLAHE), QR ФНС через pyzbar + OpenCV, Tesseract rus+eng, парсинг продавца/ИНН/даты/итога/позиций/оплаты, confidence, dHash, JSON `RecognizedReceipt` (§7.3 + аддитивные `payment_type`/`field_confidence`/`preprocess_steps`).
