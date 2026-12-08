@@ -2,7 +2,7 @@
 
 ## [0.4.0] - 2026-12-08 — Спринт 4
 
-Коммит: закрывающий коммит Спринта 4 (код + docs).
+Коммит: `afc4b49` (код + docs).
 
 ### Added
 - PC-импорт `core/src/import.rs`: обнаружение `home-finance/inbox/<device>/<batch>`, чтение manifest через `CloudProvider` (включая E2E HFE1), валидация schema_version/batch_id/device_id/имён/sha256/size, скачивание файлов в `<data_dir>/inbox/...`, импорт `expenses.jsonl` с округлением, курсом на дату, категорией и продавцом, `receipts.status='downloaded'` для фото.

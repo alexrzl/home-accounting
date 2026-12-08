@@ -23,7 +23,7 @@
 - [x] **Спринт 1** — CRUD accounts/categories/transactions/tags/payees, курсы ЦБ РФ + fallback + кэш по датам, переводы (в т.ч. cross-currency), фильтры, массовые операции, CSV-экспорт. v0.2.0. Коммиты: `ae47f56`, `a4a4fd7`.
 - [x] **Спринт 2** — CloudProvider (WebDAV/S3/MinIO/local), конфиг облака UI+CLI, pairing QR, E2E-шифрование; структура папок (`CLOUD_ROOT`) заложена, manifest-last — Спринт 4. v0.3.0. Коммит: единый закрывающий коммит Спринта 2.
 - [x] **Спринт 3** — Android MVP: Room-очередь + CameraX + WorkManager upload + pairing QR/E2E + **autocrop/многостраничность** (ML Kit Document Scanner), `assembleDebug` и тесты 24/24 (после ревью — 28/28) ✅. DoD «PC видит батч» закрыт в Спринте 4 (PC-импорт).
-- [x] **Спринт 4** — PC-импорт: download, validation, dedup, state machine, двухфазное удаление, retry, headless CLI. v0.4.0. DoD: идемпотентность ✅, двухфазное удаление ✅ (в т.ч. инъекция сбоя удаления), headless CLI ✅; фото-батчи — `ocr_pending` до Спринта 5. Коммит: закрывающий коммит Спринта 4.
+- [x] **Спринт 4** — PC-импорт: download, validation, dedup, state machine, двухфазное удаление, retry, headless CLI. v0.4.0. DoD: идемпотентность ✅, двухфазное удаление ✅ (в т.ч. инъекция сбоя удаления), headless CLI ✅; фото-батчи — `ocr_pending` до Спринта 5. Коммит: `afc4b49`.
 - [ ] **Спринт 5** — Python OCR через PyO3: OpenCV preprocess, QR ФНС, Tesseract rus+eng, парсинг, confidence, worker.
 - [ ] **Спринт 6** — матчинг: dedup, fuzzy vs transactions/rules, статусы, мастер «Новая позиция», обучение правилам.
 - [ ] **Спринт 7** — бюджеты/отчёты, outbox (categories/rules/status), статусы Android, полировка UI, Excel-экспорт (FR-EXP-01).
@@ -70,5 +70,5 @@
 
 ## Что закоммитить
 
-- **Незакоммичено после закрытия С4:** `Cargo.toml`/`Cargo.lock`, `core/` (import.rs, config, cloud hardening, migrations 0003/0004), `cli/src/main.rs`, `android/.../data/ExpenseQueueRepository.kt` (фикс даты M1), `docs/{DECISIONS,PROGRESS}.md`, `CHANGELOG.md`. Рекомендуемое сообщение: `sprint 4: PC import (download/validate/dedup/state machine/2-phase delete/retry), hardening, headless CLI; tests 84/84`.
-- История: `09cb3e0`, `132620f`, `208f24c`, `4865fef`, `ae47f56`, `a4a4fd7`, `63e1f46`, `668522e`, `e6f1ef6`, `3e29835` (ветка main, origin `alexrzl/home-accounting`).
+- **Дерево чистое:** Спринт 4 закрыт коммитом `afc4b49` (17 файлов; import.rs, migrations 0003/0004, config, cloud hardening, CLI, Android-фикс даты, docs/CHANGELOG). Push не выполнялся — по запросу пользователя.
+- История: `09cb3e0`, `132620f`, `208f24c`, `4865fef`, `ae47f56`, `a4a4fd7`, `63e1f46`, `668522e`, `e6f1ef6`, `3e29835`, `afc4b49` (ветка main, origin `alexrzl/home-accounting`).
