@@ -1,5 +1,34 @@
 # CHANGELOG — Finance
 
+## [0.4.0] - 2026-12-08 — Спринт 4
+
+Коммит: закрывающий коммит Спринта 4 (код + docs).
+
+### Added
+- PC-импорт `core/src/import.rs`: обнаружение `home-finance/inbox/<device>/<batch>`, чтение manifest через `CloudProvider` (включая E2E HFE1), валидация schema_version/batch_id/device_id/имён/sha256/size, скачивание файлов в `<data_dir>/inbox/...`, импорт `expenses.jsonl` с округлением, курсом на дату, категорией и продавцом, `receipts.status='downloaded'` для фото.
+- State machine: `downloaded → validated → ocr_pending → committed → cloud_deleted`; `retry_queue` с лимитом попыток, `manual_entry` для ошибок валидации/исчерпания; повторный проход не дублирует импорт.
+- Двухфазное удаление: коммит в БД, затем удаление файлов, `manifest.json` — последним; сбой удаления оставляет `committed` и повторяется; удаление без `import_files` — по листингу каталога.
+- Идемпотентность/дедуп: PK `import_batches`, `UNIQUE(batch_id, client_tx_id)`, индекс `(source_device, client_tx_id)`, upsert `import_files` по `(batch_id, filename)`.
+- Миграция `0003_import.sql`: колонки состояния/ошибок/попыток/локальных путей, `receipts.image_path`, уникальные индексы.
+- Конфиг `import.account_id/cloud_id/interval_secs/max_attempts`, env `FINANCE_IMPORT_*`; CLI `finance import --once|--watch|--headless --cloud --account --interval`.
+- Hardening (DECISIONS §12): `cloud::validate_path`/`validate_entry_name`/`validate_token`, WebDAV absolute/percent-encoded `href`, отбрасывание небезопасных имён, S3-ошибки с усечённым телом, `sha2` для sha256.
+
+### Verified
+- `cargo fmt`; `cargo clippy --workspace --all-targets -D warnings` — 0; `cargo test --workspace` — **84/84**; Android `assembleDebug` (фикс `LocalDate`).
+- CLI e2e smoke local-folder: 3 батча → 5 транзакций; expense-батч удалён из облака, два фото-батча `ocr_pending` (файлы локально, `receipts.downloaded`, у смешанного зафиксирована ошибка строки), повторный проход — 0 импортов; двухфазное удаление с инъекцией сбоя — тест.
+
+### Fixed (ревью Спринта 4, PASS WITH MINOR)
+- Android `date` — локальный `LocalDate.now()` вместо UTC `Instant` (M1); импортёр принимает offset-aware RFC3339.
+- `attempts` не сбрасывается при crash-resume; успешный импорт сбрасывает его перед фазой удаления.
+- Миграция `0004`: UNIQUE `(source_device, client_tx_id)` для импортированных позиций.
+- Смешанный фото-батч с ошибками строк остаётся `ocr_pending` (фото забирает OCR С5), ошибки — в `error`.
+- `validate_entry_name` отвергает `? # %`; S3 `strip_prefix` требует границу `/`; `0.001 RUB` не превращается в 0.00; `--once` учитывается.
+
+### Unverified
+- Живые WebDAV/S3 (нет endpoint'ов), `finance import` на реальном облаке и watch-режим под нагрузкой.
+- Android-батч с реального устройства; дата `Instant.now()` (UTC) vs локальная дата пользователя — уточнить в С5.
+- Фото-батчи остаются в облаке до OCR-коммита Спринта 5 (осознанно).
+
 ## [0.3.0] - 2026-12-06 — Спринт 2
 
 Коммит: единый закрывающий коммит Спринта 2 (код + docs).

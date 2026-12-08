@@ -8,7 +8,7 @@ edition = "2021"
 
 [workspace.dependencies]
 finance-core = { path = "core" }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "fs"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "fs", "time"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.8"
@@ -24,6 +24,7 @@ keyring = { version = "3", features = ["windows-native", "linux-native-sync-pers
 qrcode = "0.14"
 rust-s3 = { version = "0.35", default-features = false, features = ["tokio-rustls-tls"] }
 base64 = "0.22"
+sha2 = "0.10"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 quick-xml = { version = "0.38", features = ["serialize"] }
 tempfile = "3"

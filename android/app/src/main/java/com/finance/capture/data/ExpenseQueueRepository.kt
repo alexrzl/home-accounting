@@ -1,6 +1,7 @@
 package com.finance.capture.data
 
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -16,6 +17,9 @@ class ExpenseQueueRepository(
     suspend fun addManualExpense(amount: Double, currency: String = "RUB", comment: String? = null) {
         require(amount > 0.0) { "amount must be positive" }
         val now = Instant.now().toString()
+        // date — локальный календарный день пользователя (контракт §7.2);
+        // createdAt остаётся точным Instant для аудита/сортировки.
+        val today = LocalDate.now().toString()
         dao.insert(
             PendingExpense(
                 clientTxId = UUID.randomUUID().toString(),
@@ -23,7 +27,7 @@ class ExpenseQueueRepository(
                 deviceId = deviceId,
                 amount = amount,
                 currency = currency,
-                date = now,
+                date = today,
                 comment = comment,
                 createdAt = now,
             )

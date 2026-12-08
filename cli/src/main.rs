@@ -90,6 +90,27 @@ enum Command {
         #[command(subcommand)]
         action: CloudAction,
     },
+    /// PC-импорт inbox-батчей (FR-IMP-01..03): download/validate/dedup/commit/delete
+    Import {
+        /// Один проход (по умолчанию)
+        #[arg(long, conflicts_with = "watch")]
+        once: bool,
+        /// Повторять проходы с интервалом (для планировщика/демона)
+        #[arg(long)]
+        watch: bool,
+        /// Компактный JSON-отчёт без интерактива (для планировщика)
+        #[arg(long)]
+        headless: bool,
+        /// Облачный конфиг (иначе import.cloud_id / единственный конфиг)
+        #[arg(long)]
+        cloud: Option<String>,
+        /// Счёт для импортированных расходов (иначе import.account_id / первый счёт валюты)
+        #[arg(long)]
+        account: Option<String>,
+        /// Интервал watch, секунды (иначе import.interval_secs)
+        #[arg(long)]
+        interval: Option<u64>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -631,6 +652,57 @@ async fn run(
                 None => rates::today(),
             };
             print_json(&accounts::balances(&pool, &base, date).await?)?
+        }
+        Command::Import {
+            once,
+            watch,
+            headless,
+            cloud,
+            account,
+            interval,
+        } => {
+            // --once конфликтует с --watch в clap; флаг оставлен для явного контракта.
+            let watch = watch && !once;
+            let interval = match interval {
+                Some(0) => {
+                    return Err(finance_core::import::ImportError::Config(
+                        "--interval must be positive".to_string(),
+                    )
+                    .into())
+                }
+                Some(value) => value,
+                None => config.import.interval_secs.max(1),
+            };
+            let cloud_config = cloud::resolve_import_config(
+                &pool,
+                cloud.as_deref(),
+                config.import.cloud_id.as_deref(),
+            )
+            .await?;
+            let provider = cloud::build_provider(&cloud_config, &cloud::KeyringStore, &config)?;
+            let options = finance_core::import::ImportOptions {
+                account_id: account.or_else(|| config.import.account_id.clone()),
+                max_attempts: 0,
+            };
+            loop {
+                let report = finance_core::import::run_once(
+                    &pool,
+                    provider.as_ref(),
+                    data_dir,
+                    &config,
+                    &options,
+                )
+                .await?;
+                if headless {
+                    println!("{}", serde_json::to_string(&report)?);
+                } else {
+                    print_json(&report)?;
+                }
+                if !watch {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(interval)).await;
+            }
         }
         Command::Cloud { action } => match action {
             CloudAction::Add {

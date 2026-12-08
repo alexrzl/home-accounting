@@ -163,3 +163,47 @@
 - **Unverified:** живой WebDAV/S3; WorkManager retry/backoff на реальном сбое; `ReceiptCompressor`/`ReceiptImporter` edge-cases; `member_id` e2e.
 - **Верификация после фиксов:** `assembleDebug` + `connectedDebugAndroidTest` — **27/27**.
 - **Кросс-языковой вектор HFE1 (закрыт):** Rust `xchacha_vector_matches_android` ↔ Android `Hfe1VectorTest` — ключ `00..1f`, nonce `40..57`, AAD `home-finance/inbox/dev/batch/receipt.jpg`, plaintext `finance-receipt-vector`; обе реализации дают ciphertext `b2506b11…1d39`. Rust **58/58**, Android **28/28** — совместимость BC XChaCha20Poly1305 с Rust `chacha20poly1305` доказана тестом.
+
+## 15. Спринт 4 — PC-импорт (2026-12-08)
+
+Решения пользователя (вопросы заданы перед реализацией):
+- **Счёт импортированных расходов:** `import.account_id` (или флаг `--account`); если не задан — первый активный счёт в валюте расхода (сортировка по имени); если счёта нет — позиция уходит в `manual_entry`, а не угадывается.
+- **Фото чеков:** скачиваются в `<data_dir>/inbox/<device>/<batch>/`, в БД создаётся `receipts.status='downloaded'`; облачные файлы фото-батча НЕ удаляются до OCR-коммита (Спринт 5). Батчи без фото проходят двухфазное удаление целиком.
+- **Выбор облака:** `--cloud <id>` → `import.cloud_id` → единственный конфиг; при 0 или >1 конфигах без явного выбора — ошибка `ConfigSelection` (exit 1).
+- **Объём Спринта 4:** только core + CLI; GUI-экран импорта/статусы — Спринт 7.
+
+Технические решения:
+- **State machine (`import_batches.status`):** `downloaded` → `validated` → (`ocr_pending` при наличии фото) → `committed` → `cloud_deleted`; транспортные ошибки — `retry_queue` (attempts++, лимит `import.max_attempts`, default 5), ошибки валидации/исчерпание попыток — `manual_entry`. `discovered` не персистится (манифест читается до записи). `committed` — фаза 2 удаления; повторный проход видит её и только доудаляет, не импортируя заново.
+- **Идемпотентность:** PK `import_batches.batch_id`; существующий `UNIQUE(batch_id, client_tx_id)` в transactions + **UNIQUE** `(source_device, client_tx_id)` (миграция 0004); повторный `client_tx_id` в другом батче того же устройства → `duplicates`, транзакция не создаётся. `import_files` upsert по `(batch_id, filename)`.
+- **Двухфазное удаление:** сначала все файлы, `manifest.json` — последним (прерванное удаление не оставляет валидный полу-батч); ошибка → статус остаётся `committed` с error/attempts, следующий проход повторяет. Если `import_files` пуст (crash), удаление идёт по листингу каталога.
+- **Даты:** `expenses.jsonl.date` — ISO8601 дата или timestamp; в `transactions.date` пишется `YYYY-MM-DD`. Android пишет локальный `LocalDate.now()`, `created_at` — `Instant` (фикс M1); для offset-aware timestamp берётся календарная дата в offset самого timestamp (тест `+03:00`).
+- **Деньги:** `money::round_amount` на границе импорта, `fx_rate` = `rates::rate_on` на дату транзакции с `round_rate` (8 знаков). Для не-base валюты без курса (офлайн) позиция уходит в `manual_entry`; RUB-импорт офлайн работает.
+- **Категории/продавцы:** `category_hint` ищется по имени без учёта регистра (сравнение в Rust, чтобы работала кириллица), категория не создаётся автоматически; `payee_hint` нормализуется (`payees::normalize_name`) и при отсутствии создаётся справочник.
+- **Валидация manifest:** schema_version=1, batch_id/device_id совпадают с папкой, items непусты, имена — один безопасный сегмент (запрет `..`, `\`, `:`, NUL, percent-encoded обходов), sha256/размер каждого файла проверяются после скачивания, `manifest.json` не может быть item, expense-item обязан называться `expenses.jsonl`, лимиты 32 МБ/файл и 200 файлов/батч.
+- **Hardening §12:** `cloud::validate_path`/`validate_entry_name` применяются в WebDAV (url/root) и S3 (prefix/key); WebDAV `list` понимает абсолютные и percent-encoded `href`, отбрасывает небезопасные имена; ошибки S3 PUT/GET/DELETE содержат статус и усечённое тело; токены новых конфигов валидируются (`user:password`, `access:secret`), старые конфиги не ломаются.
+- **Headless CLI:** `finance import [--once|--watch] [--headless] [--cloud] [--account] [--interval]`; `--headless` печатает компактный JSON, `--watch` повторяет с `import.interval_secs` (default 60). Exit code 0, если проход выполнен (per-batch `retry_queue`/`manual_entry` — в отчёте и `errors`), 1 — фатальная ошибка (нет конфига/облака/БД).
+- **Локальные копии:** после `cloud_deleted` локальный inbox не чистится (аудит/повторный OCR); чистка — при необходимости в Спринте 7.
+- **Не входит в С4:** outbox `status/<batch_id>.json` (FR-CLD-09) — Спринт 7; GUI-экран импорта и статусы — Спринт 7; OCR/матчинг — Спринты 5–6. Для фото-батчей статус Android пока не публикуется.
+
+Верификация Спринта 4 (2026-12-08): `cargo fmt`; `cargo clippy --workspace --all-targets -D warnings` — 0; `cargo test --workspace` — **84/84** core (включая 19+ импортных сценариев: идемпотентность, sha mismatch, traversal, retry/delete exhaustion, E2E encrypted local, смешанный фото-батч); Android `assembleDebug` после фикса даты ✅; CLI e2e smoke на local-folder: два батча (фото+расходы и расходы) → 4 транзакции, expense-батч удалён, photo-батч `ocr_pending` с локальным файлом и `receipts.downloaded`, повторный проход — 0 импортов.
+
+Unverified Спринта 4: живые WebDAV/S3 (нет endpoint'ов); watch-режим под длительной нагрузкой; Android-батч с реального устройства; старые Android-очереди с `date = Instant.now()` (UTC) до фикса M1 — дата могла уехать на предыдущий день; смешанный батч до OCR Спринта 5 остаётся `ocr_pending`.
+
+## 16. Disposition финального ревью Спринта 4 (deepseek-v4-pro, 2026-12-08)
+
+Вердикт: **PASS WITH MINOR** (Blockers нет; 1 Major, 3 Minor, 7 Nit). Все замечания рассмотрены.
+
+- **M1 (Major, дата из `Instant`):** исправлено на Android — `ExpenseQueueRepository` пишет `date = LocalDate.now()` (локальный день), `created_at` остаётся `Instant`; импортёр принимает date-only и offset-aware RFC3339 (тест `2026-12-09T00:30:00+03:00 → 2026-12-09`). Старые строки, уже загруженные с UTC-датой, ретроспективно не исправляются — зафиксировано в unverified.
+- **m1 (attempts сбрасывался при resume):** исправлено — `downloaded/validated` сохраняют `attempts` из существующей строки; успешный импорт сбрасывает счётчик в 0 перед фазой удаления. Добавлен тест исчерпания retry → `manual_entry`.
+- **m2 (дедуп только в приложении):** исправлено — миграция `0004_import_dedup_unique.sql` заменяет индекс на **UNIQUE** `(source_device, client_tx_id) WHERE source_device IS NOT NULL AND client_tx_id IS NOT NULL` (GUI-транзакции с NULL не затрагиваются). Приложение по-прежнему считает duplicate, а не падает на constraint.
+- **m3 (смешанный фото-батч с плохой строкой → manual_entry):** исправлено — приоритет у `ocr_pending` при наличии фото; ошибки строк остаются в `error`/отчёте, receipts создаются. Тест `mixed_photo_and_bad_line_stays_ocr_pending`.
+- **n1 (лимит после буферизации):** принято как ограничение threat model (family cloud); item.size проверяется до скачивания, manifest ограничен 32 МБ после чтения. Зафиксировано здесь.
+- **n2 (URL-reserved символы в именах):** исправлено — `validate_entry_name` отвергает `?`, `#`, `%` (Android-имена их не содержат); тест.
+- **n3 (магические строки статусов файлов):** исправлено — константы `FILE_STATUS_IMPORTED`/`FILE_STATUS_DELETED`.
+- **n4 (`list_batches` не используется):** принято — публичный API для GUI/статусов Спринта 7, в CLI не выводится.
+- **n5 (0.001 RUB → 0.00):** исправлено — округление до проверки `> 0`; тест `amount_rounding_to_zero_is_rejected`.
+- **n6 (граница S3-префикса):** исправлено — `strip_prefix` требует `/` после префикса; тест `home-financeX` не срезается.
+- **n7 (`--once` no-op):** исправлено — `watch = watch && !once` (флаг остаётся в контракте и конфликтует с `--watch`).
+- **Добавлены тесты по рекомендациям ревью:** offset-дата, запрет `manifest.json`-как-item/неверного expense-имени/photo=`expenses.jsonl`, исчерпание retry и delete, терминальный `manual_entry` не переимпортируется, смешанный фото-батч, кросс-девайсный одинаковый `client_tx_id`, округление в ноль. Итог: Rust **84/84**, clippy 0; Android `assembleDebug` ✅.
+
+Unverified после фиксов: те же живые WebDAV/S3, watch под нагрузкой, Android-устройство; старые UTC-даты в уже загруженных очередях.

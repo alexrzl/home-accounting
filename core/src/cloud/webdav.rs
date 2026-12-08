@@ -25,6 +25,8 @@ impl WebDavProvider {
             Some(value) => (None, Some(value.to_string())),
             None => (None, None),
         };
+        let root = root.trim_matches('/').to_string();
+        super::validate_path(&root)?;
         Ok(Self {
             // отдельный клиент: connect-timeout 15 с, без total-timeout —
             // большие файлы не должны обрываться (major 4 ревью S2)
@@ -33,13 +35,14 @@ impl WebDavProvider {
                 .build()
                 .map_err(|e| CloudError::Secret(e.to_string()))?,
             base_url: url.trim_end_matches('/').to_string(),
-            root: root.trim_matches('/').to_string(),
+            root,
             user,
             password,
         })
     }
 
-    fn url(&self, path: &str) -> String {
+    fn url(&self, path: &str) -> Result<String, CloudError> {
+        super::validate_path(path)?;
         let mut segments: Vec<&str> = Vec::new();
         if !self.root.is_empty() {
             segments.push(self.root.trim_matches('/'));
@@ -49,13 +52,13 @@ impl WebDavProvider {
             segments.push(trimmed);
         }
         if segments.is_empty() {
-            format!("{}/", self.base_url)
+            Ok(format!("{}/", self.base_url))
         } else {
             let joined = format!("{}/{}", self.base_url, segments.join("/"));
             if path.trim_matches('/').is_empty() {
-                format!("{joined}/")
+                Ok(format!("{joined}/"))
             } else {
-                joined
+                Ok(joined)
             }
         }
     }
@@ -72,7 +75,7 @@ impl WebDavProvider {
         let response = self
             .auth(self.client.request(
                 reqwest::Method::from_bytes(b"MKCOL").unwrap(),
-                self.url(path),
+                self.url(path)?,
             ))
             .send()
             .await?;
@@ -99,7 +102,7 @@ impl CloudProvider for WebDavProvider {
         let response = self
             .auth(self.client.request(
                 reqwest::Method::from_bytes(b"PROPFIND").unwrap(),
-                self.url(""),
+                self.url("")?,
             ))
             .header("Depth", "0")
             .body(PROPFIND_BODY)
@@ -117,7 +120,7 @@ impl CloudProvider for WebDavProvider {
     }
 
     async fn list(&self, path: &str) -> Result<Vec<ListEntry>, CloudError> {
-        let request_url = self.url(path);
+        let request_url = self.url(path)?;
         let response = self
             .auth(self.client.request(
                 reqwest::Method::from_bytes(b"PROPFIND").unwrap(),
@@ -151,7 +154,7 @@ impl CloudProvider for WebDavProvider {
             self.mkdir_p(parent).await?;
         }
         let response = self
-            .auth(self.client.put(self.url(path)))
+            .auth(self.client.put(self.url(path)?))
             .body(data.to_vec())
             .send()
             .await?;
@@ -167,7 +170,7 @@ impl CloudProvider for WebDavProvider {
     }
 
     async fn get(&self, path: &str) -> Result<Vec<u8>, CloudError> {
-        let response = self.auth(self.client.get(self.url(path))).send().await?;
+        let response = self.auth(self.client.get(self.url(path)?)).send().await?;
         let status = response.status();
         if status.is_success() {
             Ok(response.bytes().await?.to_vec())
@@ -185,7 +188,10 @@ impl CloudProvider for WebDavProvider {
     }
 
     async fn delete(&self, path: &str) -> Result<(), CloudError> {
-        let response = self.auth(self.client.delete(self.url(path))).send().await?;
+        let response = self
+            .auth(self.client.delete(self.url(path)?))
+            .send()
+            .await?;
         let status = response.status().as_u16();
         if (200..=299).contains(&status) || status == 404 {
             Ok(())
@@ -253,15 +259,21 @@ fn parse_multistatus(xml: &[u8], self_url: &str) -> Result<Vec<ListEntry>, Cloud
                 match local.as_str() {
                     "response" => {
                         if in_response && !href.is_empty() {
-                            let decoded = percent_decode(&href);
+                            let decoded = href_path(&href);
                             let self_path = reqwest::Url::parse(self_url)
                                 .map(|u| u.path().to_string())
                                 .unwrap_or_else(|_| self_url.to_string());
                             let normalized = decoded.trim_matches('/');
                             let self_normalized = self_path.trim_matches('/');
-                            if !normalized.is_empty() && normalized != self_normalized {
+                            let unsafe_path = normalized.split('/').any(|segment| {
+                                segment == ".." || segment.contains('\\') || segment.contains(':')
+                            });
+                            if !unsafe_path
+                                && !normalized.is_empty()
+                                && normalized != self_normalized
+                            {
                                 let name = normalized.rsplit('/').next().unwrap_or("").to_string();
-                                if !name.is_empty() {
+                                if !name.is_empty() && super::validate_entry_name(&name).is_ok() {
                                     entries.push(ListEntry {
                                         name,
                                         is_dir: decoded.ends_with('/') || is_collection,
@@ -295,10 +307,17 @@ fn parse_multistatus(xml: &[u8], self_url: &str) -> Result<Vec<ListEntry>, Cloud
     Ok(entries)
 }
 
-fn percent_decode(value: &str) -> String {
-    reqwest::Url::parse(&format!("http://x/{value}"))
-        .map(|url| url.path().trim_start_matches('/').to_string())
-        .unwrap_or_else(|_| value.to_string())
+/// Абсолютные `href` (некоторые WebDAV-серверы) → path; затем percent-decoding.
+fn href_path(href: &str) -> String {
+    let trimmed = href.trim();
+    let path = if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
+        reqwest::Url::parse(trimmed)
+            .map(|url| url.path().to_string())
+            .unwrap_or_else(|_| trimmed.to_string())
+    } else {
+        trimmed.to_string()
+    };
+    super::percent_decode(&path)
 }
 
 #[cfg(test)]
@@ -309,13 +328,59 @@ mod tests {
     fn url_joining() {
         let provider =
             WebDavProvider::new("https://disk.example/webdav/", "/Finance/", Some("u:p")).unwrap();
-        assert_eq!(provider.url(""), "https://disk.example/webdav/Finance/");
         assert_eq!(
-            provider.url("home-finance/inbox"),
+            provider.url("").unwrap(),
+            "https://disk.example/webdav/Finance/"
+        );
+        assert_eq!(
+            provider.url("home-finance/inbox").unwrap(),
             "https://disk.example/webdav/Finance/home-finance/inbox"
         );
         assert_eq!(provider.user.as_deref(), Some("u"));
         assert_eq!(provider.password.as_deref(), Some("p"));
+    }
+
+    #[test]
+    fn traversal_rejected_in_urls_and_root() {
+        let provider =
+            WebDavProvider::new("https://disk.example/webdav", "/Finance/", Some("u:p")).unwrap();
+        for bad in ["../x", "a/../../x", "a\\b", "C:/x", "a/%2e%2e/x"] {
+            assert!(
+                matches!(provider.url(bad), Err(CloudError::InvalidPath(_))),
+                "expected reject: {bad}"
+            );
+        }
+        assert!(matches!(
+            WebDavProvider::new("https://disk.example/webdav", "../escape", None),
+            Err(CloudError::InvalidPath(_))
+        ));
+    }
+
+    #[test]
+    fn multistatus_handles_absolute_and_percent_encoded_hrefs() {
+        let xml = br#"<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:">
+  <d:response>
+    <d:href>https://disk.example/webdav/Finance/home-finance/inbox/</d:href>
+    <d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat>
+  </d:response>
+  <d:response>
+    <d:href>https://disk.example/webdav/Finance/home-finance/inbox/%D1%84%D0%BE%D1%82%D0%BE%201.jpg</d:href>
+    <d:propstat><d:prop><d:resourcetype/><d:getcontentlength>7</d:getcontentlength></d:prop></d:propstat>
+  </d:response>
+  <d:response>
+    <d:href>/webdav/Finance/home-finance/inbox/..%2Fescape.txt</d:href>
+    <d:propstat><d:prop><d:resourcetype/><d:getcontentlength>1</d:getcontentlength></d:prop></d:propstat>
+  </d:response>
+</d:multistatus>"#;
+        let entries = parse_multistatus(
+            xml,
+            "https://disk.example/webdav/Finance/home-finance/inbox",
+        )
+        .unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].name, "фото 1.jpg");
+        assert_eq!(entries[0].size, Some(7));
     }
 
     #[test]

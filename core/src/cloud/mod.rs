@@ -47,6 +47,10 @@ pub enum CloudError {
     PlaintextMode(String),
     #[error("invalid cloud url/root: {0}")]
     InvalidUrl(String),
+    #[error("invalid token format: {0}")]
+    InvalidToken(String),
+    #[error("cloud config selection: {0}")]
+    ConfigSelection(String),
     #[error("missing secret for config: {0}")]
     MissingSecret(String),
 }
@@ -77,6 +81,111 @@ pub fn normalize_aad(path: &str) -> String {
         .filter(|segment| !segment.is_empty())
         .collect::<Vec<_>>()
         .join("/")
+}
+
+/// Санитизация относительного пути (hardening Спринта 4, DECISIONS §12):
+/// запрещает `..`, `\`, drive-буквы/`:` и NUL, включая percent-encoded формы
+/// (`%2e%2e`, `%2f`, `%5c`), чтобы провайдеры не вышли за пределы root.
+pub fn validate_path(path: &str) -> Result<(), CloudError> {
+    if path.contains('\0') {
+        return Err(CloudError::InvalidPath(path.to_string()));
+    }
+    for segment in path.split('/') {
+        if segment.is_empty() || segment == "." {
+            continue;
+        }
+        if segment == ".."
+            || segment.contains('\\')
+            || segment.contains(':')
+            || segment.chars().any(|c| c.is_control())
+        {
+            return Err(CloudError::InvalidPath(path.to_string()));
+        }
+        let decoded = percent_decode(segment);
+        if decoded == ".."
+            || decoded == "."
+            || decoded.contains('/')
+            || decoded.contains('\\')
+            || decoded.contains(':')
+        {
+            return Err(CloudError::InvalidPath(path.to_string()));
+        }
+    }
+    Ok(())
+}
+
+/// Имя записи каталога — ровно один безопасный сегмент пути.
+pub fn validate_entry_name(name: &str) -> Result<(), CloudError> {
+    if name.is_empty() || name.contains('/') || name == "." || name == ".." {
+        return Err(CloudError::InvalidPath(name.to_string()));
+    }
+    // URL-reserved символы ломают WebDAV-путь (query/fragment/percent-escape):
+    // имена генерирует Android (img_NNN.jpg / expenses.jsonl), им они не нужны.
+    if name
+        .chars()
+        .any(|character| matches!(character, '?' | '#' | '%'))
+    {
+        return Err(CloudError::InvalidPath(name.to_string()));
+    }
+    validate_path(name)
+}
+
+fn percent_decode(segment: &str) -> String {
+    let bytes = segment.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' && index + 2 < bytes.len() {
+            if let (Some(high), Some(low)) =
+                (hex_value(bytes[index + 1]), hex_value(bytes[index + 2]))
+            {
+                out.push(high * 16 + low);
+                index += 3;
+                continue;
+            }
+        }
+        out.push(bytes[index]);
+        index += 1;
+    }
+    String::from_utf8_lossy(&out).to_string()
+}
+
+fn hex_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+/// Формат токенов по конвенции DECISIONS §10: WebDAV — `user:password`,
+/// S3 — `access_key:secret_key` (hardening Спринта 4).
+pub fn validate_token(provider: &str, token: Option<&str>) -> Result<(), CloudError> {
+    let Some(value) = token.filter(|value| !value.is_empty()) else {
+        return Ok(());
+    };
+    match provider {
+        "webdav" => {
+            if value.split_once(':').is_none() {
+                return Err(CloudError::InvalidToken(
+                    "webdav token must be user:password".to_string(),
+                ));
+            }
+        }
+        "s3" => {
+            let (access, secret) = value.split_once(':').ok_or_else(|| {
+                CloudError::InvalidToken("s3 token must be access_key:secret_key".to_string())
+            })?;
+            if access.is_empty() || secret.is_empty() {
+                return Err(CloudError::InvalidToken(
+                    "s3 token must be access_key:secret_key".to_string(),
+                ));
+            }
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 /// Политика шифрования (решение 18.3): WebDAV/S3 всегда, local — по флагу.
@@ -312,6 +421,7 @@ pub async fn add_config(
 ) -> Result<CloudConfigRow, CloudError> {
     validate_provider(provider)?;
     validate_config(provider, url, root)?;
+    validate_token(provider, token)?;
     let id = uuid::Uuid::new_v4().to_string();
     let token_ref = match token {
         Some(secret) if !secret.is_empty() => {
@@ -413,6 +523,27 @@ pub fn build_provider(
     Ok(Box::new(EncryptedProvider::new(inner, key, enabled)))
 }
 
+/// Выбор облака для импорта: явный флаг > config import.cloud_id > единственный конфиг.
+pub async fn resolve_import_config(
+    pool: &SqlitePool,
+    explicit: Option<&str>,
+    configured: Option<&str>,
+) -> Result<CloudConfigRow, CloudError> {
+    if let Some(id) = explicit.or(configured) {
+        return get_config(pool, id).await;
+    }
+    let mut configs = list_configs(pool).await?;
+    match configs.len() {
+        0 => Err(CloudError::ConfigSelection(
+            "no cloud config: run `finance cloud add` first".to_string(),
+        )),
+        1 => Ok(configs.remove(0)),
+        _ => Err(CloudError::ConfigSelection(
+            "multiple cloud configs: pass --cloud <id> or set import.cloud_id".to_string(),
+        )),
+    }
+}
+
 pub async fn test_config(
     pool: &SqlitePool,
     secrets: &dyn SecretStore,
@@ -507,6 +638,59 @@ mod tests {
         let mut with_flag = Config::default();
         with_flag.cloud.encrypt = true;
         assert!(encryption_enabled("local", &with_flag));
+    }
+
+    #[test]
+    fn path_validation_blocks_traversal_and_windows_escapes() {
+        for ok in [
+            "",
+            "home-finance/inbox/dev/batch/manifest.json",
+            "a/b c.jpg",
+        ] {
+            assert!(validate_path(ok).is_ok(), "expected ok: {ok}");
+        }
+        for bad in [
+            "../secret",
+            "a/../../b",
+            "a\\b",
+            "C:/x",
+            "a/%2e%2e/b",
+            "a/%2F/b",
+            "a/%5c/b",
+            "a/\0/b",
+        ] {
+            assert!(
+                matches!(validate_path(bad), Err(CloudError::InvalidPath(_))),
+                "expected rejection: {bad}"
+            );
+        }
+        assert!(validate_entry_name("manifest.json").is_ok());
+        for bad in ["", ".", "..", "a/b", "../x", "a?b", "a#b", "a%b"] {
+            assert!(validate_entry_name(bad).is_err(), "expected reject: {bad}");
+        }
+    }
+
+    #[test]
+    fn token_format_validation() {
+        assert!(validate_token("webdav", Some("user:pass")).is_ok());
+        assert!(validate_token("webdav", None).is_ok());
+        assert!(validate_token("webdav", Some("")).is_ok());
+        assert!(matches!(
+            validate_token("webdav", Some("bare-token")),
+            Err(CloudError::InvalidToken(_))
+        ));
+        assert!(validate_token("s3", Some("ak:sk")).is_ok());
+        for bad in ["ak", "ak:", ":sk"] {
+            assert!(
+                matches!(
+                    validate_token("s3", Some(bad)),
+                    Err(CloudError::InvalidToken(_))
+                ),
+                "expected reject: {bad}"
+            );
+        }
+        // local-провайдер не использует токен — формат не проверяется
+        assert!(validate_token("local", Some("anything")).is_ok());
     }
 
     #[test]

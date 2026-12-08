@@ -28,6 +28,8 @@ pub enum CoreError {
     Payees(#[from] crate::payees::PayeesError),
     #[error(transparent)]
     Cloud(#[from] crate::cloud::CloudError),
+    #[error(transparent)]
+    Import(#[from] crate::import::ImportError),
 }
 
 #[derive(Debug, Default, Clone)]

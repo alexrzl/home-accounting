@@ -22,6 +22,7 @@ impl S3Provider {
                 "s3 root must contain bucket name".to_string(),
             ));
         }
+        super::validate_path(&prefix)?;
         let (access, secret) = match token {
             Some(value) => value.split_once(':').unwrap_or((value, "")),
             None => ("", ""),
@@ -39,22 +40,28 @@ impl S3Provider {
         Ok(Self { bucket, prefix })
     }
 
-    fn key(&self, path: &str) -> String {
+    fn key(&self, path: &str) -> Result<String, CloudError> {
+        super::validate_path(path)?;
         let trimmed = path.trim_matches('/');
-        if self.prefix.is_empty() {
+        Ok(if self.prefix.is_empty() {
             trimmed.to_string()
+        } else if trimmed.is_empty() {
+            self.prefix.clone()
         } else {
             format!("{}/{}", self.prefix, trimmed)
-        }
+        })
     }
 
     fn strip_prefix<'a>(&self, key: &'a str) -> &'a str {
         if self.prefix.is_empty() {
             key
+        } else if key == self.prefix {
+            ""
         } else {
+            // граница сегмента: home-financeX не должен давать X
             key.strip_prefix(&self.prefix)
+                .and_then(|rest| rest.strip_prefix('/'))
                 .unwrap_or(key)
-                .trim_start_matches('/')
         }
     }
 }
@@ -67,7 +74,7 @@ impl CloudProvider for S3Provider {
 
     async fn test(&self) -> Result<(), CloudError> {
         self.bucket
-            .list(self.key(""), Some("/".to_string()))
+            .list(self.key("")?, Some("/".to_string()))
             .await
             .map_err(|e| CloudError::S3(e.to_string()))?;
         Ok(())
@@ -76,9 +83,9 @@ impl CloudProvider for S3Provider {
     async fn list(&self, path: &str) -> Result<Vec<ListEntry>, CloudError> {
         let trimmed = path.trim_matches('/');
         let delimiter_prefix = if trimmed.is_empty() {
-            self.key("")
+            self.key("")?
         } else {
-            format!("{}/", self.key(trimmed))
+            format!("{}/", self.key(trimmed)?)
         };
         let results = self
             .bucket
@@ -95,7 +102,10 @@ impl CloudProvider for S3Provider {
             for object in &result.contents {
                 let relative = self.strip_prefix(&object.key);
                 let name = relative.strip_prefix(&relative_prefix).unwrap_or(relative);
-                if name.is_empty() || name.contains('/') {
+                if name.is_empty()
+                    || name.contains('/')
+                    || super::validate_entry_name(name).is_err()
+                {
                     continue;
                 }
                 entries.push(ListEntry {
@@ -111,7 +121,7 @@ impl CloudProvider for S3Provider {
                     .unwrap_or(relative)
                     .trim_end_matches('/')
                     .to_string();
-                if !name.is_empty() {
+                if !name.is_empty() && super::validate_entry_name(&name).is_ok() {
                     entries.push(ListEntry {
                         name,
                         is_dir: true,
@@ -127,24 +137,21 @@ impl CloudProvider for S3Provider {
     async fn put(&self, path: &str, data: &[u8]) -> Result<(), CloudError> {
         let response = self
             .bucket
-            .put_object(self.key(path), data)
+            .put_object(self.key(path)?, data)
             .await
             .map_err(|e| CloudError::S3(e.to_string()))?;
         let status = response.status_code();
         if (200..=299).contains(&status) {
             Ok(())
         } else {
-            Err(CloudError::Remote {
-                status,
-                message: "s3 put failed".to_string(),
-            })
+            Err(response_error("s3 put failed", &response))
         }
     }
 
     async fn get(&self, path: &str) -> Result<Vec<u8>, CloudError> {
         let response = self
             .bucket
-            .get_object(self.key(path))
+            .get_object(self.key(path)?)
             .await
             .map_err(|e| CloudError::S3(e.to_string()))?;
         match response.status_code() {
@@ -153,33 +160,41 @@ impl CloudProvider for S3Provider {
                 std::io::ErrorKind::NotFound,
                 path.to_string(),
             ))),
-            status => Err(CloudError::Remote {
-                status,
-                message: "s3 get failed".to_string(),
-            }),
+            _ => Err(response_error("s3 get failed", &response)),
         }
     }
 
     async fn delete(&self, path: &str) -> Result<(), CloudError> {
         let response = self
             .bucket
-            .delete_object(self.key(path))
+            .delete_object(self.key(path)?)
             .await
             .map_err(|e| CloudError::S3(e.to_string()))?;
         let status = response.status_code();
         if (200..=299).contains(&status) || status == 404 {
             Ok(())
         } else {
-            Err(CloudError::Remote {
-                status,
-                message: "s3 delete failed".to_string(),
-            })
+            Err(response_error("s3 delete failed", &response))
         }
     }
 
     /// S3 не имеет каталогов: префиксы возникают из ключей.
     async fn mkdir_p(&self, _path: &str) -> Result<(), CloudError> {
         Ok(())
+    }
+}
+
+/// Диагностика ответа S3 (hardening §12): статус + тело (обрезанное), без секретов.
+fn response_error(context: &str, response: &s3::request::ResponseData) -> CloudError {
+    let body = String::from_utf8_lossy(response.as_slice());
+    let snippet: String = body.trim().chars().take(200).collect();
+    CloudError::Remote {
+        status: response.status_code(),
+        message: if snippet.is_empty() {
+            context.to_string()
+        } else {
+            format!("{context}: {snippet}")
+        },
     }
 }
 
@@ -197,8 +212,17 @@ mod tests {
         .unwrap();
         assert_eq!(provider.bucket.name(), "finance-bucket");
         assert_eq!(provider.prefix, "home-finance");
-        assert_eq!(provider.key("inbox/a.jpg"), "home-finance/inbox/a.jpg");
+        assert_eq!(
+            provider.key("inbox/a.jpg").unwrap(),
+            "home-finance/inbox/a.jpg"
+        );
+        assert_eq!(provider.key("").unwrap(), "home-finance");
         assert_eq!(provider.strip_prefix("home-finance/inbox"), "inbox");
+        assert_eq!(provider.strip_prefix("home-finance"), "");
+        assert_eq!(
+            provider.strip_prefix("home-financeX/inbox"),
+            "home-financeX/inbox"
+        );
     }
 
     #[test]
@@ -207,5 +231,21 @@ mod tests {
             S3Provider::new("https://minio.local", "", Some("ak:sk")),
             Err(CloudError::InvalidPath(_))
         ));
+    }
+
+    #[test]
+    fn traversal_rejected_in_prefix_and_keys() {
+        assert!(matches!(
+            S3Provider::new("https://minio.local", "bucket/../escape", Some("ak:sk")),
+            Err(CloudError::InvalidPath(_))
+        ));
+        let provider =
+            S3Provider::new("https://minio.local", "bucket/prefix", Some("ak:sk")).unwrap();
+        for bad in ["../x", "a/../../x", "a\\b", "C:/x", "a/%2e%2e/x"] {
+            assert!(
+                matches!(provider.key(bad), Err(CloudError::InvalidPath(_))),
+                "expected reject: {bad}"
+            );
+        }
     }
 }

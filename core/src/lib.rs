@@ -5,6 +5,7 @@ pub mod cloud;
 pub mod config;
 pub mod db;
 pub mod export;
+pub mod import;
 pub mod money;
 pub mod payees;
 pub mod rates;

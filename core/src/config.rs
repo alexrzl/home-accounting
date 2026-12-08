@@ -80,6 +80,31 @@ pub struct CloudPrefs {
     pub encrypt: bool,
 }
 
+/// Настройки PC-импорта (Спринт 4, FR-IMP-01..03).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct ImportConfig {
+    /// Счёт по умолчанию для импортированных расходов (флаг --account приоритетнее).
+    pub account_id: Option<String>,
+    /// Облачный конфиг по умолчанию (флаг --cloud приоритетнее).
+    pub cloud_id: Option<String>,
+    /// Интервал watch-режима headless-импорта, секунды.
+    pub interval_secs: u64,
+    /// Лимит попыток download/delete до перевода батча в manual_entry.
+    pub max_attempts: u32,
+}
+
+impl Default for ImportConfig {
+    fn default() -> Self {
+        Self {
+            account_id: None,
+            cloud_id: None,
+            interval_secs: 60,
+            max_attempts: 5,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(default)]
 pub struct Config {
@@ -87,6 +112,7 @@ pub struct Config {
     pub update: UpdateConfig,
     pub matching: MatchingConfig,
     pub cloud: CloudPrefs,
+    pub import: ImportConfig,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -189,6 +215,22 @@ impl Config {
                         self.cloud.encrypt = v;
                     }
                 }
+                "FINANCE_IMPORT_ACCOUNT_ID" => {
+                    self.import.account_id = (!value.is_empty()).then_some(value);
+                }
+                "FINANCE_IMPORT_CLOUD_ID" => {
+                    self.import.cloud_id = (!value.is_empty()).then_some(value);
+                }
+                "FINANCE_IMPORT_INTERVAL_SECS" => {
+                    if let Ok(v) = value.parse() {
+                        self.import.interval_secs = v;
+                    }
+                }
+                "FINANCE_IMPORT_MAX_ATTEMPTS" => {
+                    if let Ok(v) = value.parse() {
+                        self.import.max_attempts = v;
+                    }
+                }
                 _ => {}
             }
         }
@@ -224,6 +266,10 @@ impl Config {
             "update.vps.base_url" => Some("update.vps.base_url"),
             "matching.amount_tolerance" => Some("matching.amount_tolerance"),
             "cloud.encrypt" => Some("cloud.encrypt"),
+            "import.account_id" => Some("import.account_id"),
+            "import.cloud_id" => Some("import.cloud_id"),
+            "import.interval_secs" => Some("import.interval_secs"),
+            "import.max_attempts" => Some("import.max_attempts"),
             _ => None,
         }
     }
@@ -243,6 +289,10 @@ impl Config {
             "update.vps.base_url" => self.update.vps.base_url.clone(),
             "matching.amount_tolerance" => self.matching.amount_tolerance.to_string(),
             "cloud.encrypt" => self.cloud.encrypt.to_string(),
+            "import.account_id" => self.import.account_id.clone().unwrap_or_default(),
+            "import.cloud_id" => self.import.cloud_id.clone().unwrap_or_default(),
+            "import.interval_secs" => self.import.interval_secs.to_string(),
+            "import.max_attempts" => self.import.max_attempts.to_string(),
             _ => unreachable!(),
         };
         Ok(value)
@@ -286,6 +336,28 @@ impl Config {
                 self.matching.amount_tolerance = value.parse().map_err(|_| invalid())?;
             }
             "cloud.encrypt" => self.cloud.encrypt = value.parse().map_err(|_| invalid())?,
+            "import.account_id" => {
+                let trimmed = value.trim();
+                self.import.account_id = (!trimmed.is_empty()).then(|| trimmed.to_string());
+            }
+            "import.cloud_id" => {
+                let trimmed = value.trim();
+                self.import.cloud_id = (!trimmed.is_empty()).then(|| trimmed.to_string());
+            }
+            "import.interval_secs" => {
+                let parsed: u64 = value.parse().map_err(|_| invalid())?;
+                if parsed == 0 {
+                    return Err(invalid());
+                }
+                self.import.interval_secs = parsed;
+            }
+            "import.max_attempts" => {
+                let parsed: u32 = value.parse().map_err(|_| invalid())?;
+                if parsed == 0 {
+                    return Err(invalid());
+                }
+                self.import.max_attempts = parsed;
+            }
             _ => unreachable!(),
         }
         Ok(())
@@ -306,6 +378,56 @@ mod tests {
         assert!(!cfg.update.auto);
         assert_eq!(cfg.update.check_interval_hours, 24);
         assert_eq!(cfg.matching.amount_tolerance, 0.01);
+        assert_eq!(cfg.import.interval_secs, 60);
+        assert_eq!(cfg.import.max_attempts, 5);
+        assert!(cfg.import.account_id.is_none());
+    }
+
+    #[test]
+    fn import_settings_roundtrip_and_guards() {
+        let mut cfg = Config::default();
+        cfg.set("import.account_id", "acc-1").unwrap();
+        cfg.set("import.cloud_id", "cloud-1").unwrap();
+        cfg.set("import.interval_secs", "15").unwrap();
+        cfg.set("import.max_attempts", "3").unwrap();
+        assert_eq!(cfg.get("import.account_id").unwrap(), "acc-1");
+        assert_eq!(cfg.get("import.cloud_id").unwrap(), "cloud-1");
+        assert_eq!(cfg.get("import.interval_secs").unwrap(), "15");
+        assert_eq!(cfg.get("import.max_attempts").unwrap(), "3");
+        cfg.set("import.account_id", "").unwrap();
+        assert!(cfg.import.account_id.is_none());
+        assert!(matches!(
+            cfg.set("import.interval_secs", "0"),
+            Err(ConfigError::InvalidValue { .. })
+        ));
+        assert!(matches!(
+            cfg.set("import.max_attempts", "0"),
+            Err(ConfigError::InvalidValue { .. })
+        ));
+    }
+
+    #[test]
+    fn import_env_layer() {
+        let mut cfg = Config::default();
+        cfg.apply_env_from(
+            [
+                (
+                    "FINANCE_IMPORT_ACCOUNT_ID".to_string(),
+                    "acc-env".to_string(),
+                ),
+                (
+                    "FINANCE_IMPORT_CLOUD_ID".to_string(),
+                    "cloud-env".to_string(),
+                ),
+                ("FINANCE_IMPORT_INTERVAL_SECS".to_string(), "90".to_string()),
+                ("FINANCE_IMPORT_MAX_ATTEMPTS".to_string(), "7".to_string()),
+            ]
+            .into_iter(),
+        );
+        assert_eq!(cfg.import.account_id.as_deref(), Some("acc-env"));
+        assert_eq!(cfg.import.cloud_id.as_deref(), Some("cloud-env"));
+        assert_eq!(cfg.import.interval_secs, 90);
+        assert_eq!(cfg.import.max_attempts, 7);
     }
 
     #[test]
