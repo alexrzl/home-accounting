@@ -44,6 +44,10 @@ pub enum CoreError {
     Reports(#[from] crate::reports::ReportsError),
     #[error(transparent)]
     Outbox(#[from] crate::outbox::OutboxError),
+    #[error(transparent)]
+    Update(#[from] crate::update::UpdateError),
+    #[error(transparent)]
+    Backup(#[from] crate::backup::BackupError),
 }
 
 #[derive(Debug, Default, Clone)]

@@ -1,10 +1,12 @@
 pub mod accounts;
+pub mod backup;
 pub mod budgets;
 pub mod categories;
 pub mod cli_logic;
 pub mod cloud;
 pub mod config;
 pub mod db;
+pub mod doctor;
 pub mod export;
 pub mod import;
 pub mod matching;

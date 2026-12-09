@@ -33,6 +33,13 @@ pub struct VpsConfig {
     pub base_url: String,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct S3Config {
+    pub endpoint: String,
+    pub bucket: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct UpdateConfig {
@@ -41,6 +48,7 @@ pub struct UpdateConfig {
     pub check_interval_hours: u32,
     pub github: GitHubConfig,
     pub vps: VpsConfig,
+    pub s3: S3Config,
 }
 
 impl Default for UpdateConfig {
@@ -55,6 +63,7 @@ impl Default for UpdateConfig {
             check_interval_hours: 24,
             github: GitHubConfig::default(),
             vps: VpsConfig::default(),
+            s3: S3Config::default(),
         }
     }
 }
@@ -366,6 +375,8 @@ impl Config {
             "update.check_interval_hours" => Some("update.check_interval_hours"),
             "update.github.repo" => Some("update.github.repo"),
             "update.vps.base_url" => Some("update.vps.base_url"),
+            "update.s3.endpoint" => Some("update.s3.endpoint"),
+            "update.s3.bucket" => Some("update.s3.bucket"),
             "matching.amount_tolerance" => Some("matching.amount_tolerance"),
             "matching.fuzzy_threshold" => Some("matching.fuzzy_threshold"),
             "matching.phash_distance" => Some("matching.phash_distance"),
@@ -398,6 +409,8 @@ impl Config {
             "update.check_interval_hours" => self.update.check_interval_hours.to_string(),
             "update.github.repo" => self.update.github.repo.clone(),
             "update.vps.base_url" => self.update.vps.base_url.clone(),
+            "update.s3.endpoint" => self.update.s3.endpoint.clone(),
+            "update.s3.bucket" => self.update.s3.bucket.clone(),
             "matching.amount_tolerance" => self.matching.amount_tolerance.to_string(),
             "matching.fuzzy_threshold" => self.matching.fuzzy_threshold.to_string(),
             "matching.phash_distance" => self.matching.phash_distance.to_string(),
@@ -452,6 +465,8 @@ impl Config {
             }
             "update.github.repo" => self.update.github.repo = value.to_string(),
             "update.vps.base_url" => self.update.vps.base_url = value.to_string(),
+            "update.s3.endpoint" => self.update.s3.endpoint = value.to_string(),
+            "update.s3.bucket" => self.update.s3.bucket = value.to_string(),
             "matching.amount_tolerance" => {
                 let parsed: f64 = value.parse().map_err(|_| invalid())?;
                 if !parsed.is_finite() || !(0.0..=1.0).contains(&parsed) {

@@ -5,12 +5,13 @@ use finance_core::matching::rules::{NewRule, RuleRow};
 use finance_core::matching::{self, ReceiptDetail};
 use finance_core::ocr::receipts;
 use finance_core::{
-    accounts, budgets, categories, cloud, export, import, outbox, payees, rates, reports, tags,
-    transactions,
+    accounts, backup, budgets, categories, cloud, doctor, export, import, outbox, payees, rates,
+    reports, tags, transactions, update,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
-use std::path::PathBuf;
+use std::io::Read;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{Manager, State};
 
@@ -787,12 +788,172 @@ async fn outbox_publish(state: State<'_, AppState>) -> Result<outbox::OutboxRepo
         .map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+async fn update_check(
+    from_file: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<update::UpdateInfo, String> {
+    let prefs = current_prefs(&state)?;
+    let client = update::UpdateClient::new(&prefs.update).map_err(|e| e.to_string())?;
+    let platform = update::platform();
+    let from_file = from_file.filter(|path| !path.trim().is_empty());
+    match from_file {
+        Some(path) => client.check_file(Path::new(&path), platform).await,
+        None => client.check(platform).await,
+    }
+    .map_err(|e| e.to_string())
+}
+
+/// Скачивает, проверяет sha256/подпись и запускает установщик (notify-only).
+/// С `from_file` запускает установщик по указанному пути без сетевых запросов.
+#[tauri::command]
+async fn update_apply(
+    from_file: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    if let Some(raw) = from_file.filter(|path| !path.trim().is_empty()) {
+        let path = PathBuf::from(raw.trim());
+        if !path.is_file() {
+            return Err(format!("файл установщика не найден: {}", path.display()));
+        }
+        update::launch_installer(&path).map_err(|e| e.to_string())?;
+        return Ok(path.display().to_string());
+    }
+    let prefs = current_prefs(&state)?;
+    let client = update::UpdateClient::new(&prefs.update).map_err(|e| e.to_string())?;
+    let platform = update::platform();
+    let info = client.check(platform).await.map_err(|e| e.to_string())?;
+    if !info.available {
+        return Err(format!(
+            "обновление не требуется: текущая версия {}, в манифесте {}",
+            info.current_version, info.manifest.version
+        ));
+    }
+    let downloaded = client
+        .download(&info.manifest, platform)
+        .await
+        .map_err(|e| e.to_string())?;
+    update::launch_installer(&downloaded.path).map_err(|e| e.to_string())?;
+    Ok(downloaded.path.display().to_string())
+}
+
+/// Поднимает выбранный источник первым в `update.sources` и сохраняет конфиг.
+#[tauri::command]
+fn update_set_source(name: String, state: State<'_, AppState>) -> Result<(), String> {
+    const ALLOWED: [&str; 3] = ["github", "vps", "s3"];
+    if !ALLOWED.contains(&name.as_str()) {
+        return Err(format!(
+            "недопустимый источник обновлений: {name} (допустимо: github, vps, s3; manual — через --from-file)"
+        ));
+    }
+    let mut sources: Vec<String> = {
+        let config = state.config.lock().map_err(|e| e.to_string())?;
+        config
+            .update
+            .sources
+            .iter()
+            .filter(|source| source.as_str() != name.as_str())
+            .cloned()
+            .collect()
+    };
+    sources.insert(0, name);
+    finance_core::cli_logic::config_set(&state.data_dir, "update.sources", &sources.join(","))
+        .map_err(|e| e.to_string())?;
+    let mut config = state.config.lock().map_err(|e| e.to_string())?;
+    *config = Config::load(&state.data_dir).map_err(|e| e.to_string())?;
+    config.apply_env();
+    Ok(())
+}
+
+#[tauri::command]
+async fn doctor_run(state: State<'_, AppState>) -> Result<doctor::DoctorReport, String> {
+    let prefs = current_prefs(&state)?;
+    Ok(doctor::run(&state.pool, &prefs, &state.data_dir).await)
+}
+
+#[tauri::command]
+async fn backup_create(state: State<'_, AppState>) -> Result<String, String> {
+    let path = backup::create(&state.pool, &state.data_dir)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(path.display().to_string())
+}
+
+const RESTORE_PENDING_FILE: &str = "restore-pending.db";
+
+/// Проверяет заголовок SQLite и кладёт бэкап в `<data_dir>/restore-pending.db`.
+/// Восстановление применится в `run()` при следующем запуске (пул уже закрыт).
+fn prepare_pending_restore(data_dir: &Path, source: &Path) -> Result<PathBuf, String> {
+    if !source.is_file() {
+        return Err(format!("файл бэкапа не найден: {}", source.display()));
+    }
+    let mut header = [0u8; 16];
+    let mut file = std::fs::File::open(source).map_err(|e| e.to_string())?;
+    file.read_exact(&mut header)
+        .map_err(|e| format!("не удалось прочитать заголовок {}: {e}", source.display()))?;
+    if &header != b"SQLite format 3\0" {
+        return Err(format!(
+            "файл не является базой SQLite: {}",
+            source.display()
+        ));
+    }
+    std::fs::create_dir_all(data_dir).map_err(|e| e.to_string())?;
+    let pending = data_dir.join(RESTORE_PENDING_FILE);
+    if source == pending.as_path() {
+        return Err(format!(
+            "файл уже подготовлен к восстановлению: {}",
+            pending.display()
+        ));
+    }
+    std::fs::copy(source, &pending).map_err(|e| e.to_string())?;
+    Ok(pending)
+}
+
+/// Нельзя восстанавливать при открытом пуле: только готовим файл и просим перезапуск.
+#[tauri::command]
+fn backup_restore(path: String, state: State<'_, AppState>) -> Result<String, String> {
+    let pending = prepare_pending_restore(&state.data_dir, Path::new(&path))?;
+    Ok(format!(
+        "Бэкап подготовлен к восстановлению: {}. Восстановление применится при следующем запуске — перезапустите приложение.",
+        pending.display()
+    ))
+}
+
+/// Вызывается в setup() до `db::open`: применяет отложенное восстановление.
+fn apply_pending_restore(data_dir: &Path) {
+    let pending = data_dir.join(RESTORE_PENDING_FILE);
+    if !pending.is_file() {
+        return;
+    }
+    match backup::restore(data_dir, &pending) {
+        Ok(outcome) => {
+            eprintln!(
+                "finance-gui: restored database from {} (safety backup: {})",
+                outcome.restored_from,
+                outcome.safety_backup.as_deref().unwrap_or("none")
+            );
+            if let Err(error) = std::fs::remove_file(&pending) {
+                eprintln!(
+                    "finance-gui: failed to remove pending restore {}: {error}",
+                    pending.display()
+                );
+            }
+        }
+        Err(error) => eprintln!(
+            "finance-gui: pending restore from {} failed: {error}",
+            pending.display()
+        ),
+    }
+}
+
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
+            finance_core::ocr::configure_bundled_runtime();
             let data_dir = config::resolve_data_dir(None);
             let mut config = Config::load(&data_dir).unwrap_or_default();
             config.apply_env();
+            apply_pending_restore(&data_dir);
             let pool = tauri::async_runtime::block_on(finance_core::db::open(&data_dir))
                 .map_err(|e| e.to_string())?;
             tauri::async_runtime::block_on(accounts::ensure_household(
@@ -862,7 +1023,13 @@ pub fn run() {
             import_batches,
             import_run,
             import_finalize,
-            outbox_publish
+            outbox_publish,
+            update_check,
+            update_apply,
+            update_set_source,
+            doctor_run,
+            backup_create,
+            backup_restore
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

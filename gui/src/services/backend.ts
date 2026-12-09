@@ -18,6 +18,7 @@ import type {
   CloudConfigRow,
   CommitInput,
   CommitResultDto,
+  DoctorReport,
   ImportBatchRow,
   ImportRunDto,
   MatchingConfig,
@@ -40,6 +41,8 @@ import type {
   TxnDto,
   TxnFilter,
   TxnUpdateInput,
+  UpdateInfo,
+  UpdateSourceName,
 } from './types'
 
 export interface AppConfig {
@@ -385,4 +388,38 @@ export async function importFinalize(): Promise<BatchReport[]> {
 
 export async function outboxPublish(): Promise<OutboxReport> {
   return isTauri() ? invoke<OutboxReport>('outbox_publish') : mock.outboxPublish()
+}
+
+// --- Спринт 8: обновления, диагностика, бэкапы ---
+
+export async function updateCheck(fromFile: string | null = null): Promise<UpdateInfo> {
+  return isTauri()
+    ? invoke<UpdateInfo>('update_check', { fromFile })
+    : mock.updateCheck(fromFile)
+}
+
+export async function updateApply(fromFile: string | null = null): Promise<string> {
+  return isTauri()
+    ? invoke<string>('update_apply', { fromFile })
+    : mock.updateApply(fromFile)
+}
+
+export async function updateSetSource(name: UpdateSourceName): Promise<void> {
+  if (isTauri()) {
+    await invoke('update_set_source', { name })
+    return
+  }
+  mock.updateSetSource(name)
+}
+
+export async function doctorRun(): Promise<DoctorReport> {
+  return isTauri() ? invoke<DoctorReport>('doctor_run', {}) : mock.doctorRun()
+}
+
+export async function backupCreate(): Promise<string> {
+  return isTauri() ? invoke<string>('backup_create', {}) : mock.backupCreate()
+}
+
+export async function backupRestore(path: string): Promise<string> {
+  return isTauri() ? invoke<string>('backup_restore', { path }) : mock.backupRestore(path)
 }

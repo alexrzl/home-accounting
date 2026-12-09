@@ -5,8 +5,8 @@ use finance_core::matching::commit::{self as receipt_commit, CommitInput, SplitI
 use finance_core::matching::rules::{self as matching_rules, NewRule};
 use finance_core::ocr::{self, receipts, OcrConfig};
 use finance_core::{
-    accounts, budgets, categories, cloud, export, matching, outbox, payees, rates, reports, tags,
-    transactions,
+    accounts, backup, budgets, categories, cloud, doctor, export, matching, outbox, payees, rates,
+    reports, tags, transactions, update,
 };
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -165,6 +165,44 @@ enum Command {
         #[command(subcommand)]
         action: OutboxAction,
     },
+    /// Обновления: check/apply/set-source (FR-UPD-01..06)
+    Update {
+        #[command(subcommand)]
+        action: UpdateAction,
+    },
+    /// Диагностика: БД/конфиг/облако/OCR/курсы/обновления (FR-DEP-08)
+    Doctor,
+    /// Бэкап и восстановление SQLite (FR-DEP-09)
+    Backup {
+        #[command(subcommand)]
+        action: BackupAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum UpdateAction {
+    /// Проверить обновления (--from-file — локальный manifest)
+    Check {
+        #[arg(long)]
+        from_file: Option<PathBuf>,
+        /// Скачать артефакт и проверить sha256 + Ed25519-подпись
+        #[arg(long)]
+        verify: bool,
+    },
+    /// Скачать/проверить (подпись+sha256) и запустить установщик
+    Apply {
+        /// Установить локальный файл без проверки подписи (manual)
+        #[arg(long)]
+        from_file: Option<PathBuf>,
+    },
+    /// Переключить первый источник обновлений: github|vps|s3|manual
+    SetSource { name: String },
+}
+
+#[derive(Subcommand)]
+enum BackupAction {
+    Create,
+    Restore { path: PathBuf },
 }
 
 #[derive(Subcommand)]
@@ -553,6 +591,7 @@ enum RatesAction {
 
 #[tokio::main]
 async fn main() -> ExitCode {
+    finance_core::ocr::configure_bundled_runtime();
     let cli = Cli::parse();
     let data_dir = resolve_data_dir(cli.data_dir.as_deref());
     match run(&data_dir, cli.command).await {
@@ -670,6 +709,12 @@ async fn run_no_db(
             tesseract_cmd,
             currency,
         } => run_ocr(data_dir, image, lang, psm, tesseract_cmd, currency)?,
+        Command::Backup {
+            action: BackupAction::Restore { path },
+        } => {
+            let outcome = backup::restore(data_dir, &path)?;
+            print_json(&outcome)?;
+        }
         _ => unreachable!(),
     }
     Ok(())
@@ -717,6 +762,15 @@ async fn run(
     if matches!(
         command,
         Command::Init { .. } | Command::Config { .. } | Command::Ocr { .. }
+    ) {
+        return run_no_db(data_dir, command).await;
+    }
+    // restore нельзя выполнять при открытом пуле: сначала закрываем БД.
+    if matches!(
+        &command,
+        Command::Backup {
+            action: BackupAction::Restore { .. }
+        }
     ) {
         return run_no_db(data_dir, command).await;
     }
@@ -1297,6 +1351,86 @@ async fn run(
             };
             print_json(&report)?;
         }
+        Command::Update { action } => match action {
+            UpdateAction::Check { from_file, verify } => {
+                let client = update::UpdateClient::new(&config.update)?;
+                let info = match from_file {
+                    Some(path) => client.check_file(&path, update::platform()).await?,
+                    None => client.check(update::platform()).await?,
+                };
+                print_json(&info)?;
+                if verify {
+                    let downloaded = client.download(&info.manifest, update::platform()).await?;
+                    print_json(&serde_json::json!({
+                        "verified": true,
+                        "version": downloaded.version,
+                        "path": downloaded.path,
+                        "sha256": downloaded.sha256,
+                    }))?;
+                }
+            }
+            UpdateAction::Apply { from_file } => match from_file {
+                Some(path) => {
+                    eprintln!(
+                        "warning: --from-file запускает локальный файл без проверки подписи (manual)"
+                    );
+                    update::launch_installer(&path)?;
+                    println!("launched: {}", path.display());
+                }
+                None => {
+                    let client = update::UpdateClient::new(&config.update)?;
+                    let info = client.check(update::platform()).await?;
+                    if !info.available {
+                        println!(
+                            "no update available (current {}, latest {})",
+                            info.current_version, info.manifest.version
+                        );
+                    } else {
+                        let downloaded =
+                            client.download(&info.manifest, update::platform()).await?;
+                        println!(
+                            "downloaded {} (sha256 {})",
+                            downloaded.path.display(),
+                            downloaded.sha256
+                        );
+                        update::launch_installer(&downloaded.path)?;
+                        println!("installer launched");
+                    }
+                }
+            },
+            UpdateAction::SetSource { name } => {
+                let allowed = ["github", "vps", "s3"];
+                if !allowed.contains(&name.as_str()) {
+                    return Err(finance_core::config::ConfigError::InvalidValue {
+                        key: "update.sources".to_string(),
+                        value: name,
+                    }
+                    .into());
+                }
+                let mut sources: Vec<String> = config
+                    .update
+                    .sources
+                    .iter()
+                    .filter(|source| *source != &name)
+                    .cloned()
+                    .collect();
+                sources.insert(0, name.clone());
+                config.set("update.sources", &sources.join(","))?;
+                config.save(data_dir)?;
+                println!("update source: {name}");
+            }
+        },
+        Command::Doctor => {
+            let report = doctor::run(&pool, &config, data_dir).await;
+            print_json(&report)?;
+        }
+        Command::Backup { action } => match action {
+            BackupAction::Create => {
+                let path = backup::create(&pool, data_dir).await?;
+                print_json(&serde_json::json!({"backup": path}))?;
+            }
+            BackupAction::Restore { .. } => unreachable!("handled by run_no_db"),
+        },
         Command::Cloud { action } => match action {
             CloudAction::Add {
                 provider,

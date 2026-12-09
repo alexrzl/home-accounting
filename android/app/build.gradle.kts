@@ -1,8 +1,14 @@
+import java.io.File
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.android.legacy-kapt")
 }
+
+// Release-подпись — из env (keystore вне репозитория):
+// FINANCE_ANDROID_KEYSTORE/STORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD.
+// Без env — debug-ключ (локальная сборка).
 
 android {
     namespace = "com.finance.capture"
@@ -17,19 +23,42 @@ android {
         applicationId = "com.finance.capture"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 8
+        versionName = "0.8.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // FR-AND-07: in-app обновление APK. Источник манифеста и Ed25519-pubkey
+        // переопределяются env FINANCE_UPDATE_URL / FINANCE_UPDATE_PUBKEY (default — пусто/вшитый ключ).
+        val updateUrl = System.getenv("FINANCE_UPDATE_URL") ?: ""
+        val updatePubkey = System.getenv("FINANCE_UPDATE_PUBKEY")
+            ?: "59573ff4caf30c7af0fffc1ac933b34ffa03298cdd3c04684426b1fdf0e57e89"
+        buildConfigField("String", "UPDATE_MANIFEST_URL", "\"${updateUrl.escapeForBuildConfig()}\"")
+        buildConfigField("String", "UPDATE_PUBKEY_HEX", "\"${updatePubkey.escapeForBuildConfig()}\"")
+    }
+
+    signingConfigs {
+        val storePath = System.getenv("FINANCE_ANDROID_KEYSTORE")
+        if (storePath != null && File(storePath).exists()) {
+            create("release") {
+                storeFile = File(storePath)
+                storePassword = System.getenv("FINANCE_ANDROID_STORE_PASSWORD")
+                keyAlias = System.getenv("FINANCE_ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("FINANCE_ANDROID_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release")
+                ?: signingConfigs.getByName("debug")
         }
     }
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {
@@ -90,3 +119,6 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }
+
+/** Экранирование строки для вставки в сгенерированный Java-код BuildConfig. */
+fun String.escapeForBuildConfig(): String = replace("\\", "\\\\").replace("\"", "\\\"")

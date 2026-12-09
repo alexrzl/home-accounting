@@ -3,7 +3,7 @@ resolver = "2"
 members = ["core", "cli", "gui/src-tauri", "xtask"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.8.0"
 edition = "2021"
 
 [workspace.dependencies]
@@ -26,12 +26,14 @@ rust-s3 = { version = "0.35", default-features = false, features = ["tokio-rustl
 base64 = "0.22"
 sha2 = "0.10"
 pyo3 = { version = "0.30", features = ["auto-initialize"] }
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }
 quick-xml = { version = "0.38", features = ["serialize"] }
 tempfile = "3"
 strsim = "0.11"
 regex = "1"
 rust_xlsxwriter = "0.105"
+semver = "1"
+ed25519-dalek = { version = "2.2", default-features = false, features = ["std"] }
 tauri = { version = "2" }
 tauri-build = { version = "2" }
 

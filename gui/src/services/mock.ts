@@ -19,6 +19,7 @@ import type {
   CommitInput,
   CommitResultDto,
   DailyPoint,
+  DoctorReport,
   ImportBatchRow,
   ImportRunDto,
   MatchingConfig,
@@ -43,11 +44,15 @@ import type {
   TxnDto,
   TxnFilter,
   TxnUpdateInput,
+  UpdateInfo,
+  UpdateSourceName,
 } from './types'
 import { roundAmount, roundRate } from '../utils/money'
 
 const DB_KEY = 'finance.mock.db'
 const CONFIG_KEY = 'finance.config'
+// Версия демо-сборки: update_check в браузере всегда «обновлений нет».
+const DEMO_VERSION = '0.8.0'
 
 interface MockDb {
   accounts: AccountDto[]
@@ -1800,6 +1805,72 @@ export const mock = {
     const db = readDb()
     db.rules = db.rules.filter((rule) => rule.id !== id)
     writeDb(db)
+  },
+
+  // --- Спринт 8: обновления, диагностика, бэкапы (demo) ---
+
+  updateCheck(fromFile: string | null): UpdateInfo {
+    const manual = fromFile !== null && fromFile.trim().length > 0
+    return {
+      available: false,
+      current_version: DEMO_VERSION,
+      manifest: {
+        version: DEMO_VERSION,
+        pub_date: new Date().toISOString(),
+        notes: 'demo: обновлений нет, установка в браузере недоступна',
+        platforms: {
+          'windows-x86_64': {
+            url: 'https://example.invalid/finance-setup.exe',
+            signature: '',
+            sha256: '0'.repeat(64),
+          },
+        },
+        mirrors: [],
+      },
+      source: manual ? 'manual' : 'github',
+    }
+  },
+
+  updateApply(_fromFile: string | null): string {
+    return 'demo: установщик не запускался (браузерный режим)'
+  },
+
+  updateSetSource(_name: UpdateSourceName): void {
+    // demo: конфиг хранится в localStorage, порядок источников не важен
+  },
+
+  doctorRun(): DoctorReport {
+    return {
+      ok: true,
+      checks: [
+        { name: 'database', status: 'ok', details: 'integrity_check: ok (demo)' },
+        { name: 'data_dir', status: 'ok', details: 'demo: localStorage вместо файловой БД' },
+        { name: 'config', status: 'ok', details: `base_currency=${baseCurrency()}` },
+        { name: 'cloud', status: 'ok', details: '0 config(s)' },
+        { name: 'ocr_enabled', status: 'ok', details: 'demo: feature=false' },
+        { name: 'tesseract', status: 'ok', details: 'demo: OCR недоступен в браузере' },
+        { name: 'ocr_package', status: 'ok', details: 'demo: finance_ocr не требуется' },
+        { name: 'rates', status: 'ok', details: `demo: 3 cached rate(s), latest ${today()}` },
+        { name: 'update', status: 'ok', details: 'sources=github,vps,manual auto=false' },
+        { name: 'backups', status: 'ok', details: 'demo: бэкапы недоступны в браузере' },
+      ],
+    }
+  },
+
+  backupCreate(): string {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+    return `backups/finance-backup-${stamp}.db (demo)`
+  },
+
+  backupRestore(path: string): string {
+    const trimmed = path.trim()
+    if (trimmed.length === 0) {
+      throw new Error('Укажите путь к файлу бэкапа')
+    }
+    return (
+      `Бэкап ${trimmed} подготовлен к восстановлению (demo). ` +
+      'Восстановление применится при следующем запуске — перезапустите приложение.'
+    )
   },
 }
 

@@ -55,6 +55,23 @@ Frontend/Tauri: `npm ci && npm run build` ✅, `cargo build -p finance-gui` ✅.
 GUI headless smoke: `timeout 20s xvfb-run -a dbus-run-session -- ./target/debug/finance-gui`
 → процесс жив 20 с (exit 124), создан `finance.db`/household, паники нет.
 
+## Спринт 8 — deb + AppImage (2026-12-10)
+
+Синхронизация: tar рабочего дерева без `target/`, `node_modules/`, `gui/src-tauri/resources/`, `.git`; `~/finance-s8`.
+Сборка: `export PYO3_PYTHON=python3; cargo test --workspace` — **150/150**; `cd gui && npm ci && npm run build`;
+`npx tauri build --bundles deb,appimage`.
+
+- deb: `target/release/bundle/deb/Finance_0.8.0_amd64.deb` — 8.0 MiB; `dpkg-deb -c/-I` OK
+  (`Package: finance`, `Version: 0.8.0`, `Depends: libwebkit2gtk-4.1-0, libgtk-3-0`,
+  `usr/bin/finance-gui`, `.desktop`, иконки, gstreamer-плагин). Установка через sudo не выполнялась.
+- AppImage: `target/release/bundle/appimage/Finance_0.8.0_amd64.AppImage` — 87.3 MiB;
+  `APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a dbus-run-session --` → процесс жив 25 с (exit 124),
+  паник нет, `FINANCE_DATA_DIR` содержит `finance.db`/`-wal`/`-shm`.
+- GUI на Linux собирается без PyO3 (`finance-core` OCR-feature только для Windows),
+  поэтому deb/AppImage не тянут libpython; OCR на Linux — CLI с системным Python/Tesseract.
+- `gui/src-tauri/resources/` должен существовать (в git добавлен `.gitkeep`), иначе
+  `tauri-build` падает на `resource path 'resources' doesn't exist`.
+
 ## Ограничения
 
 - GUI-проверка headless (Xvfb), не визуальный UI; реальный UI — через консоль VirtualBox/RDP.

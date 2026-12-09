@@ -1,10 +1,518 @@
 <script setup lang="ts">
-import SectionStub from '../components/SectionStub.vue'
+import { computed, ref, watch } from 'vue'
+import Button from 'primevue/button'
+import Column from 'primevue/column'
+import ConfirmDialog from 'primevue/confirmdialog'
+import DataTable from 'primevue/datatable'
+import InputText from 'primevue/inputtext'
+import Message from 'primevue/message'
+import Select from 'primevue/select'
+import Tag from 'primevue/tag'
+import { useConfirm } from 'primevue/useconfirm'
+import { useToast } from 'primevue/usetoast'
+import {
+  backupCreate,
+  backupRestore,
+  doctorRun,
+  errorMessage,
+  updateApply,
+  updateCheck,
+  updateSetSource,
+} from '../services/backend'
+import type { DoctorCheck, DoctorReport, UpdateInfo, UpdateSourceName } from '../services/types'
+
+const toast = useToast()
+const confirm = useConfirm()
+
+const source = ref<UpdateSourceName>('github')
+const savingSource = ref(false)
+const sourceOptions: { label: string; value: UpdateSourceName }[] = [
+  { label: 'GitHub Releases', value: 'github' },
+  { label: 'Свой сервер (VPS)', value: 'vps' },
+  { label: 'S3 / MinIO', value: 's3' },
+]
+
+const sourceLabels: Record<UpdateSourceName, string> = {
+  github: 'GitHub Releases',
+  vps: 'Свой сервер (VPS)',
+  s3: 'S3 / MinIO',
+  manual: 'Локальный файл',
+}
+
+const updateInfo = ref<UpdateInfo | null>(null)
+const checking = ref(false)
+const checkingFile = ref(false)
+const applying = ref(false)
+const manifestPath = ref('')
+const lastApplyPath = ref<string | null>(null)
+
+const doctorReport = ref<DoctorReport | null>(null)
+const doctorLoading = ref(false)
+const doctorChecks = computed<DoctorCheck[]>(() => doctorReport.value?.checks ?? [])
+
+const backupPath = ref<string | null>(null)
+const backupLoading = ref(false)
+const restorePath = ref('')
+const restoreLoading = ref(false)
+const restoreMessage = ref<string | null>(null)
+
+const versionTag = computed(() => {
+  const info = updateInfo.value
+  return info === null ? 'версия не проверена' : `v${info.current_version}`
+})
+
+const canApply = computed(() => updateInfo.value !== null && updateInfo.value.available)
+
+function sourceLabel(name: string): string {
+  return name in sourceLabels ? sourceLabels[name as UpdateSourceName] : name
+}
+
+function checkSeverity(status: string): 'success' | 'danger' | 'secondary' {
+  if (status === 'ok') {
+    return 'success'
+  }
+  if (status === 'fail') {
+    return 'danger'
+  }
+  return 'secondary'
+}
+
+function formatDateTime(value: string): string {
+  if (value.length === 0) {
+    return '—'
+  }
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime())) {
+    return value
+  }
+  return parsed.toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })
+}
+
+function showError(summary: string, cause: unknown): void {
+  toast.add({ severity: 'error', summary, detail: errorMessage(cause), life: 6000 })
+}
+
+function showSuccess(summary: string, detail?: string): void {
+  toast.add({ severity: 'success', summary, detail, life: 5000 })
+}
+
+watch(source, async (value: UpdateSourceName) => {
+  savingSource.value = true
+  try {
+    await updateSetSource(value)
+    showSuccess('Источник обновлений сохранён', sourceLabel(value))
+  } catch (cause: unknown) {
+    showError('Не удалось сохранить источник обновлений', cause)
+  } finally {
+    savingSource.value = false
+  }
+})
+
+async function runUpdateCheck(fromFile: boolean): Promise<void> {
+  const path = manifestPath.value.trim()
+  if (fromFile && path.length === 0) {
+    showError('Проверка манифеста', 'Укажите путь к локальному manifest.json')
+    return
+  }
+  if (fromFile) {
+    checkingFile.value = true
+  } else {
+    checking.value = true
+  }
+  try {
+    const info = await updateCheck(fromFile ? path : null)
+    updateInfo.value = info
+    lastApplyPath.value = null
+    toast.add({
+      severity: info.available ? 'success' : 'info',
+      summary: info.available ? 'Доступно обновление' : 'Обновлений нет',
+      detail: `Текущая версия ${info.current_version}, в манифесте ${info.manifest.version}`,
+      life: 5000,
+    })
+  } catch (cause: unknown) {
+    showError('Не удалось проверить обновления', cause)
+  } finally {
+    checking.value = false
+    checkingFile.value = false
+  }
+}
+
+function confirmApply(): void {
+  const info = updateInfo.value
+  if (info === null) {
+    showError('Нет данных об обновлении', 'Сначала нажмите «Проверить»')
+    return
+  }
+  if (!info.available) {
+    toast.add({
+      severity: 'info',
+      summary: 'Обновление не требуется',
+      detail: `Текущая версия ${info.current_version}`,
+      life: 4000,
+    })
+    return
+  }
+  confirm.require({
+    header: 'Скачать и установить обновление',
+    message:
+      `Будет скачан и запущен установщик версии ${info.manifest.version}. ` +
+      'Сохраните данные и закройте приложение после запуска установщика.',
+    acceptLabel: 'Скачать и установить',
+    rejectLabel: 'Отмена',
+    acceptProps: { severity: 'danger' },
+    accept: async () => {
+      applying.value = true
+      try {
+        const path = await updateApply(null)
+        lastApplyPath.value = path
+        showSuccess('Установщик запущен', path)
+      } catch (cause: unknown) {
+        showError('Не удалось установить обновление', cause)
+      } finally {
+        applying.value = false
+      }
+    },
+  })
+}
+
+async function runDoctor(): Promise<void> {
+  doctorLoading.value = true
+  try {
+    const report = await doctorRun()
+    doctorReport.value = report
+    toast.add({
+      severity: report.ok ? 'success' : 'warn',
+      summary: report.ok ? 'Диагностика пройдена' : 'Найдены проблемы',
+      detail: `Проверок: ${report.checks.length}`,
+      life: 5000,
+    })
+  } catch (cause: unknown) {
+    showError('Не удалось выполнить диагностику', cause)
+  } finally {
+    doctorLoading.value = false
+  }
+}
+
+async function createBackup(): Promise<void> {
+  backupLoading.value = true
+  try {
+    const path = await backupCreate()
+    backupPath.value = path
+    showSuccess('Бэкап создан', path)
+  } catch (cause: unknown) {
+    showError('Не удалось создать бэкап', cause)
+  } finally {
+    backupLoading.value = false
+  }
+}
+
+function confirmRestore(): void {
+  const path = restorePath.value.trim()
+  if (path.length === 0) {
+    showError('Восстановление из файла', 'Укажите путь к файлу бэкапа')
+    return
+  }
+  confirm.require({
+    header: 'Восстановление из бэкапа',
+    message:
+      `Файл ${path} будет подготовлен к восстановлению. Текущая база сохранится как ` +
+      'safety-бэкап, а выбранный бэкап применится после перезапуска приложения.',
+    acceptLabel: 'Подготовить восстановление',
+    rejectLabel: 'Отмена',
+    acceptProps: { severity: 'danger' },
+    accept: async () => {
+      restoreLoading.value = true
+      try {
+        restoreMessage.value = await backupRestore(path)
+        showSuccess('Восстановление подготовлено', 'Перезапустите приложение')
+      } catch (cause: unknown) {
+        showError('Не удалось подготовить восстановление', cause)
+      } finally {
+        restoreLoading.value = false
+      }
+    },
+  })
+}
 </script>
 
 <template>
-  <SectionStub
-    title="Настройки"
-    description="Заглушка спринта 0. Конфигурация приложения появится в следующих спринтах."
-  />
+  <section class="page">
+    <ConfirmDialog />
+
+    <div class="page-header">
+      <div>
+        <h1>Настройки</h1>
+        <p class="settings-subtitle">
+          Обновления приложения, диагностика окружения и резервные копии базы данных.
+        </p>
+      </div>
+    </div>
+
+    <div class="settings-card">
+      <div class="settings-card-header">
+        <div>
+          <h2>Обновления</h2>
+          <p class="settings-hint">
+            Проверка манифеста и подписи, выбор источника и установка новой версии.
+          </p>
+        </div>
+        <Tag :value="versionTag" severity="secondary" />
+      </div>
+
+      <div class="filter-panel">
+        <label class="form-field">
+          <span>Источник обновлений</span>
+          <Select
+            v-model="source"
+            :options="sourceOptions"
+            option-label="label"
+            option-value="value"
+            :loading="savingSource"
+          />
+        </label>
+        <div class="filter-actions">
+          <Button label="Проверить" :loading="checking" @click="runUpdateCheck(false)" />
+          <Button
+            label="Скачать и установить"
+            outlined
+            :loading="applying"
+            :disabled="!canApply || applying"
+            @click="confirmApply"
+          />
+        </div>
+      </div>
+
+      <div class="settings-row">
+        <label class="form-field settings-grow">
+          <span>Локальный manifest</span>
+          <InputText v-model="manifestPath" placeholder="C:\path\to\manifest.json" />
+        </label>
+        <div class="filter-actions">
+          <Button
+            label="Проверить файл"
+            outlined
+            :loading="checkingFile"
+            @click="runUpdateCheck(true)"
+          />
+        </div>
+      </div>
+
+      <Message severity="info" :closable="false">
+        Выбранный источник становится первым в <code>update.sources</code> и сохраняется в конфиг
+        приложения.
+      </Message>
+
+      <div v-if="updateInfo !== null" class="settings-grid">
+        <div class="settings-stat">
+          <span class="settings-stat-label">Доступно</span>
+          <Tag
+            v-if="updateInfo.available"
+            value="Доступно обновление"
+            severity="success"
+          />
+          <Tag v-else value="Обновлений нет" severity="secondary" />
+        </div>
+        <div class="settings-stat">
+          <span class="settings-stat-label">Версия в манифесте</span>
+          <span class="settings-stat-value">{{ updateInfo.manifest.version }}</span>
+        </div>
+        <div class="settings-stat">
+          <span class="settings-stat-label">Источник</span>
+          <span class="settings-stat-value">{{ sourceLabel(updateInfo.source) }}</span>
+        </div>
+        <div class="settings-stat">
+          <span class="settings-stat-label">Опубликован</span>
+          <span class="settings-stat-value">
+            {{ formatDateTime(updateInfo.manifest.pub_date) }}
+          </span>
+        </div>
+        <div class="settings-stat settings-stat-wide">
+          <span class="settings-stat-label">Заметки к выпуску</span>
+          <span class="settings-stat-value settings-notes">
+            {{ updateInfo.manifest.notes.length > 0 ? updateInfo.manifest.notes : '—' }}
+          </span>
+        </div>
+      </div>
+
+      <Message v-if="lastApplyPath !== null" severity="success" :closable="false">
+        Установщик запущен: <code>{{ lastApplyPath }}</code>
+      </Message>
+    </div>
+
+    <div class="settings-card">
+      <div class="settings-card-header">
+        <div>
+          <h2>Диагностика</h2>
+          <p class="settings-hint">
+            Проверка базы, каталога данных, конфига, облака, OCR, курсов и обновлений.
+          </p>
+        </div>
+        <Button label="Запустить doctor" :loading="doctorLoading" @click="runDoctor" />
+      </div>
+
+      <Message
+        v-if="doctorReport !== null"
+        :severity="doctorReport.ok ? 'success' : 'warn'"
+        :closable="false"
+      >
+        {{ doctorReport.ok ? 'Все проверки пройдены' : 'Есть проблемные проверки' }}:
+        {{ doctorReport.checks.length }}.
+      </Message>
+
+      <div class="table-scroll">
+        <DataTable :value="doctorChecks" size="small" striped-rows>
+          <Column field="name" header="Проверка" />
+          <Column header="Статус">
+            <template #body="{ data }: { data: DoctorCheck }">
+              <Tag :value="data.status" :severity="checkSeverity(data.status)" />
+            </template>
+          </Column>
+          <Column header="Детали">
+            <template #body="{ data }: { data: DoctorCheck }">
+              <span class="settings-details">{{ data.details }}</span>
+            </template>
+          </Column>
+          <template #empty>Диагностика ещё не запускалась.</template>
+        </DataTable>
+      </div>
+    </div>
+
+    <div class="settings-card">
+      <div class="settings-card-header">
+        <div>
+          <h2>Бэкапы</h2>
+          <p class="settings-hint">
+            Копия базы и восстановление из файла при закрытом приложении.
+          </p>
+        </div>
+        <Button label="Создать бэкап" :loading="backupLoading" @click="createBackup" />
+      </div>
+
+      <Message v-if="backupPath !== null" severity="success" :closable="false">
+        Бэкап создан: <code>{{ backupPath }}</code>
+      </Message>
+
+      <Message severity="warn" :closable="false">
+        Восстановление нельзя выполнить при открытом соединении с базой: выбранный файл копируется
+        в <code>restore-pending.db</code> и применяется после перезапуска приложения. Текущая база
+        сохраняется как safety-бэкап.
+      </Message>
+
+      <div class="settings-row">
+        <label class="form-field settings-grow">
+          <span>Восстановить из файла</span>
+          <InputText v-model="restorePath" placeholder="C:\path\to\finance-backup.db" />
+        </label>
+        <div class="filter-actions">
+          <Button
+            label="Восстановить"
+            outlined
+            :loading="restoreLoading"
+            @click="confirmRestore"
+          />
+        </div>
+      </div>
+
+      <Message v-if="restoreMessage !== null" severity="info" :closable="false">
+        {{ restoreMessage }}
+      </Message>
+    </div>
+  </section>
 </template>
+
+<style scoped>
+.settings-subtitle {
+  margin: 0.25rem 0 0;
+  max-width: 60rem;
+  color: var(--p-text-muted-color);
+  font-size: 0.875rem;
+}
+
+.settings-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--p-surface-200);
+  border-radius: 0.75rem;
+}
+
+.settings-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.settings-card h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.settings-hint {
+  margin: 0.25rem 0 0;
+  max-width: 48rem;
+  color: var(--p-text-muted-color);
+  font-size: 0.8125rem;
+}
+
+.settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+
+.settings-grow {
+  flex: 1 1 18rem;
+}
+
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.75rem;
+}
+
+.settings-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--p-surface-200);
+  border-radius: 0.5rem;
+}
+
+.settings-stat-wide {
+  grid-column: 1 / -1;
+}
+
+.settings-stat-label {
+  color: var(--p-text-muted-color);
+  font-size: 0.75rem;
+}
+
+.settings-stat-value {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.settings-notes {
+  font-weight: 400;
+  white-space: pre-wrap;
+}
+
+.settings-details {
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+code {
+  padding: 0 0.25rem;
+  border-radius: 0.25rem;
+  background: var(--p-surface-100);
+  font-family: ui-monospace, monospace;
+  font-size: 0.8125rem;
+}
+</style>

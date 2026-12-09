@@ -118,7 +118,8 @@ pub struct ReceiptItem {
 #[cfg(feature = "ocr")]
 static PYTHON_INIT: OnceLock<Result<PathBuf, String>> = OnceLock::new();
 
-/// Каталог `ocr/` (родитель пакета `finance_ocr`): env, рядом с exe, исходники.
+/// Каталог `ocr/` (родитель пакета `finance_ocr`): env, рядом с exe, ресурсы
+/// Tauri (`resources/ocr`), исходники.
 pub fn ocr_dir() -> Option<PathBuf> {
     if let Ok(value) = std::env::var("FINANCE_OCR_DIR") {
         let candidate = PathBuf::from(value);
@@ -132,9 +133,11 @@ pub fn ocr_dir() -> Option<PathBuf> {
             let Some(directory) = current else {
                 break;
             };
-            let candidate = directory.join("ocr");
-            if candidate.join("finance_ocr").join("__init__.py").is_file() {
-                return Some(candidate);
+            for relative in ["ocr", "resources/ocr"] {
+                let candidate = directory.join(relative);
+                if candidate.join("finance_ocr").join("__init__.py").is_file() {
+                    return Some(candidate);
+                }
             }
             current = directory.parent();
         }
@@ -148,8 +151,71 @@ pub fn ocr_dir() -> Option<PathBuf> {
         .then_some(candidate)
 }
 
+/// Корень ресурсов с portable Python: ищем `<ancestor>/python` или
+/// `<ancestor>/resources/python` (GUI в корне установки, CLI — в `bin/`).
+fn bundled_root() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let mut current = exe.parent();
+    for _ in 0..4 {
+        let Some(directory) = current else {
+            break;
+        };
+        for relative in [".", "resources"] {
+            let candidate = directory.join(relative);
+            if candidate.join("python").join("python313.dll").is_file() {
+                return Some(candidate);
+            }
+        }
+        current = directory.parent();
+    }
+    None
+}
+
+/// Настроить PATH/PYTHONHOME/PYTHONPATH/TESSERACT_CMD/FINANCE_OCR_DIR для
+/// portable Python/Tesseract из установщика (Спринт 8). Безопасно вызывать
+/// многократно; без bundled-ресурсов ничего не делает.
+pub fn configure_bundled_runtime() {
+    let Some(root) = bundled_root() else {
+        return;
+    };
+    let python = root.join("python");
+    let site_packages = python.join("Lib").join("site-packages");
+    let mut search_path = vec![python.clone(), site_packages.clone()];
+    if let Some(existing) = std::env::var_os("PATH") {
+        search_path.extend(std::env::split_paths(&existing));
+    }
+    if let Ok(path) = std::env::join_paths(search_path) {
+        std::env::set_var("PATH", path);
+    }
+    if std::env::var_os("PYTHONHOME").is_none() {
+        std::env::set_var("PYTHONHOME", &python);
+    }
+    let mut pythonpath: Vec<PathBuf> = vec![site_packages];
+    if let Some(ocr) = root.join("ocr").is_dir().then_some(root.join("ocr")) {
+        pythonpath.push(ocr.clone());
+        if std::env::var_os("FINANCE_OCR_DIR").is_none() {
+            std::env::set_var("FINANCE_OCR_DIR", ocr);
+        }
+    }
+    if let Some(existing) = std::env::var_os("PYTHONPATH") {
+        pythonpath.extend(std::env::split_paths(&existing));
+    }
+    if let Ok(joined) = std::env::join_paths(pythonpath) {
+        std::env::set_var("PYTHONPATH", joined);
+    }
+    let tesseract = root.join("tesseract").join(if cfg!(windows) {
+        "tesseract.exe"
+    } else {
+        "tesseract"
+    });
+    if tesseract.is_file() && std::env::var_os("TESSERACT_CMD").is_none() {
+        std::env::set_var("TESSERACT_CMD", tesseract);
+    }
+}
+
 #[cfg(feature = "ocr")]
 fn ensure_python() -> Result<PathBuf, OcrError> {
+    configure_bundled_runtime();
     let result = PYTHON_INIT.get_or_init(|| {
         let directory =
             ocr_dir().ok_or_else(|| "ocr/ not found; set FINANCE_OCR_DIR".to_string())?;
@@ -171,6 +237,7 @@ fn ensure_python() -> Result<PathBuf, OcrError> {
 
 /// Синхронный OCR (вызывать из spawn_blocking/выделенного потока).
 pub fn recognize(path: &Path, config: &OcrConfig) -> Result<RecognizedReceiptEnvelope, OcrError> {
+    configure_bundled_runtime();
     #[cfg(not(feature = "ocr"))]
     {
         let _ = (path, config);

@@ -77,7 +77,7 @@
 - F8 (env race в тестах): mutex ENV_LOCK в env-тесте.
 - F9 (xtask npm cwd): исправлено current_dir("gui").
 - F10 (tauri beforeDevCommand cwd): отклонено как непроверенное — стандартный шаблон Tauri 2 исполняет beforeDevCommand из gui/; проверить при первом `tauri dev`.
-- F11 (CSP null): принято как осознанный риск спринта 0 (dev-shell); ужесточение CSP — спринт 8.
+- F11 (CSP null): принято как осознанный риск спринта 0 (dev-shell); CSP ужесточён в Спринте 8 (`default-src 'self'; script-src 'self'; ...`).
 - F12 (favicon): неактуально — inline data-URI в index.html.
 
 ## 9. Пилот «офисной» схемы делегирования — Спринт 2 (решение пользователя 2026-12-05)
@@ -346,3 +346,50 @@ Unverified С7: живые WebDAV/S3; GUI runtime (сборка/mock); Android �
 Верификация после фиксов: `cargo fmt`; `cargo clippy --workspace --all-targets -D warnings` — 0; `cargo test --workspace` — **144/144**; `npm run build` (vue-tsc strict + vite) — OK; `cargo check -p finance-gui` — OK; Android `assembleDebug`/`assembleDebugAndroidTest` — OK, `testDebugUnitTest` 6/6, `connectedDebugAndroidTest` — **41/41**; CLI e2e local-folder (бюджеты/отчёты/xlsx/outbox/импорт) — PASS.
 
 Unverified после фиксов: те же живые WebDAV/S3 и outbox с E2E, GUI runtime в Tauri (включая имена аргументов invoke), Android на реальном устройстве, Excel в Excel/LibreOffice, смена базовой валюты при существующих лимитах, офлайн-курс для `daily_series`.
+
+## 23. Спринт 8 — packaging, updater, doctor, backup (2026-12-09)
+
+Решения пользователя (вопросы заданы перед реализацией):
+- **Python/Tesseract:** вшить portable Python + Tesseract + `tessdata` + OCR-пакет в Windows-инсталлятор.
+- **WebView2:** offline installer (не загружать при установке).
+- **Подпись:** сгенерировать Ed25519-ключ; приватный ключ вне репозитория, pubkey вшит.
+- **Linux:** собрать deb/AppImage в Kubuntu VM и прогнать smoke.
+- **Android:** реализовать in-app проверку APK (FR-AND-07).
+
+Технические решения:
+- **Версия:** workspace/tauri/Android — `0.8.0` (`versionCode 8`); updater сравнивает semver с `CARGO_PKG_VERSION`.
+- **Ключ подписи:** `xtask keygen` → `~/.finance/keys/update-signing.key` (base64 seed 32B, вне git), pubkey hex вшит в `update::UPDATE_PUBKEY_HEX`. `xtask sign <file>` → `<file>.sig` (base64 Ed25519 над байтами). Приватный ключ не попадает в приложение/репозиторий.
+- **Updater (FR-UPD-01..07):** `UpdateClient` c провайдерами `github` (`releases/latest/download/manifest.json`), `vps` (`{base_url}/manifest.json`), `s3` (`{endpoint}/{bucket}/manifest.json`), `manual` (локальный manifest). Источники перебираются в порядке `update.sources`; ошибка одного не блокирует следующий (санкционный fallback). Артефакт: кандидаты = `artifact.url` + siblings от `mirrors` (замена `manifest.json` на имя файла), проверка sha256 и Ed25519-подписи **до** запуска. Подпись привязана к версии: `Ed25519(version || '\n' || artifact_bytes)` — подмена версии в манифесте для старого установщика не проходит. Сам manifest не подписан: его `notes/mirrors` могут быть подменены MITM, но исполняемый код без валидной подписи не запускается (низкий риск, документировано). Default — notify-only: `apply` явно скачивает/проверяет и запускает штатный установщик (`launch_installer`), без тихой замены файлов. CLI `update check [--from-file] [--verify]`, `update apply [--from-file]`, `update set-source`; GUI — карточка «Обновления». Конфиг `update.s3.{endpoint,bucket}`, `update.sources`, `update.auto` (default false), env-слой сохраняется.
+- **Doctor (FR-DEP-08):** `doctor::run` — integrity_check БД, data_dir/config, cloud-конфиги, OCR (enabled/feature/tesseract/ocr-пакет), курсы (ok, если нет валютных счетов), update-конфиг, backups. Сетевых запросов нет; CLI `finance doctor`, GUI-карточка.
+- **Backup (FR-DEP-09):** `backup::create` = `VACUUM INTO`; `backup::restore` читает 16-байтовый SQLite-заголовок, делает safety-бэкап `backups/finance-pre-restore-*` (включая `-wal/-shm`), копирует источник (и его `-wal/-shm`, если это safety-бэкап) через temp+rename, чистит/восстанавливает sidecar'ы. CLI `backup create|restore`; restore выполняется до открытия пула. GUI: `backup_restore` кладёт `restore-pending.db`, восстановление применяется в `setup` до `db::open` при следующем запуске (предупреждение в UI). Восстановление требует закрытого приложения (межпроцессная блокировка не реализована — задокументировано).
+- **Windows packaging:** Tauri NSIS per-user, WebView2 offlineInstaller, `bundle.resources` → `python/`, `tesseract/`, `ocr/`, `bin/finance.exe` в каталоге установки. Portable Python/Tesseract собираются `scripts/prepare-resources.ps1` (копия Python 3.13 + site-packages, Tesseract + rus/eng/osd, `ocr/finance_ocr`, release-CLI). `ocr::configure_bundled_runtime` до PyO3 выставляет PATH/PYTHONHOME/PYTHONPATH/FINANCE_OCR_DIR/TESSERACT_CMD; `ocr_dir` ищет `ocr/` и `resources/ocr/`; doctor ищет `tesseract/` и `resources/tesseract/`.
+- **CLI в поставке:** `bin/finance.exe` в ресурсах; CLI-паритет без отдельного инсталлятора (путь в каталоге установки).
+- **Linux packaging:** deb + AppImage собираются в Kubuntu VM; AppImage smoke под Xvfb (`APPIMAGE_EXTRACT_AND_RUN=1`), deb проверяется `dpkg-deb -c` (установка требует sudo-пароля пользователя).
+- **xtask release:** собирает артефакты (NSIS/AppImage/deb/APK) из стандартных каталогов bundle, копирует в `dist/release/<version>/`, пишет `.sha256`/`.sig`, генерирует `manifest.json` (§7.6) с `version/pub_date/notes/platforms/mirrors`; base URL и GitHub-зеркало — env `FINANCE_RELEASE_BASE_URL`/`FINANCE_GITHUB_REPO`.
+- **Android FR-AND-07:** `BuildConfig.UPDATE_MANIFEST_URL` (env `FINANCE_UPDATE_URL`) и `UPDATE_PUBKEY_HEX`; манифест парсится org.json, semver-сравнение, скачивание APK в `cacheDir/updates`, лимит 200 МБ, sha256 + Ed25519 (BouncyCastle) до установки; FileProvider + `ACTION_VIEW`/package-archive + `REQUEST_INSTALL_PACKAGES`; UI-диалог с notes/прогрессом. Пустой URL — «источник не настроен».
+- **Артефакты ресурсов** (`gui/src-tauri/resources/{python,tesseract,ocr,bin}`, `webview2/`) — в `.gitignore`, собираются скриптом; итоговый NSIS ~300–400 МБ.
+
+Верификация С8 (выполнена): Rust fmt/clippy 0, `cargo test --workspace` **150/150**; GUI build + `cargo check -p finance-gui`; Android JVM **23/23**, instrumented **42/42**; updater e2e (local HTTP, fallback github→vps, `--verify` sha256+Ed25519, подделка отклонена); Windows NSIS **473.6 MB** — тихая установка, `bin\finance.exe --version`, GUI 10 с, bundled OCR (QR/total/2 позиции) при пустом PATH; Linux VM deb **8.0 MB** + AppImage **87.3 MB**, `dpkg-deb` OK, AppImage 25 с под Xvfb без паник; `xtask release` → подписанный manifest windows/linux/android.
+
+Unverified С8: установка на чистой машине без сети/WebView2 (offline installer вшит, проверен на машине с WebView2); Excel/LibreOffice; установка deb через sudo (нет пароля); Android install-prompt на устройстве и проверка подписи APK реальным ключом (в тестах — отказ чужой подписи); GUI-OCR-UI отсутствует; сборка `npx tauri build` требует сети для первого скачивания WebView2/NSIS (готовый installer — офлайн). Manifest обновлений не подписан: `notes/mirrors` могут быть подменены MITM, но артефакт без валидной version-bound подписи не запускается.
+
+## 24. Disposition финального ревью Спринта 8 (deepseek-v4-pro, 2026-12-10)
+
+Первичный вердикт: **FAIL** (1 Blocker, 2 Major). После фиксов повторная проверка: **B1/M1/M2 сняты, новых блокеров нет**; остаточные minors закрыты.
+
+- **B1 (Blocker, правка применённой миграции 0007):** исправлено — 0007 возвращена в точное состояние коммита С7 (с `outbox_hash`), файл `0008_outbox_hash.sql` удалён. `git diff HEAD -- core/migrations/` пуст; свежие и С7-БД идут через одну миграцию (нет `VersionMismatch`).
+- **M1 (Major, safety-бэкап без WAL):** исправлено — safety-бэкап сохраняет `-wal/-shm`; restore переносит sidecar'ы источника (если это safety-бэкап), затем чистит/восстанавливает целевые. Восстановление по-прежнему требует закрытого приложения (межпроцессная блокировка не реализована, §23).
+- **M2 (Major, updater буферизовал артефакт):** исправлено — `Response::chunk()` с досрочным лимитом 2 ГБ (reqwest feature `stream`); sha256/подпись считаются по тем же байтам.
+- **m1 (temp filename из URL):** исправлено — ASCII-санитизация, уникальный каталог с uuid, запрет `..`/`\`.
+- **m2 (`xtask sign` без версии):** исправлено — `--version` обязателен, подпись `version\n+bytes`.
+- **m3/m4 (release выбирал по mtime/debug APK/deb):** исправлено — desktop-артефакты фильтруются по версии, debug-APK исключён, deb копируется/подписывается, но не публикуется; Android release APK подписан отдельным release-ключом (env, ключ вне git, apksigner OK).
+- **m5 (restore читал файл целиком):** исправлено — только 16-байтовый заголовок; integrity_check источника не делается (принято, safety-бэкап + размер).
+- **m6 (doctor backups тавтологичен):** исправлено — число `.db`, 0 → `warn` (не влияет на `ok`); GUI показывает warn-строку.
+- **m7 (manual/from-file):** исправлено — `manual` убран из `set-source` (CLI+GUI), `apply --from-file` предупреждает о непроверенном файле.
+- **m8 (CSP null, F11):** исправлено — CSP Tauri (`default-src 'self'; script-src 'self' http://localhost:5173; style-src 'unsafe-inline'; img data/blob; connect ipc/http://ipc.localhost + dev ws`). Runtime-smoke CSP — после финальной пересборки; dev-HMR разрешён.
+- **m9 (semver prerelease):** исправлено — политика только `x.y.z` в Rust/Android/xtask release.
+- **n1–n7:** n1 текст GUI исправлен, n5 Android `canRequestPackageInstalls` + настройки; остальные приняты/задокументированы (manifest unsigned, deb не в platforms, sign читает файл в память).
+
+Верификация после фиксов: Rust fmt/clippy 0, `cargo test --workspace` **150/150**; GUI `npm run build` + `cargo check -p finance-gui`; Android instrumented **42/42**, JVM **23/23**, release APK подписан release-ключом (37.3 MB); updater e2e version-bound (fallback/verify/tamper) — PASS; NSIS пересобран с CSP/portable Python; Linux deb/AppImage артефакты сохранены.
+
+Unverified после фиксов: CSP в живом Tauri-окне (проверяется после пересборки установщика), чистая офлайн-машина, AppImage/deb install, Android install-prompt.

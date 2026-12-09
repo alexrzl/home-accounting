@@ -1,5 +1,46 @@
 # CHANGELOG — Finance
 
+## [0.8.0] - 2026-12-09 — Спринт 8
+
+Коммит: закрывающий коммит Спринта 8 (код + docs).
+
+### Added
+- **Updater (FR-UPD-01..07):** `core/src/update.rs` — провайдеры GitHub Releases / StaticHttp (VPS) / S3 / LocalFile, fallback по `update.sources`, проверка semver, sha256 и Ed25519-подписи артефакта (подпись привязана к версии: `version\n + bytes`) до запуска, mirrors (sibling-артефакты), notify-only `launch_installer`; CLI `finance update check|apply|set-source` (`--from-file`, `--verify`); GUI-карточка «Обновления».
+- **Ключ подписи:** `xtask keygen` (Ed25519, приватный ключ `~/.finance/keys/update-signing.key` вне git), `xtask sign <file>`; pubkey вшит в `update::UPDATE_PUBKEY_HEX`.
+- **Doctor (FR-DEP-08):** `core/src/doctor.rs` — БД/integrity, config, cloud, OCR/tesseract/пакет, курсы, update, backups; CLI `finance doctor`, GUI.
+- **Backup/restore (FR-DEP-09):** `core/src/backup.rs` — VACUUM INTO, safety-бэкап, проверка SQLite-заголовка, temp+rename; CLI `backup create|restore`; GUI отложенное восстановление через `restore-pending.db` до открытия БД.
+- **Windows packaging:** Tauri NSIS per-user, WebView2 offlineInstaller, ресурсы `python/`, `tesseract/`, `ocr/`, `bin/finance.exe` + runtime DLL в корне; `scripts/{prepare-resources,build-windows,test-install}.ps1`; portable Python 3.13 + OCR-пакеты, Tesseract rus/eng/osd; `ocr::configure_bundled_runtime` (PATH/PYTHONHOME/PYTHONPATH/FINANCE_OCR_DIR/TESSERACT_CMD), поиск ресурсов из GUI и CLI (`bin/`).
+- **xtask release:** сбор артефактов (NSIS/AppImage/deb/APK), `.sha256`/`.sig`, `manifest.json` §7.6 с platforms/mirrors; версия 0.8.0 (workspace/Tauri/Android versionCode 8).
+- **Android FR-AND-07:** in-app проверка APK-манифеста (`BuildConfig.UPDATE_MANIFEST_URL`/`UPDATE_PUBKEY_HEX`), semver, download+sha256+Ed25519 (BouncyCastle), FileProvider/`ACTION_VIEW` + `REQUEST_INSTALL_PACKAGES`, UI-диалог с notes/прогрессом; 17 JVM-тестов + instrumented FileProvider.
+
+### Fixed (ревью Спринта 8)
+- B1: миграция 0007 возвращена к состоянию С7 (с `outbox_hash`), 0008 удалена — БД, созданные под С7, открываются (нет VersionMismatch).
+- M1: safety-бэкап перед restore сохраняет `-wal/-shm`; restore читает только 16-байтовый заголовок.
+- M2: updater скачивает артефакт потоково с досрочным лимитом 2 ГБ (не буферизует весь ответ).
+- m1: имя скачанного артефакта санитизируется, temp-каталог уникальный (uuid).
+- m2: `xtask sign` требует `--version` (подпись версионная).
+- m3/m4: `xtask release` фильтрует артефакты по версии, не публикует debug-APK и deb в `platforms`; Android release APK подписывается отдельным release-ключом (env, ключ вне git).
+- m6: doctor показывает число бэкапов, «нет бэкапов» — warn, не fail.
+- m7: `update set-source manual` отклоняется; `apply --from-file` печатает предупреждение о непроверенном файле.
+- m8: включён CSP Tauri (F11): `default-src 'self'; script-src 'self'; ...`.
+- m9: политика только стабильных `x.y.z` в Rust/Android/xtask release.
+- n5: Android проверяет `canRequestPackageInstalls()` и ведёт в настройки; n1: текст GUI про закрытие приложения исправлен.
+
+### Verified
+- Rust: `cargo fmt`; `cargo clippy --workspace --all-targets -D warnings` — 0; `cargo test --workspace` — **150/150**.
+- GUI: `npm run build` (vue-tsc strict + vite); `cargo check -p finance-gui`.
+- Android: `assembleDebug`/`assembleDebugAndroidTest`; JVM **23/23**; instrumented **42/42** (28 старых + 14 новых).
+- Updater e2e (local HTTP): github (пустой repo) → fallback vps; `update check` available 0.8.0→0.8.1; `--verify` скачал и проверил sha256+Ed25519 вшитым pubkey; ручной manifest; подделанная подпись отклонена.
+- Windows installer: `Finance_0.8.0_x64-setup.exe` 473.6 MB, тихая установка `/S /D=...` → все файлы, `bin\finance.exe --version`, GUI стартует 10 с с CSP, bundled OCR на синтетическом чеке (QR ФНС, total 250.00, 2 позиции) при пустом PATH/PYTHONHOME; `xtask release` → подписанный version-bound manifest (windows+linux+android), реальный installer проверен `update check --verify`.
+- Linux (Kubuntu 26.04 VM): deb `Finance_0.8.0_amd64.deb` 8.0 MB (`dpkg-deb -c/-I`, control `finance 0.8.0`), AppImage 87.3 MB (Xvfb 25 с, exit 124, БД создана, паник нет); `cargo test --workspace` 150/150 в VM.
+- Android: `assembleRelease` — `app-release.apk` 37.3 MB, подписан отдельным release-ключом (apksigner V2, ключ вне git); `assembleDebug`/androidTest — OK.
+
+### Unverified
+- Чистая машина без сети/WebView2 (offline installer вшит, но проверен на машине с WebView2).
+- AppImage/deb установка на реальном десктопе (VM smoke — отдельно); Android install-prompt на устройстве; Excel/LibreOffice.
+- Android проверка подписи реальным ключом (тесты — отказ чужой подписи); реальный fetch манифеста.
+- Сборка `npx tauri build` требует сети для первого скачивания WebView2/NSIS (готовый installer — офлайн).
+
 ## [0.7.0] - 2026-12-09 — Спринт 7
 
 Коммит: `94499dc` (код + docs).

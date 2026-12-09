@@ -470,6 +470,48 @@ export interface MatchingConfig {
   auto_commit: boolean
 }
 
+// --- Спринт 8: обновления, диагностика, бэкапы ---
+
+export type UpdateSourceName = 'github' | 'vps' | 's3' | 'manual'
+
+/** Контракт 7.6 ТЗ: артефакт платформы в update-манифесте. */
+export interface PlatformArtifact {
+  url: string
+  signature: string
+  sha256: string
+}
+
+export interface UpdateManifest {
+  version: string
+  pub_date: string
+  notes: string
+  platforms: Record<string, PlatformArtifact>
+  mirrors: string[]
+}
+
+export interface UpdateInfo {
+  available: boolean
+  current_version: string
+  manifest: UpdateManifest
+  source: string
+}
+
+export interface DoctorCheck {
+  name: string
+  status: string
+  details: string
+}
+
+export interface DoctorReport {
+  ok: boolean
+  checks: DoctorCheck[]
+}
+
+export interface RestoreOutcome {
+  restored_from: string
+  safety_backup: string | null
+}
+
 export function emptyReportFilter(): ReportFilter {
   return {
     from: null,

@@ -29,6 +29,8 @@ sha2.workspace = true
 strsim.workspace = true
 regex.workspace = true
 rust_xlsxwriter.workspace = true
+semver.workspace = true
+ed25519-dalek.workspace = true
 pyo3 = { workspace = true, optional = true }
 
 [dev-dependencies]

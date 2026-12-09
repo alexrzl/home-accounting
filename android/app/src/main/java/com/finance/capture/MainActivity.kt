@@ -38,6 +38,7 @@ import com.finance.capture.ui.CameraGate
 import com.finance.capture.ui.DocumentScanButton
 import com.finance.capture.ui.HistoryScreen
 import com.finance.capture.ui.QrPairingGate
+import com.finance.capture.ui.UpdateCheckButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -163,6 +164,8 @@ fun AppRoot(
             Button(onClick = { screen = Screen.History }, enabled = statusRepository != null) {
                 Text("Мои чеки")
             }
+
+            UpdateCheckButton()
 
             Button(onClick = { screen = Screen.Pairing }) {
                 Text("Спарить с ПК (QR)")
