@@ -2,7 +2,7 @@
 
 ## [0.7.0] - 2026-12-09 — Спринт 7
 
-Коммит: закрывающий коммит Спринта 7 (код + docs).
+Коммит: `94499dc` (код + docs).
 
 ### Added
 - **Бюджеты (FR-BUD-01/02):** `core/src/budgets.rs` — месячные лимиты по категориям (с подкатегориями) и общий лимит, прогресс 80%/100%, мультивалютный факт по курсу на дату; миграция `0007_budgets_outbox.sql` (period `YYYY-MM`, частичные UNIQUE-индексы); CLI `finance budgets list|overview|add|update|delete`; GUI-экран «Бюджеты» с ProgressBar/Tag.

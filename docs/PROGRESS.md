@@ -1,6 +1,6 @@
 # PROGRESS — Finance
 
-Обновлено: 2026-12-09 (Спринт 7: бюджеты/отчёты/Excel/outbox/Android; финальное ревью — в работе).
+Обновлено: 2026-12-09 (Спринт 7 закрыт, ревью PASS WITH MINOR).
 Источники истины: `docs/AI_SPEC.md` v2.1 (требования), `docs/DECISIONS.md` (согласованные решения и disposition ревью), `CHANGELOG.md` (история версий).
 
 ## Текущий статус (2026-12-09)
@@ -12,7 +12,7 @@
 | Спринт 4 (PC-импорт) | ✅ закрыт (v0.4.0): download/validate/dedup/state machine/2-phase delete/retry/headless CLI; Rust-тесты 84/84 |
 | Спринт 5 (OCR) | ✅ закрыт (v0.5.0): OpenCV preprocess, QR ФНС, Tesseract rus+eng, PyO3-worker, RecognizedReceipt; Rust 100/100, Python 9/9 |
 | Спринт 6 (матчинг) | ✅ закрыт (v0.6.0, `0e319a8`): дедуп QR/phash, fuzzy vs transactions/rules, статусы, авто-коммит, мастер «Новая позиция», обучение правилам, GUI-экран «Чеки»; Rust **133/133** |
-| Спринт 7 (бюджеты/отчёты/outbox) | ✅ реализован (v0.7.0): бюджеты+общий лимит, отчёты/графики, Excel, outbox categories/rules/status, Android статусы+история, GUI-импорт; Rust **144/144**, Android **41/41** |
+| Спринт 7 (бюджеты/отчёты/outbox) | ✅ закрыт (v0.7.0, `94499dc`): бюджеты+общий лимит, отчёты/графики, Excel, outbox categories/rules/status, Android статусы+история, GUI-импорт; Rust **144/144**, Android **41/41** |
 | Спринт 8 | ⏸ не начат (packaging/updater/doctor/backup) |
 | Верификация | ✅ Rust: fmt / clippy -D warnings / test 144/144; GUI: vue-tsc strict + vite build; Android: assembleDebug + 41/41 instrumented + 6 JVM; CLI e2e: бюджеты/отчёты/xlsx/outbox/импорт |
 | Linux / CI | ✅ CI (windows+ubuntu) пройден 2026-12-07; job `ocr-python`; **Kubuntu 26.04 VM** (2026-12-09): fmt/clippy 0, `cargo test --workspace` 100/100 (С5), real OCR, Python 9/9, CLI e2e, Tauri build + Xvfb-старт ✅; CI С4/С5/С6 — после push |
@@ -82,6 +82,6 @@
 
 ## Что закоммитить
 
-- **Спринт 7:** незакоммиченные изменения — `core/src/{budgets,reports,outbox,export,lib,cli_logic}.rs`, миграция `0007_budgets_outbox.sql`, CLI (`budgets/reports/outbox/export xlsx`), GUI (3 экрана + chart.js + Tauri-команды), Android (GET/статусы/Room v3/история/тесты), `docs/{DECISIONS,PROGRESS}.md`, `CHANGELOG.md`, `Cargo.toml/Cargo.lock`. Push не выполняется — по запросу пользователя.
+- **Дерево чистое:** Спринт 7 закрыт коммитом `94499dc` (45 файлов; core budgets/reports/outbox/export, миграция 0007, CLI, GUI 3 экрана + chart.js + Tauri, Android GET/статусы/Room v3/история/тесты, docs). Push не выполнялся — по запросу пользователя.
 - **Дерево чистое (С6):** Спринт 6 закрыт коммитом `0e319a8` (28 файлов, 6868 вставок).
-- История: `09cb3e0`, `132620f`, `208f24c`, `4865fef`, `ae47f56`, `a4a4fd7`, `63e1f46`, `668522e`, `e6f1ef6`, `3e29835`, `afc4b49`, `fdc4698`, `a321a0b`, `0e319a8` (ветка main, origin `alexrzl/home-accounting`).
+- История: `09cb3e0`, `132620f`, `208f24c`, `4865fef`, `ae47f56`, `a4a4fd7`, `63e1f46`, `668522e`, `e6f1ef6`, `3e29835`, `afc4b49`, `fdc4698`, `a321a0b`, `0e319a8`, `4f7e20e`, `94499dc` (ветка main, origin `alexrzl/home-accounting`).
