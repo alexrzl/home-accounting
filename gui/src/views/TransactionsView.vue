@@ -18,6 +18,7 @@ import { useToast } from 'primevue/usetoast'
 import {
   errorMessage,
   exportCsv,
+  exportXlsx,
   transactionAdd,
   transactionUpdate,
   transactionsDelete,
@@ -97,6 +98,7 @@ const bulkVisible = ref(false)
 const bulkSaving = ref(false)
 const bulkCategoryId = ref<string | null>(null)
 const exporting = ref(false)
+const exportingXlsx = ref(false)
 
 const kindOptions = (Object.keys(txnKindLabels) as TxnKind[]).map((kind) => ({
   value: kind,
@@ -484,6 +486,42 @@ async function downloadCsv(): Promise<void> {
     exporting.value = false
   }
 }
+
+async function downloadXlsx(): Promise<void> {
+  exportingXlsx.value = true
+  try {
+    const base64 = await exportXlsx(appliedFilter.value)
+    if (base64.length === 0) {
+      toast.add({
+        severity: 'info',
+        summary: 'Excel недоступен в demo',
+        detail: 'В демо-режиме .xlsx не формируется — используйте экспорт CSV.',
+        life: 5000,
+      })
+      return
+    }
+    const binary = atob(base64)
+    const bytes = new Uint8Array(binary.length)
+    for (let index = 0; index < binary.length; index += 1) {
+      bytes[index] = binary.charCodeAt(index)
+    }
+    const blob = new Blob([bytes], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'finance-transactions.xlsx'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+  } catch (cause: unknown) {
+    showError('Не удалось экспортировать Excel', cause)
+  } finally {
+    exportingXlsx.value = false
+  }
+}
 </script>
 
 <template>
@@ -495,6 +533,12 @@ async function downloadCsv(): Promise<void> {
         <Button label="Добавить" @click="openAdd" />
         <Button label="Перевод" outlined @click="openTransfer" />
         <Button label="Экспорт CSV" outlined :loading="exporting" @click="downloadCsv" />
+        <Button
+          label="Экспорт Excel"
+          outlined
+          :loading="exportingXlsx"
+          @click="downloadXlsx"
+        />
       </div>
     </div>
 

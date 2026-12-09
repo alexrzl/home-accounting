@@ -8,8 +8,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [PendingExpense::class, PendingPhoto::class],
-    version = 2,
+    entities = [PendingExpense::class, PendingPhoto::class, BatchStatusEntity::class],
+    version = 3,
     exportSchema = false,
 )
 abstract class CaptureDatabase : RoomDatabase() {
@@ -17,6 +17,8 @@ abstract class CaptureDatabase : RoomDatabase() {
     abstract fun pendingExpenseDao(): PendingExpenseDao
 
     abstract fun pendingPhotoDao(): PendingPhotoDao
+
+    abstract fun batchStatusDao(): BatchStatusDao
 
     companion object {
         private const val DB_NAME = "capture.db"
@@ -43,6 +45,26 @@ abstract class CaptureDatabase : RoomDatabase() {
             }
         }
 
+        /** v2 → v3: добавлена таблица кэша outbox-статусов батчей (Спринт 7, FR-AND-04). */
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `batch_statuses` (
+                        `batchId` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `processedAt` TEXT NOT NULL,
+                        `error` TEXT,
+                        `updatedAt` TEXT NOT NULL,
+                        PRIMARY KEY(`batchId`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
+        internal val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+
         @Volatile
         private var instance: CaptureDatabase? = null
 
@@ -53,7 +75,7 @@ abstract class CaptureDatabase : RoomDatabase() {
                     CaptureDatabase::class.java,
                     DB_NAME,
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(*MIGRATIONS)
                     .build()
                     .also { instance = it }
             }

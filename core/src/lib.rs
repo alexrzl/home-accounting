@@ -1,4 +1,5 @@
 pub mod accounts;
+pub mod budgets;
 pub mod categories;
 pub mod cli_logic;
 pub mod cloud;
@@ -9,8 +10,10 @@ pub mod import;
 pub mod matching;
 pub mod money;
 pub mod ocr;
+pub mod outbox;
 pub mod payees;
 pub mod rates;
+pub mod reports;
 pub mod tags;
 pub mod transactions;
 pub mod update;

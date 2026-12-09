@@ -7,6 +7,10 @@ import type {
   AccountDto,
   AccountUpdateInput,
   BalancesDto,
+  BatchReport,
+  BudgetInput,
+  BudgetOverview,
+  BudgetRow,
   CategoryAddInput,
   CategoryDto,
   CategoryUpdateInput,
@@ -14,8 +18,12 @@ import type {
   CloudConfigRow,
   CommitInput,
   CommitResultDto,
+  ImportBatchRow,
+  ImportRunDto,
+  MatchingConfig,
   NewRuleInput,
   NewTxn,
+  OutboxReport,
   PairDto,
   PayeeAddInput,
   PayeeDto,
@@ -24,6 +32,8 @@ import type {
   RateSetInput,
   ReceiptDetailDto,
   ReceiptDto,
+  ReportFilter,
+  ReportSummary,
   RuleDto,
   TagDto,
   TransferInput,
@@ -216,7 +226,7 @@ export async function transactionsSetCategory(
   categoryId: string | null,
 ): Promise<void> {
   if (isTauri()) {
-    await invoke('transactions_set_category', { ids, category_id: categoryId })
+    await invoke('transactions_set_category', { ids, categoryId })
     return
   }
   mock.transactionsSetCategory(ids, categoryId)
@@ -240,6 +250,44 @@ export async function rateSet(input: RateSetInput): Promise<void> {
 
 export async function exportCsv(filter: TxnFilter): Promise<string> {
   return isTauri() ? invoke<string>('export_csv', { filter }) : mock.exportCsv(filter)
+}
+
+export async function exportXlsx(filter: TxnFilter): Promise<string> {
+  return isTauri() ? invoke<string>('export_xlsx', { filter }) : mock.exportXlsx(filter)
+}
+
+export async function budgetsList(period: string | null = null): Promise<BudgetRow[]> {
+  return isTauri() ? invoke<BudgetRow[]>('budgets_list', { period }) : mock.budgetsList(period)
+}
+
+export async function budgetsOverview(period: string | null = null): Promise<BudgetOverview> {
+  return isTauri()
+    ? invoke<BudgetOverview>('budgets_overview', { period })
+    : mock.budgetsOverview(period)
+}
+
+export async function budgetAdd(input: BudgetInput): Promise<BudgetRow> {
+  return isTauri() ? invoke<BudgetRow>('budget_add', { input }) : mock.budgetAdd(input)
+}
+
+export async function budgetUpdate(id: string, input: BudgetInput): Promise<BudgetRow> {
+  return isTauri()
+    ? invoke<BudgetRow>('budget_update', { id, input })
+    : mock.budgetUpdate(id, input)
+}
+
+export async function budgetDelete(id: string): Promise<void> {
+  if (isTauri()) {
+    await invoke('budget_delete', { id })
+    return
+  }
+  mock.budgetDelete(id)
+}
+
+export async function reportsSummary(filter: ReportFilter): Promise<ReportSummary> {
+  return isTauri()
+    ? invoke<ReportSummary>('reports_summary', { filter })
+    : mock.reportsSummary(filter)
 }
 
 export async function balances(date: string | null = null): Promise<BalancesDto> {
@@ -317,4 +365,24 @@ export async function ruleDelete(id: string): Promise<void> {
     return
   }
   mock.ruleDelete(id)
+}
+
+export async function matchingConfig(): Promise<MatchingConfig> {
+  return isTauri() ? invoke<MatchingConfig>('matching_config') : mock.matchingConfig()
+}
+
+export async function importBatches(): Promise<ImportBatchRow[]> {
+  return isTauri() ? invoke<ImportBatchRow[]>('import_batches') : mock.importBatches()
+}
+
+export async function importRun(): Promise<ImportRunDto> {
+  return isTauri() ? invoke<ImportRunDto>('import_run') : mock.importRun()
+}
+
+export async function importFinalize(): Promise<BatchReport[]> {
+  return isTauri() ? invoke<BatchReport[]>('import_finalize') : mock.importFinalize()
+}
+
+export async function outboxPublish(): Promise<OutboxReport> {
+  return isTauri() ? invoke<OutboxReport>('outbox_publish') : mock.outboxPublish()
 }

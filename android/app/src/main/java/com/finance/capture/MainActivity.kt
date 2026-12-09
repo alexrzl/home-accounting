@@ -28,6 +28,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.work.WorkManager
 import com.finance.capture.cloud.CloudSettingsStore
+import com.finance.capture.cloud.StatusRepository
 import com.finance.capture.cloud.UploadScheduler
 import com.finance.capture.data.CaptureDatabase
 import com.finance.capture.data.ExpenseQueueRepository
@@ -35,13 +36,14 @@ import com.finance.capture.data.ReceiptRepository
 import com.finance.capture.media.ReceiptImporter
 import com.finance.capture.ui.CameraGate
 import com.finance.capture.ui.DocumentScanButton
+import com.finance.capture.ui.HistoryScreen
 import com.finance.capture.ui.QrPairingGate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class Screen { Home, Camera, Pairing }
+private enum class Screen { Home, Camera, Pairing, History }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,11 +56,16 @@ class MainActivity : ComponentActivity() {
             deviceId = cloudSettings.deviceId,
         )
         val receiptRepository = ReceiptRepository(database.pendingPhotoDao())
+        // Без облака/ключа E2E экран истории недоступен, но приложение должно
+        // запускаться (не падать в onCreate).
+        val statusRepository = runCatching {
+            StatusRepository.create(this, cloudSettings, database)
+        }.getOrNull()
 
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    AppRoot(expenseRepository, receiptRepository)
+                    AppRoot(expenseRepository, receiptRepository, statusRepository)
                 }
             }
         }
@@ -69,6 +76,7 @@ class MainActivity : ComponentActivity() {
 fun AppRoot(
     expenseRepository: ExpenseQueueRepository,
     receiptRepository: ReceiptRepository,
+    statusRepository: StatusRepository?,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -152,6 +160,10 @@ fun AppRoot(
                 Text("Отправить в облако")
             }
 
+            Button(onClick = { screen = Screen.History }, enabled = statusRepository != null) {
+                Text("Мои чеки")
+            }
+
             Button(onClick = { screen = Screen.Pairing }) {
                 Text("Спарить с ПК (QR)")
             }
@@ -187,5 +199,20 @@ fun AppRoot(
             },
             onClose = { screen = Screen.Home },
         )
+
+        Screen.History -> {
+            val repository = statusRepository
+            if (repository == null) {
+                Column {
+                    Text("Облако не настроено — статусы недоступны")
+                    Button(onClick = { screen = Screen.Home }) { Text("Назад") }
+                }
+            } else {
+                HistoryScreen(
+                    statusRepository = repository,
+                    onBack = { screen = Screen.Home },
+                )
+            }
+        }
     }
 }

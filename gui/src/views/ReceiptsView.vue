@@ -18,6 +18,7 @@ import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
 import {
   errorMessage,
+  matchingConfig,
   receiptCommit,
   receiptDetail,
   receiptImage,
@@ -90,6 +91,7 @@ const confirm = useConfirm()
 const receipts = ref<ReceiptDto[]>([])
 const loading = ref(true)
 const statusFilter = ref<StatusFilter>('')
+const amountTolerance = ref(0.01)
 
 const rules = ref<RuleDto[]>([])
 const rulesLoading = ref(true)
@@ -213,10 +215,8 @@ const splitSum = computed(() =>
   commitForm.value.split_rows.reduce((sum, row) => sum + (row.amount ?? 0), 0),
 )
 
-// Допуск сплита: core использует matching.amount_tolerance × кол-во строк
-// (по умолчанию 0.01). Конфиг не проброшен в DTO, поэтому UI считает по
-// значению по умолчанию; при изменении настройки core может отклонить сплит.
-const splitTolerance = computed(() => 0.01 * commitForm.value.split_rows.length)
+// Допуск сплита: matching.amount_tolerance × кол-во строк (как в core).
+const splitTolerance = computed(() => amountTolerance.value * commitForm.value.split_rows.length)
 
 const splitDiff = computed<number | null>(() => {
   const total = effectiveTotal.value
@@ -772,6 +772,12 @@ onMounted(async () => {
     await finance.loadAll()
   } catch (cause: unknown) {
     showError('Не удалось загрузить справочники', cause)
+  }
+  try {
+    const config = await matchingConfig()
+    amountTolerance.value = config.amount_tolerance
+  } catch {
+    amountTolerance.value = 0.01
   }
   await Promise.all([loadReceipts(), loadRules()])
 })

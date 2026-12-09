@@ -16,6 +16,11 @@ class EncryptedCloudClient(
     override suspend fun put(path: String, data: ByteArray) {
         inner.put(path, Hfe1.encrypt(familyKey, normalizeAad(path).toByteArray(Charsets.UTF_8), data))
     }
+
+    override suspend fun get(path: String): ByteArray? {
+        val container = inner.get(path) ?: return null
+        return Hfe1.decrypt(familyKey, normalizeAad(path).toByteArray(Charsets.UTF_8), container)
+    }
 }
 
 /** Аналог PC `normalize_aad`: схлопывание '/', без ведущего/замыкающего. */

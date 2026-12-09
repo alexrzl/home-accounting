@@ -36,6 +36,14 @@ pub enum CoreError {
     Receipts(#[from] crate::ocr::receipts::ReceiptsError),
     #[error(transparent)]
     Matching(#[from] crate::matching::MatchError),
+    #[error(transparent)]
+    Export(#[from] crate::export::ExportError),
+    #[error(transparent)]
+    Budgets(#[from] crate::budgets::BudgetsError),
+    #[error(transparent)]
+    Reports(#[from] crate::reports::ReportsError),
+    #[error(transparent)]
+    Outbox(#[from] crate::outbox::OutboxError),
 }
 
 #[derive(Debug, Default, Clone)]

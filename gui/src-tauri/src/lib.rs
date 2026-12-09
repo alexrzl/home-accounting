@@ -4,7 +4,10 @@ use finance_core::matching::commit::{CommitInput, CommitResult};
 use finance_core::matching::rules::{NewRule, RuleRow};
 use finance_core::matching::{self, ReceiptDetail};
 use finance_core::ocr::receipts;
-use finance_core::{accounts, categories, cloud, export, payees, rates, tags, transactions};
+use finance_core::{
+    accounts, budgets, categories, cloud, export, import, outbox, payees, rates, reports, tags,
+    transactions,
+};
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use std::path::PathBuf;
@@ -491,7 +494,7 @@ async fn receipt_commit(
 ) -> Result<CommitResult, String> {
     let prefs = current_prefs(&state)?;
     let provider = cloud::optional_provider(&state.pool, &prefs).await;
-    matching::commit::commit(
+    let result = matching::commit::commit(
         &state.pool,
         &prefs,
         &state.data_dir,
@@ -499,14 +502,18 @@ async fn receipt_commit(
         &input,
     )
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    if let Some(provider) = provider.as_ref() {
+        let _ = outbox::publish_all(&state.pool, provider.as_ref()).await;
+    }
+    Ok(result)
 }
 
 #[tauri::command]
 async fn receipt_reject(id: String, state: State<'_, AppState>) -> Result<CommitResult, String> {
     let prefs = current_prefs(&state)?;
     let provider = cloud::optional_provider(&state.pool, &prefs).await;
-    matching::commit::reject(
+    let result = matching::commit::reject(
         &state.pool,
         &prefs,
         &state.data_dir,
@@ -514,7 +521,11 @@ async fn receipt_reject(id: String, state: State<'_, AppState>) -> Result<Commit
         &id,
     )
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    if let Some(provider) = provider.as_ref() {
+        let _ = outbox::publish_all(&state.pool, provider.as_ref()).await;
+    }
+    Ok(result)
 }
 
 #[tauri::command]
@@ -525,7 +536,7 @@ async fn receipt_link(
 ) -> Result<CommitResult, String> {
     let prefs = current_prefs(&state)?;
     let provider = cloud::optional_provider(&state.pool, &prefs).await;
-    matching::commit::link_existing(
+    let result = matching::commit::link_existing(
         &state.pool,
         &prefs,
         &state.data_dir,
@@ -534,7 +545,11 @@ async fn receipt_link(
         &transaction_id,
     )
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    if let Some(provider) = provider.as_ref() {
+        let _ = outbox::publish_all(&state.pool, provider.as_ref()).await;
+    }
+    Ok(result)
 }
 
 /// Превью фото чека для мастера (FR-MAT-06): data-URI, лимит 12 МБ.
@@ -578,6 +593,196 @@ async fn rule_add(input: NewRule, state: State<'_, AppState>) -> Result<RuleRow,
 #[tauri::command]
 async fn rule_delete(id: String, state: State<'_, AppState>) -> Result<(), String> {
     matching::rules::delete(&state.pool, &id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn budgets_list(
+    period: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Vec<budgets::BudgetRow>, String> {
+    budgets::list(&state.pool, period.as_deref())
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn budgets_overview(
+    period: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<budgets::BudgetsOverview, String> {
+    let base = base_currency(&state)?;
+    let period = period.unwrap_or_else(budgets::current_period);
+    budgets::overview(&state.pool, &base, &period)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn budget_add(
+    input: budgets::BudgetInput,
+    state: State<'_, AppState>,
+) -> Result<budgets::BudgetRow, String> {
+    let base = base_currency(&state)?;
+    budgets::add(&state.pool, &base, &input)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn budget_update(
+    id: String,
+    input: budgets::BudgetInput,
+    state: State<'_, AppState>,
+) -> Result<budgets::BudgetRow, String> {
+    let base = base_currency(&state)?;
+    budgets::update(&state.pool, &base, &id, &input)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn budget_delete(id: String, state: State<'_, AppState>) -> Result<(), String> {
+    budgets::delete(&state.pool, &id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn reports_summary(
+    filter: reports::ReportFilter,
+    state: State<'_, AppState>,
+) -> Result<reports::ReportSummary, String> {
+    let base = base_currency(&state)?;
+    reports::summary(&state.pool, &base, &filter)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Excel-экспорт: base64 от `export::transactions_xlsx` (фронтенд сам скачивает blob).
+#[tauri::command]
+async fn export_xlsx(
+    filter: transactions::TxnFilter,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    let base = base_currency(&state)?;
+    let bytes = export::transactions_xlsx(&state.pool, &base, &filter)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
+}
+
+#[derive(Serialize)]
+struct MatchingConfigDto {
+    amount_tolerance: f64,
+    fuzzy_threshold: f64,
+    phash_distance: u32,
+    auto_commit: bool,
+}
+
+#[tauri::command]
+fn matching_config(state: State<'_, AppState>) -> Result<MatchingConfigDto, String> {
+    let config = state.config.lock().map_err(|e| e.to_string())?;
+    let matching = &config.matching;
+    Ok(MatchingConfigDto {
+        amount_tolerance: matching.amount_tolerance,
+        fuzzy_threshold: matching.fuzzy_threshold,
+        phash_distance: matching.phash_distance,
+        auto_commit: matching.auto_commit,
+    })
+}
+
+#[tauri::command]
+async fn import_batches(state: State<'_, AppState>) -> Result<Vec<import::ImportBatchRow>, String> {
+    import::list_batches(&state.pool)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
+struct ImportRunDto {
+    report: import::ImportReport,
+    matching: matching::MatchReport,
+    outbox: Option<outbox::OutboxReport>,
+    outbox_error: Option<String>,
+}
+
+#[tauri::command]
+async fn import_run(state: State<'_, AppState>) -> Result<ImportRunDto, String> {
+    let prefs = current_prefs(&state)?;
+    let Some(provider) = cloud::optional_provider(&state.pool, &prefs).await else {
+        return Err("облако не настроено".to_string());
+    };
+    let report = import::run_once(
+        &state.pool,
+        provider.as_ref(),
+        &state.data_dir,
+        &prefs,
+        &import::ImportOptions::default(),
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+    let matching = matching::run_pending(
+        &state.pool,
+        &prefs,
+        &state.data_dir,
+        Some(provider.as_ref()),
+        100,
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+    let (outbox, outbox_error) = match outbox::publish_all(&state.pool, provider.as_ref()).await {
+        Ok(report) => (Some(report), None),
+        Err(error) => (None, Some(error.to_string())),
+    };
+    Ok(ImportRunDto {
+        report,
+        matching,
+        outbox,
+        outbox_error,
+    })
+}
+
+#[tauri::command]
+async fn import_finalize(state: State<'_, AppState>) -> Result<Vec<import::BatchReport>, String> {
+    let prefs = current_prefs(&state)?;
+    let Some(provider) = cloud::optional_provider(&state.pool, &prefs).await else {
+        return Err("облако не настроено".to_string());
+    };
+    let rows = import::list_batches(&state.pool)
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut reports = Vec::new();
+    for row in rows {
+        if row.status != import::STATUS_COMMITTED {
+            continue;
+        }
+        if let Some(report) = import::finalize_committed(
+            &state.pool,
+            provider.as_ref(),
+            &state.data_dir,
+            &prefs,
+            &row.batch_id,
+        )
+        .await
+        .map_err(|e| e.to_string())?
+        {
+            reports.push(report);
+        }
+    }
+    // Best-effort: публикация статусов не должна валить дочистку.
+    let _ = outbox::publish_all(&state.pool, provider.as_ref()).await;
+    Ok(reports)
+}
+
+#[tauri::command]
+async fn outbox_publish(state: State<'_, AppState>) -> Result<outbox::OutboxReport, String> {
+    let prefs = current_prefs(&state)?;
+    let Some(provider) = cloud::optional_provider(&state.pool, &prefs).await else {
+        return Err("облако не настроено".to_string());
+    };
+    outbox::publish_all(&state.pool, provider.as_ref())
         .await
         .map_err(|e| e.to_string())
 }
@@ -645,7 +850,19 @@ pub fn run() {
             receipt_image,
             rules_list,
             rule_add,
-            rule_delete
+            rule_delete,
+            budgets_list,
+            budgets_overview,
+            budget_add,
+            budget_update,
+            budget_delete,
+            reports_summary,
+            export_xlsx,
+            matching_config,
+            import_batches,
+            import_run,
+            import_finalize,
+            outbox_publish
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

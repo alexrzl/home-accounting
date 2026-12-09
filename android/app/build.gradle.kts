@@ -85,4 +85,8 @@ dependencies {
     androidTestImplementation("androidx.room:room-testing:2.8.5")
     androidTestImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     androidTestImplementation("com.google.zxing:core:3.5.3")
+
+    // Локальные JVM-тесты (Спринт 7): парсинг outbox-статуса (org.json на JVM).
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

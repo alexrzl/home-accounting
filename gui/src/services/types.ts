@@ -310,6 +310,176 @@ export interface CommitResultDto {
   warnings: string[]
 }
 
+export interface BudgetRow {
+  id: string
+  category_id: string | null
+  category_name: string | null
+  limit_amount: number
+  period: string
+  created_at: string | null
+  updated_at: string | null
+}
+
+export interface BudgetInput {
+  category_id: string | null
+  limit_amount: number
+  period: string
+}
+
+export interface BudgetProgress {
+  budget: BudgetRow
+  spent: number
+  remaining: number
+  percent: number
+  warning: '80' | '100' | null
+}
+
+export interface BudgetOverview {
+  base_currency: string
+  period: string
+  total_limit: number
+  total_spent: number
+  budgets: BudgetProgress[]
+}
+
+export interface ReportFilter {
+  from: string | null
+  to: string | null
+  account_id: string | null
+  category_id: string | null
+  tag_id: string | null
+}
+
+export interface CategoryTotal {
+  category_id: string | null
+  name: string
+  kind: string
+  total: number
+}
+
+export interface AccountTotal {
+  account_id: string
+  name: string
+  currency: string
+  income: number
+  expense: number
+  net: number
+}
+
+export interface DailyPoint {
+  date: string
+  income: number
+  expense: number
+  balance: number
+}
+
+export interface ReportSummary {
+  from: string
+  to: string
+  base_currency: string
+  income: number
+  expense: number
+  net: number
+  by_category: CategoryTotal[]
+  by_account: AccountTotal[]
+  daily: DailyPoint[]
+}
+
+export interface ImportBatchRow {
+  batch_id: string
+  device_id: string
+  status: string
+  received_at: string
+  updated_at: string | null
+  attempts: number
+  error: string | null
+}
+
+export interface BatchReport {
+  batch_id: string
+  device_id: string
+  status: string
+  transactions: number
+  duplicates: number
+  photos: number
+  deferred_photos: number
+  error: string | null
+}
+
+export interface ImportReport {
+  scanned_batches: number
+  skipped_batches: number
+  processed_batches: number
+  imported_transactions: number
+  duplicates: number
+  deferred_photos: number
+  errors: number
+  deleted_batches: number
+  batches: BatchReport[]
+}
+
+export interface MatchOutcome {
+  receipt_id: string
+  status: string
+  reason: string
+  duplicate_of: string | null
+  transaction_ids: string[]
+  candidate_count: number
+  error: string | null
+}
+
+export interface MatchBatchOutcome {
+  batch_id: string
+  status: string
+  cloud_deleted: boolean
+  error: string | null
+}
+
+export interface MatchReport {
+  scanned: number
+  matched_transactions: number
+  auto_committed: number
+  new_items: number
+  duplicates: number
+  needs_review: number
+  rejected: number
+  cloud_deleted: number
+  errors: number
+  receipts: MatchOutcome[]
+  batches: MatchBatchOutcome[]
+}
+
+export interface OutboxReport {
+  published: number
+  skipped: number
+  failed: number
+  errors: string[]
+}
+
+export interface ImportRunDto {
+  report: ImportReport
+  matching: MatchReport
+  outbox: OutboxReport | null
+  outbox_error: string | null
+}
+
+export interface MatchingConfig {
+  amount_tolerance: number
+  fuzzy_threshold: number
+  phash_distance: number
+  auto_commit: boolean
+}
+
+export function emptyReportFilter(): ReportFilter {
+  return {
+    from: null,
+    to: null,
+    account_id: null,
+    category_id: null,
+    tag_id: null,
+  }
+}
+
 export function emptyFilter(): TxnFilter {
   return {
     from: null,

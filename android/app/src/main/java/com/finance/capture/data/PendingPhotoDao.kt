@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface PendingPhotoDao {
@@ -13,6 +14,12 @@ interface PendingPhotoDao {
 
     @Query("SELECT * FROM pending_photos ORDER BY createdAt DESC")
     suspend fun all(): List<PendingPhoto>
+
+    @Query("SELECT * FROM pending_photos ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<PendingPhoto>>
+
+    @Query("SELECT DISTINCT batchId FROM pending_photos WHERE batchId IS NOT NULL")
+    suspend fun distinctBatchIds(): List<String>
 
     @Query("SELECT * FROM pending_photos WHERE status = 'pending' ORDER BY createdAt ASC")
     suspend fun pending(): List<PendingPhoto>

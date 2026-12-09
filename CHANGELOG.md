@@ -1,5 +1,35 @@
 # CHANGELOG — Finance
 
+## [0.7.0] - 2026-12-09 — Спринт 7
+
+Коммит: закрывающий коммит Спринта 7 (код + docs).
+
+### Added
+- **Бюджеты (FR-BUD-01/02):** `core/src/budgets.rs` — месячные лимиты по категориям (с подкатегориями) и общий лимит, прогресс 80%/100%, мультивалютный факт по курсу на дату; миграция `0007_budgets_outbox.sql` (period `YYYY-MM`, частичные UNIQUE-индексы); CLI `finance budgets list|overview|add|update|delete`; GUI-экран «Бюджеты» с ProgressBar/Tag.
+- **Отчёты (FR-RPT-01..03):** `core/src/reports.rs` — доход/расход/сальдо, суммы по категориям и счетам, динамика баланса по дням, фильтры период/счёт/категория(поддерево)/тег, конвертация по курсу на дату; CLI `finance reports`; GUI-экран «Отчёты» (chart.js: pie расходов, line баланса).
+- **Excel-экспорт (FR-EXP-01):** `export::transactions_xlsx` на `rust_xlsxwriter` (11 колонок, шапка, ширины, денежный формат, freeze/autofilter); CLI `finance export --format xlsx --out`; GUI-кнопка «Экспорт Excel» (base64 → blob). CSV сохранён.
+- **Outbox PC→Android (FR-CLD-09):** `core/src/outbox.rs` — `outbox/categories.json`, `rules.json`, `status/<batch_id>.json` (контракт §7.4/7.5 + аддитивные поля); идемпотентность через `import_batches.outbox_status`/`outbox_state`; публикация после `finance import`, `receipts match/commit/reject/link`, GUI-команд импорта/решения; CLI `finance outbox publish|directories|status`.
+- **Android (FR-AND-04):** `CloudClient.get` (local/WebDAV), HFE1-decrypt, `StatusRepository` + `BatchStatusParser`, Room v3 (`batch_statuses`), экран «Мои чеки» со статусами на русском и обновлением; 13 новых instrumented + 6 JVM-тестов.
+- **GUI-импорт:** экран «Импорт» — батчи, запуск импорта без OCR, дочистка `committed`, публикация outbox; Tauri-команды `budgets_*`, `reports_summary`, `export_xlsx`, `matching_config`, `import_batches/run/finalize`, `outbox_publish`; `matching_config` закрывает m5 §20 (GUI-сплит по конфигу).
+
+### Fixed (ревью Спринта 7, PASS WITH MINOR)
+- GUI `receipt_commit/receipt_reject/receipt_link` публикуют outbox best-effort (Android видит статус без ручной кнопки).
+- `budgets::current_period`/default-период отчётов — локальная дата (`chrono::Local`), паритет CLI/GUI.
+- Android `StatusRepository.refresh` возвращает `{updated, failed, errors}`, экран истории показывает ошибки сети/ключа/парсинга.
+- Предупреждение бюджета 80/100 считается по округлённому проценту.
+- Отчёты: подпись про график баланса, «Валюта счёта» и базовые суммы; Tauri `transactions_set_category` → `categoryId`.
+- Outbox: `outbox_hash` + перепубликация при изменении items (не только статуса батча), промежуточная публикация после OCR.
+- Android `retry_queue` → «Повтор»; `period_bounds` без произвольного диапазона года.
+
+### Verified
+- Rust: `cargo fmt`; `cargo clippy --workspace --all-targets -D warnings` — 0; `cargo test --workspace` — **144/144**.
+- GUI: `npm run build` (vue-tsc strict + vite) — OK; `cargo check -p finance-gui` — OK.
+- Android: `assembleDebug`/`assembleDebugAndroidTest` — OK; `testDebugUnitTest` — 6/6; `connectedDebugAndroidTest` — **41/41** (28 старых + 13 новых).
+- CLI e2e (local-folder): бюджеты 2000/1500 → 133% + warning 100, общий 10000 (20%); отчёт income 50000/expense 2000/net 48000, 31 день, баланс 60000→58000; .xlsx открыт openpyxl (4 строки × 11 колонок); outbox опубликовал categories/rules, импорт expense-батча → `cloud_deleted`, status JSON с transaction item; облако пусто.
+
+### Unverified
+- Живые WebDAV/S3 и чтение outbox на реальном облаке; GUI runtime в Tauri (сборка/mock); Android на реальном устройстве (эмулятор + тесты); Excel в Excel/LibreOffice (проверен openpyxl); устойчивость dHash к повторной съёмке.
+
 ## [0.6.0] - 2026-12-09 — Спринт 6
 
 Коммит: `0e319a8` (код + docs).

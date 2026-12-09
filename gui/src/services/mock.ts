@@ -1,18 +1,30 @@
 import type {
   AccountAddInput,
   AccountDto,
+  AccountTotal,
   AccountUpdateInput,
   BalancesDto,
+  BatchReport,
+  BudgetInput,
+  BudgetOverview,
+  BudgetProgress,
+  BudgetRow,
   CategoryAddInput,
   CategoryDto,
+  CategoryTotal,
   CategoryUpdateInput,
   CloudAddInput,
   CloudConfigRow,
   CloudProviderKind,
   CommitInput,
   CommitResultDto,
+  DailyPoint,
+  ImportBatchRow,
+  ImportRunDto,
+  MatchingConfig,
   NewRuleInput,
   NewTxn,
+  OutboxReport,
   PairDto,
   PayeeAddInput,
   PayeeDto,
@@ -22,6 +34,8 @@ import type {
   ReceiptDetailDto,
   ReceiptDto,
   ReceiptItemDto,
+  ReportFilter,
+  ReportSummary,
   RuleDto,
   TagDto,
   TransferInput,
@@ -45,6 +59,7 @@ interface MockDb {
   receipts: ReceiptDto[]
   receiptItems: ReceiptItemDto[]
   rules: RuleDto[]
+  budgets: BudgetRow[]
 }
 
 function newId(): string {
@@ -60,6 +75,60 @@ function today(): string {
 
 function normalizeName(name: string): string {
   return name.trim().replace(/\s+/g, ' ').toLowerCase()
+}
+
+function currentPeriod(): string {
+  return today().slice(0, 7)
+}
+
+interface PeriodBounds {
+  from: string
+  to: string
+}
+
+function periodBounds(period: string): PeriodBounds {
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(period)
+  if (match === null) {
+    throw new Error(`Некорректный период: ${period} (ожидается YYYY-MM)`)
+  }
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const lastDay = new Date(year, month, 0).getDate()
+  const monthText = String(month).padStart(2, '0')
+  return {
+    from: `${match[1]}-${monthText}-01`,
+    to: `${match[1]}-${monthText}-${String(lastDay).padStart(2, '0')}`,
+  }
+}
+
+function seedBudgets(db: MockDb): BudgetRow[] {
+  const period = currentPeriod()
+  const now = new Date().toISOString()
+  const groceries = db.categories.find(
+    (category) => category.kind === 'expense' && normalizeName(category.name) === 'продукты',
+  )
+  const rows: BudgetRow[] = []
+  if (groceries !== undefined) {
+    rows.push({
+      id: newId(),
+      category_id: groceries.id,
+      category_name: groceries.name,
+      limit_amount: 15000,
+      period,
+      created_at: now,
+      updated_at: null,
+    })
+  }
+  rows.push({
+    id: newId(),
+    category_id: null,
+    category_name: null,
+    limit_amount: 60000,
+    period,
+    created_at: now,
+    updated_at: null,
+  })
+  return rows
 }
 
 function seedDb(): MockDb {
@@ -328,7 +397,7 @@ function seedDb(): MockDb {
       tag_ids: [tagFood.id],
     },
   ]
-  return {
+  const db: MockDb = {
     accounts: [cash, card, usd],
     categories: [salary, food, groceries, transport],
     tags: [tagFood, tagRegular],
@@ -338,7 +407,10 @@ function seedDb(): MockDb {
     receipts,
     receiptItems,
     rules,
+    budgets: [],
   }
+  db.budgets = seedBudgets(db)
+  return db
 }
 
 function readDb(): MockDb {
@@ -364,11 +436,18 @@ function readDb(): MockDb {
   db.receipts ??= []
   db.receiptItems ??= []
   db.rules ??= []
+  const needsBudgetSeed = !Array.isArray((parsed as Partial<MockDb>).budgets)
+  if (needsBudgetSeed) {
+    db.budgets = seedBudgets(db)
+  }
   // Старые версии mock-БД хранили expense отрицательным; core — положительным.
   for (const txn of db.transactions) {
     if (txn.kind === 'expense') {
       txn.amount = Math.abs(txn.amount)
     }
+  }
+  if (needsBudgetSeed) {
+    writeDb(db)
   }
   return db
 }
@@ -502,6 +581,176 @@ function demoFx(db: MockDb, quote: string, base: string, date: string): number {
     return cached.rate
   }
   return DEMO_FX[quote] ?? 1
+}
+
+function categorySubtree(db: MockDb, rootId: string): Set<string> {
+  const ids = new Set<string>([rootId])
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const category of db.categories) {
+      if (
+        category.parent_id !== null &&
+        ids.has(category.parent_id) &&
+        !ids.has(category.id)
+      ) {
+        ids.add(category.id)
+        changed = true
+      }
+    }
+  }
+  return ids
+}
+
+// Core хранит expense положительным; знак появляется только в потоке баланса.
+function txnBaseSigned(db: MockDb, txn: TxnDto, base: string): number {
+  const rate = txn.fx_rate ?? demoFx(db, txn.currency, base, txn.date)
+  const signed = txn.kind === 'expense' ? -Math.abs(txn.amount) : txn.amount
+  return roundAmount(signed * rate, base)
+}
+
+function txnBaseAmount(db: MockDb, txn: TxnDto, base: string): number {
+  return Math.abs(txnBaseSigned(db, txn, base))
+}
+
+function listBudgets(db: MockDb, period: string | null): BudgetRow[] {
+  const rows = period === null ? db.budgets : db.budgets.filter((row) => row.period === period)
+  return rows
+    .map((row) => ({
+      ...row,
+      category_name:
+        row.category_id === null
+          ? null
+          : db.categories.find((category) => category.id === row.category_id)?.name ??
+            row.category_name,
+    }))
+    .sort((a, b) => {
+      if (a.period !== b.period) {
+        return b.period.localeCompare(a.period)
+      }
+      if ((a.category_id === null) !== (b.category_id === null)) {
+        return a.category_id === null ? -1 : 1
+      }
+      return (a.category_name ?? '').localeCompare(b.category_name ?? '')
+    })
+}
+
+function budgetSpent(
+  db: MockDb,
+  base: string,
+  categoryId: string | null,
+  from: string,
+  to: string,
+): number {
+  const subtree = categoryId === null ? null : categorySubtree(db, categoryId)
+  let total = 0
+  for (const txn of db.transactions) {
+    if (txn.kind !== 'expense' || txn.date < from || txn.date > to) {
+      continue
+    }
+    if (subtree !== null && (txn.category_id === null || !subtree.has(txn.category_id))) {
+      continue
+    }
+    total += txnBaseAmount(db, txn, base)
+  }
+  return roundAmount(total, base)
+}
+
+function validateBudgetInput(db: MockDb, input: BudgetInput): void {
+  periodBounds(input.period)
+  if (!Number.isFinite(input.limit_amount) || input.limit_amount <= 0) {
+    throw new Error('Лимит бюджета должен быть положительным конечным числом')
+  }
+  if (input.category_id !== null) {
+    const category = findCategory(db, input.category_id)
+    if (category.kind !== 'expense') {
+      throw new Error('Бюджет можно задать только для категории расходов')
+    }
+  }
+}
+
+function addDay(date: string): string {
+  const [year, month, day] = date.split('-').map(Number)
+  const next = new Date(Date.UTC(year, month - 1, day + 1))
+  return next.toISOString().slice(0, 10)
+}
+
+function assertIsoDate(value: string, label: string): void {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw new Error(`Некорректная дата ${label}: ${value} (ожидается YYYY-MM-DD)`)
+  }
+}
+
+/// Динамика баланса как в core: начальный остаток на `from` + операции до `from`,
+/// затем ежедневный кумулятив (категория/тег на баланс не влияют).
+function dailySeries(
+  db: MockDb,
+  base: string,
+  from: string,
+  to: string,
+  accountId: string | null,
+): DailyPoint[] {
+  const accounts =
+    accountId === null ? db.accounts : db.accounts.filter((account) => account.id === accountId)
+  let opening = 0
+  for (const account of accounts) {
+    opening += roundAmount(
+      account.initial_balance * demoFx(db, account.currency, base, from),
+      base,
+    )
+  }
+  for (const txn of db.transactions) {
+    if (txn.date >= from) {
+      continue
+    }
+    if (accountId !== null && txn.account_id !== accountId) {
+      continue
+    }
+    opening += txnBaseSigned(db, txn, base)
+  }
+  opening = roundAmount(opening, base)
+
+  const flows = new Map<string, { income: number; expense: number; delta: number }>()
+  for (const txn of db.transactions) {
+    if (txn.date < from || txn.date > to) {
+      continue
+    }
+    if (accountId !== null && txn.account_id !== accountId) {
+      continue
+    }
+    const entry = flows.get(txn.date) ?? { income: 0, expense: 0, delta: 0 }
+    const value = txnBaseAmount(db, txn, base)
+    if (txn.kind === 'income') {
+      entry.income += value
+      entry.delta += value
+    } else if (txn.kind === 'expense') {
+      entry.expense += value
+      entry.delta -= value
+    } else {
+      entry.delta += txnBaseSigned(db, txn, base)
+    }
+    flows.set(txn.date, entry)
+  }
+
+  const points: DailyPoint[] = []
+  let balance = opening
+  let cursor = from
+  while (cursor <= to) {
+    const flow = flows.get(cursor) ?? { income: 0, expense: 0, delta: 0 }
+    balance = roundAmount(balance + flow.delta, base)
+    points.push({
+      date: cursor,
+      income: roundAmount(flow.income, base),
+      expense: roundAmount(flow.expense, base),
+      balance,
+    })
+    const next = addDay(cursor)
+    if (next <= cursor) {
+      break
+    }
+    cursor = next
+  }
+  return points
 }
 
 // --- Облако (Спринт 2): конфиги только в памяти, токены не в localStorage ---
@@ -989,6 +1238,232 @@ export const mock = {
       base,
     )
     return { base_currency: base, total_base: total, accounts }
+  },
+
+  budgetsList(period: string | null = null): BudgetRow[] {
+    return listBudgets(readDb(), period)
+  },
+
+  budgetsOverview(period: string | null = null): BudgetOverview {
+    const target = period ?? currentPeriod()
+    const { from, to } = periodBounds(target)
+    const db = readDb()
+    const base = baseCurrency()
+    const rows = listBudgets(db, target)
+    const budgets: BudgetProgress[] = rows.map((budget) => {
+      const spent = budgetSpent(db, base, budget.category_id, from, to)
+      const percent = budget.limit_amount > 0 ? (spent / budget.limit_amount) * 100 : 0
+      const warning: BudgetProgress['warning'] =
+        percent >= 100 ? '100' : percent >= 80 ? '80' : null
+      return {
+        budget,
+        spent,
+        remaining: roundAmount(budget.limit_amount - spent, base),
+        percent: Math.round(percent * 100) / 100,
+        warning,
+      }
+    })
+    const totalLimit = roundAmount(
+      rows.reduce((sum, row) => sum + row.limit_amount, 0),
+      base,
+    )
+    return {
+      base_currency: base,
+      period: target,
+      total_limit: totalLimit,
+      total_spent: budgetSpent(db, base, null, from, to),
+      budgets,
+    }
+  },
+
+  budgetAdd(input: BudgetInput): BudgetRow {
+    const db = readDb()
+    validateBudgetInput(db, input)
+    if (db.budgets.some((row) => row.period === input.period && row.category_id === input.category_id)) {
+      throw new Error('Бюджет для этой категории и периода уже существует')
+    }
+    const category =
+      input.category_id === null ? null : findCategory(db, input.category_id)
+    const now = new Date().toISOString()
+    const row: BudgetRow = {
+      id: newId(),
+      category_id: input.category_id,
+      category_name: category === null ? null : category.name,
+      limit_amount: roundAmount(input.limit_amount, baseCurrency()),
+      period: input.period,
+      created_at: now,
+      updated_at: null,
+    }
+    db.budgets.push(row)
+    writeDb(db)
+    return { ...row }
+  },
+
+  budgetUpdate(id: string, input: BudgetInput): BudgetRow {
+    const db = readDb()
+    const row = db.budgets.find((item) => item.id === id)
+    if (row === undefined) {
+      throw new Error(`Бюджет не найден: ${id}`)
+    }
+    validateBudgetInput(db, input)
+    if (
+      db.budgets.some(
+        (item) =>
+          item.id !== id &&
+          item.period === input.period &&
+          item.category_id === input.category_id,
+      )
+    ) {
+      throw new Error('Бюджет для этой категории и периода уже существует')
+    }
+    const category =
+      input.category_id === null ? null : findCategory(db, input.category_id)
+    row.category_id = input.category_id
+    row.category_name = category === null ? null : category.name
+    row.limit_amount = roundAmount(input.limit_amount, baseCurrency())
+    row.period = input.period
+    row.updated_at = new Date().toISOString()
+    writeDb(db)
+    return { ...row }
+  },
+
+  budgetDelete(id: string): void {
+    const db = readDb()
+    if (!db.budgets.some((row) => row.id === id)) {
+      throw new Error(`Бюджет не найден: ${id}`)
+    }
+    db.budgets = db.budgets.filter((row) => row.id !== id)
+    writeDb(db)
+  },
+
+  reportsSummary(filter: ReportFilter): ReportSummary {
+    const db = readDb()
+    const base = baseCurrency()
+    const todayValue = today()
+    const from = filter.from ?? `${todayValue.slice(0, 7)}-01`
+    const to = filter.to ?? todayValue
+    assertIsoDate(from, 'начала периода')
+    assertIsoDate(to, 'окончания периода')
+    if (to < from) {
+      throw new Error(`Дата начала ${from} позже даты окончания ${to}`)
+    }
+    if (filter.account_id !== null) {
+      findAccount(db, filter.account_id)
+    }
+    const categoryIds =
+      filter.category_id === null ? null : categorySubtree(db, filter.category_id)
+    let tagName: string | null = null
+    if (filter.tag_id !== null) {
+      const tag = db.tags.find((item) => item.id === filter.tag_id)
+      if (tag === undefined) {
+        throw new Error(`Тег не найден: ${filter.tag_id}`)
+      }
+      tagName = tag.name
+    }
+
+    const matched = db.transactions.filter((txn) => {
+      if (txn.date < from || txn.date > to) return false
+      if (filter.account_id !== null && txn.account_id !== filter.account_id) return false
+      if (
+        categoryIds !== null &&
+        (txn.category_id === null || !categoryIds.has(txn.category_id))
+      ) {
+        return false
+      }
+      if (tagName !== null && !txn.tags.includes(tagName)) return false
+      return true
+    })
+
+    let income = 0
+    let expense = 0
+    const categoryMap = new Map<string, CategoryTotal>()
+    const accountMap = new Map<string, AccountTotal>()
+    for (const txn of matched) {
+      const amount = txnBaseAmount(db, txn, base)
+      const account = accountMap.get(txn.account_id) ?? {
+        account_id: txn.account_id,
+        name: txn.account_name,
+        currency: txn.currency,
+        income: 0,
+        expense: 0,
+        net: 0,
+      }
+      if (txn.kind === 'income') {
+        income += amount
+        account.income += amount
+        account.net += amount
+      } else if (txn.kind === 'expense') {
+        expense += amount
+        account.expense += amount
+        account.net -= amount
+      }
+      accountMap.set(txn.account_id, account)
+      if (txn.kind !== 'income' && txn.kind !== 'expense') {
+        continue
+      }
+      const key = `${txn.category_id ?? ''}|${txn.kind}`
+      const category = categoryMap.get(key) ?? {
+        category_id: txn.category_id,
+        name: txn.category_name ?? 'Без категории',
+        kind: txn.kind,
+        total: 0,
+      }
+      category.total += amount
+      categoryMap.set(key, category)
+    }
+
+    const byCategory = [...categoryMap.values()]
+      .map((row) => ({ ...row, total: roundAmount(row.total, base) }))
+      .sort((a, b) => b.total - a.total)
+    const byAccount = [...accountMap.values()]
+      .map((row) => ({
+        ...row,
+        income: roundAmount(row.income, base),
+        expense: roundAmount(row.expense, base),
+        net: roundAmount(row.net, base),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name))
+    const daily = dailySeries(db, base, from, to, filter.account_id)
+    return {
+      from,
+      to,
+      base_currency: base,
+      income: roundAmount(income, base),
+      expense: roundAmount(expense, base),
+      net: roundAmount(income - expense, base),
+      by_category: byCategory,
+      by_account: byAccount,
+      daily,
+    }
+  },
+
+  exportXlsx(_filter: TxnFilter): string {
+    return ''
+  },
+
+  matchingConfig(): MatchingConfig {
+    return {
+      amount_tolerance: 0.01,
+      fuzzy_threshold: 0.85,
+      phash_distance: 8,
+      auto_commit: true,
+    }
+  },
+
+  importBatches(): ImportBatchRow[] {
+    return []
+  },
+
+  importRun(): ImportRunDto {
+    throw new Error('Импорт недоступен в demo-режиме: облако не настроено')
+  },
+
+  importFinalize(): BatchReport[] {
+    return []
+  },
+
+  outboxPublish(): OutboxReport {
+    throw new Error('Публикация outbox недоступна в demo-режиме: облако не настроено')
   },
 
   cloudList(): CloudConfigRow[] {

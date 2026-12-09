@@ -5,7 +5,8 @@ use finance_core::matching::commit::{self as receipt_commit, CommitInput, SplitI
 use finance_core::matching::rules::{self as matching_rules, NewRule};
 use finance_core::ocr::{self, receipts, OcrConfig};
 use finance_core::{
-    accounts, categories, cloud, export, matching, payees, rates, tags, transactions,
+    accounts, budgets, categories, cloud, export, matching, outbox, payees, rates, reports, tags,
+    transactions,
 };
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -141,6 +142,73 @@ enum Command {
         #[command(subcommand)]
         action: RulesAction,
     },
+    /// Бюджеты: лимиты по категориям и общий (FR-BUD-01/02)
+    Budgets {
+        #[command(subcommand)]
+        action: BudgetsAction,
+    },
+    /// Отчёты: метрики, категории, динамика баланса (FR-RPT-01..03)
+    Reports {
+        #[arg(long)]
+        from: Option<String>,
+        #[arg(long)]
+        to: Option<String>,
+        #[arg(long)]
+        account: Option<String>,
+        #[arg(long)]
+        category: Option<String>,
+        #[arg(long)]
+        tag: Option<String>,
+    },
+    /// Outbox для Android: categories.json/rules.json/status (FR-CLD-09)
+    Outbox {
+        #[command(subcommand)]
+        action: OutboxAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum BudgetsAction {
+    List {
+        #[arg(long)]
+        period: Option<String>,
+    },
+    /// Лимиты + факт + предупреждения 80/100
+    Overview {
+        #[arg(long)]
+        period: Option<String>,
+    },
+    Add {
+        #[arg(long)]
+        period: String,
+        #[arg(long)]
+        limit: f64,
+        /// Категория (иначе общий лимит на месяц)
+        #[arg(long)]
+        category: Option<String>,
+    },
+    Update {
+        id: String,
+        #[arg(long)]
+        period: String,
+        #[arg(long)]
+        limit: f64,
+        #[arg(long)]
+        category: Option<String>,
+    },
+    Delete {
+        id: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum OutboxAction {
+    /// Опубликовать всё: справочники + изменившиеся статусы
+    Publish,
+    /// Только categories.json/rules.json
+    Directories,
+    /// Только изменившиеся status/<batch_id>.json
+    Status,
 }
 
 #[derive(Subcommand)]
@@ -294,10 +362,11 @@ enum ConfigAction {
     Set { key: String, value: String },
 }
 
-/// Excel — Спринт 7 (DECISIONS §6); неизвестный формат clap отклоняет с exit 2.
+/// Excel — Спринт 7; неизвестный формат clap отклоняет с exit 2.
 #[derive(Clone, clap::ValueEnum)]
 enum ExportFormat {
     Csv,
+    Xlsx,
 }
 
 #[derive(Subcommand)]
@@ -550,6 +619,10 @@ struct ImportRun {
     matching: Option<matching::MatchReport>,
     #[serde(skip_serializing_if = "Option::is_none")]
     matching_error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    outbox: Option<outbox::OutboxReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    outbox_error: Option<String>,
 }
 
 /// Init/Config не требуют pool (ревью findings 16/28): household создаётся в init
@@ -868,7 +941,6 @@ async fn run(
             format,
             out,
         } => {
-            let ExportFormat::Csv = format;
             let filter = transactions::TxnFilter {
                 from,
                 to,
@@ -879,14 +951,30 @@ async fn run(
                 limit: None,
                 offset: None,
             };
-            let csv = export::transactions_csv(&pool, &base, &filter).await?;
-            match out {
-                Some(path) => {
-                    // BOM для кириллицы в Excel Windows (паритет с GUI-экспортом)
-                    std::fs::write(&path, format!("\u{FEFF}{csv}"))?;
+            match format {
+                ExportFormat::Csv => {
+                    let csv = export::transactions_csv(&pool, &base, &filter).await?;
+                    match out {
+                        Some(path) => {
+                            // BOM для кириллицы в Excel Windows (паритет с GUI-экспортом)
+                            std::fs::write(&path, format!("\u{FEFF}{csv}"))?;
+                            println!("written: {}", path.display());
+                        }
+                        None => print!("{csv}"),
+                    }
+                }
+                ExportFormat::Xlsx => {
+                    let bytes = export::transactions_xlsx(&pool, &base, &filter).await?;
+                    let Some(path) = out else {
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::InvalidInput,
+                            "--out <file.xlsx> is required for --format xlsx",
+                        )
+                        .into());
+                    };
+                    std::fs::write(&path, bytes)?;
                     println!("written: {}", path.display());
                 }
-                None => print!("{csv}"),
             }
         }
         Command::Balances { date } => {
@@ -946,6 +1034,11 @@ async fn run(
                 } else {
                     (None, None)
                 };
+                // Промежуточная публикация после OCR: Android видит
+                // recognized/needs_review до матчинга.
+                if run_ocr {
+                    let _ = outbox::publish_changed_statuses(&pool, provider.as_ref(), 500).await;
+                }
                 let (match_report, match_error) = if run_ocr {
                     match matching::run_pending(
                         &pool,
@@ -962,12 +1055,21 @@ async fn run(
                 } else {
                     (None, None)
                 };
+                // Outbox публикуется после каждого прохода: Android видит
+                // загружено/распознано/проверка/проведено/удалено (FR-CLD-09).
+                let (outbox_report, outbox_error) =
+                    match outbox::publish_all(&pool, provider.as_ref()).await {
+                        Ok(report) => (Some(report), None),
+                        Err(error) => (None, Some(error.to_string())),
+                    };
                 let run = ImportRun {
                     report,
                     ocr: ocr_report,
                     ocr_error,
                     matching: match_report,
                     matching_error: match_error,
+                    outbox: outbox_report,
+                    outbox_error,
                 };
                 if headless {
                     println!("{}", serde_json::to_string(&run)?);
@@ -987,6 +1089,9 @@ async fn run(
             }
             ReceiptsAction::Ocr { limit } => {
                 let report = receipts::process_pending(&pool, &config, limit).await?;
+                if let Some(provider) = cloud::optional_provider(&pool, &config).await {
+                    let _ = outbox::publish_changed_statuses(&pool, provider.as_ref(), 500).await;
+                }
                 print_json(&report)?;
             }
             ReceiptsAction::Match { limit, no_delete } => {
@@ -998,6 +1103,9 @@ async fn run(
                 let report =
                     matching::run_pending(&pool, &config, data_dir, provider.as_deref(), limit)
                         .await?;
+                if let Some(provider) = provider.as_deref() {
+                    let _ = outbox::publish_all(&pool, provider).await;
+                }
                 print_json(&report)?;
             }
             ReceiptsAction::Review { id } => {
@@ -1046,6 +1154,9 @@ async fn run(
                 let result =
                     receipt_commit::commit(&pool, &config, data_dir, provider.as_deref(), &input)
                         .await?;
+                if let Some(provider) = provider.as_deref() {
+                    let _ = outbox::publish_all(&pool, provider).await;
+                }
                 print_json(&result)?;
             }
             ReceiptsAction::Reject { id, no_delete } => {
@@ -1057,6 +1168,9 @@ async fn run(
                 let result =
                     receipt_commit::reject(&pool, &config, data_dir, provider.as_deref(), &id)
                         .await?;
+                if let Some(provider) = provider.as_deref() {
+                    let _ = outbox::publish_all(&pool, provider).await;
+                }
                 print_json(&result)?;
             }
             ReceiptsAction::Link {
@@ -1078,6 +1192,9 @@ async fn run(
                     &transaction,
                 )
                 .await?;
+                if let Some(provider) = provider.as_deref() {
+                    let _ = outbox::publish_all(&pool, provider).await;
+                }
                 print_json(&result)?;
             }
         },
@@ -1107,6 +1224,79 @@ async fn run(
                 println!("ok");
             }
         },
+        Command::Budgets { action } => match action {
+            BudgetsAction::List { period } => {
+                print_json(&budgets::list(&pool, period.as_deref()).await?)?
+            }
+            BudgetsAction::Overview { period } => {
+                let period = period.unwrap_or_else(budgets::current_period);
+                print_json(&budgets::overview(&pool, &base, &period).await?)?
+            }
+            BudgetsAction::Add {
+                period,
+                limit,
+                category,
+            } => {
+                let input = budgets::BudgetInput {
+                    category_id: category,
+                    limit_amount: limit,
+                    period,
+                };
+                print_json(&budgets::add(&pool, &base, &input).await?)?
+            }
+            BudgetsAction::Update {
+                id,
+                period,
+                limit,
+                category,
+            } => {
+                let input = budgets::BudgetInput {
+                    category_id: category,
+                    limit_amount: limit,
+                    period,
+                };
+                print_json(&budgets::update(&pool, &base, &id, &input).await?)?
+            }
+            BudgetsAction::Delete { id } => {
+                budgets::delete(&pool, &id).await?;
+                println!("ok");
+            }
+        },
+        Command::Reports {
+            from,
+            to,
+            account,
+            category,
+            tag,
+        } => {
+            let filter = reports::ReportFilter {
+                from,
+                to,
+                account_id: account,
+                category_id: category,
+                tag_id: tag,
+            };
+            print_json(&reports::summary(&pool, &base, &filter).await?)?
+        }
+        Command::Outbox { action } => {
+            let provider = cloud::optional_provider(&pool, &config)
+                .await
+                .ok_or_else(|| {
+                    finance_core::cloud::CloudError::ConfigSelection(
+                        "no cloud config: run `finance cloud add` first".to_string(),
+                    )
+                })?;
+            let report = match action {
+                OutboxAction::Publish => outbox::publish_all(&pool, provider.as_ref()).await?,
+                OutboxAction::Directories => {
+                    outbox::publish_directories(&pool, provider.as_ref()).await?
+                }
+                OutboxAction::Status => {
+                    outbox::publish_changed_statuses(&pool, provider.as_ref(), 500).await
+                }
+            };
+            print_json(&report)?;
+        }
         Command::Cloud { action } => match action {
             CloudAction::Add {
                 provider,

@@ -305,3 +305,44 @@ Unverified С6: живые WebDAV/S3 (нет endpoint'ов); GUI-операци�
 Верификация после фиксов: `cargo fmt`; `cargo clippy --workspace --all-targets -D warnings` — 0; `cargo test --workspace` — **133/133**; `npm run build` (vue-tsc strict + vite) — OK; CLI e2e (local-folder + Tesseract/PyO3) — авто-коммит по правилу, `new_item`, ручной коммит+правило, `duplicate`, все батчи `cloud_deleted`, облако пусто.
 
 Unverified после фиксов: те же живые WebDAV/S3, GUI runtime, реальные фото/dHash, Android-батчи, outbox С7.
+
+## 21. Спринт 7 — бюджеты, отчёты, Excel, outbox, Android-статусы (2026-12-09)
+
+Решения пользователя (вопросы заданы перед реализацией):
+- **Бюджеты:** лимиты по категориям **и** общий месячный лимит (FR-BUD-01/02).
+- **Excel:** `rust_xlsxwriter 0.105`, FR-EXP-01 закрывается полностью.
+- **Outbox:** публиковать автоматически на каждом переходе (best-effort), плюс явная CLI-команда.
+- **Android:** чтение статусов + экран истории чеков (FR-AND-04).
+- **GUI:** включить лёгкий экран импорта/батчей.
+
+Технические решения:
+- **Миграция `0007_budgets_outbox.sql`:** `budgets.created_at/updated_at`, частичные UNIQUE-индексы `(category_id, period)` и `(period)` для общего лимита; `import_batches.outbox_status/outbox_published_at`; `outbox_state(key,value,updated_at)` для хэшей справочников.
+- **Бюджеты:** `period` строго `YYYY-MM` (7 символов), границы месяца включительно; лимиты хранятся в базовой валюте (`money::round_amount`); один лимит на категорию в периоде и один общий. Прогресс: категория включает всё поддерево (`WITH RECURSIVE`), общий — все расходы периода; конвертация каждой транзакции по `fx_rate` на дату, агрегат — `round_sum`. `warning` = `"80"`/`"100"`; `total_spent` считается один раз по общему факту, `total_limit` — сумма всех лимитов периода.
+- **Отчёты:** `ReportFilter {from,to,account_id,category_id,tag_id}`; по умолчанию текущий локальный месяц (`chrono::Local`). Метрики доход/расход/сальдо, `by_category` (включая доходные категории; pie в GUI — только расход), `by_account` (income/expense/net, переводы исключены; суммы в базовой валюте, валюта счёта — справочно), `daily` — 31/30 точек: начальный остаток = initial счетов по курсу на `from` + операции до `from`, далее ежедневный кумулятив с учётом переводов (signed). Фильтр категории включает поддерево; фильтры категории/тега не влияют на график баланса (это поток, не остаток) — подпись в GUI.
+- **Excel (FR-EXP-01):** `export::transactions_xlsx` — те же 11 колонок, что CSV; заголовок bold, ширины, денежный формат, freeze panes, autofilter; строки пишутся `write_string` (не формулы — formula injection невозможен). CLI: `finance export --format xlsx --out <file>` (без `--out` — ошибка использования); GUI: base64 + скачивание blob. CSV остаётся.
+- **Outbox (FR-CLD-09):** пути `<root>/home-finance/outbox/{categories.json,rules.json,status/<batch_id>.json}`; запись через `CloudProvider` (значит WebDAV/S3 — HFE1, local — по флагу). `status` — контракт §7.4 + аддитивные `kind`/`receipt_id`/`error`; items = чеки батча (client_tx_id = receipt_id для фото) + импортированные транзакции без чека (`kind=transaction`, status `committed`). `categories.json`/`rules.json` — контракт §7.5 + аддитивные `tag_ids`/`created_from` у правил. Идемпотентность: `outbox_hash` (sha256 JSON статуса) и `outbox_state` (хэш данных справочников без `updated_at`); перепубликация также при изменении items (`matched_at/updated_at` чека или новая транзакция позже `outbox_published_at`). Публикация best-effort: после прохода `finance import` (включая промежуточную публикацию после OCR), после `receipts match/commit/reject/link` (CLI и GUI), после GUI-команд импорта; ошибка публикации не ломает импорт/матчинг (отчёт `outbox_error`).
+- **Android:** `CloudClient.get` (local/WebDAV), `EncryptedCloudClient.get` → HFE1 decrypt; статусы читаются из `outbox/status/<batch_id>.json`, кэш в Room (`batch_statuses`, миграция v2→v3), экран «Мои чеки» со статусами на русском и кнопкой обновления; неизвестный статус показывается как есть.
+- **GUI:** экраны «Бюджеты» (прогресс-бары 80/100), «Отчёты» (`chart.js` + PrimeVue Chart: pie расходов, line баланса), «Импорт» (батчи, запуск импорта без OCR, дочистка `committed`, публикация outbox); `matching_config` Tauri-команда — GUI-сплит использует `matching.amount_tolerance` (закрывает m5 §20). OCR в GUI недоступен (сборка без PyO3) — фото-батчи обрабатываются CLI и остаются `ocr_pending`.
+- **Транзакции/бюджеты в разных валютах:** лимиты не пересчитываются при смене базовой валюты (лимит хранится числом в базовой); при смене `general.base_currency` лимиты нужно пересоздать — известное ограничение MVP (документировано).
+
+Unverified С7: живые WebDAV/S3; GUI runtime (сборка/mock); Android на реальном устройстве/эмуляторе (сборка + тесты — по отчёту); повторная съёмка/dHash; outbox на реальном облаке с E2E; Excel открывается в Excel/LibreOffice (проверен openpyxl).
+
+## 22. Disposition финального ревью Спринта 7 (deepseek-v4-pro, 2026-12-09)
+
+Вердикт: **PASS WITH MINOR** (Blockers нет; 1 Major, 5 Minor, 4 Nit). Все замечания рассмотрены.
+
+- **M1 (Major, GUI-решения по чеку не публиковали outbox):** исправлено — `receipt_commit/receipt_reject/receipt_link` Tauri-команды после успеха вызывают `outbox::publish_all` best-effort (как CLI-аналоги); Android получает обновлённый статус без ручной кнопки.
+- **m1 (Minor, UTC vs локальные default-периоды):** исправлено — `budgets::current_period()` и default `from/to` отчётов используют `chrono::Local`; GUI и CLI согласованы.
+- **m2 (Minor, Android `refresh()` молча глотал ошибки):** исправлено — возвращается `StatusRefreshResult {updated, failed, errors}`, экран истории показывает число ошибок и первую причину; отсутствующий файл по-прежнему не ошибка.
+- **m3 (Minor, warning по неокруглённому проценту):** исправлено — процент округляется до 2 знаков до сравнения порогов 80/100.
+- **m4 (Minor, график баланса без пояснения):** исправлено — подпись под line-графиком: баланс учитывает все категории/переводы, фильтры категории/тега влияют только на карточки/таблицы.
+- **m5 (Minor, валюта счёта vs базовая в отчёте):** исправлено — колонка «Валюта счёта», суммы помечены как базовые (в `by_account` суммы в base, currency — справочно; §21).
+- **n1 (Nit, `client_tx_id=receipt_id` для фото):** принято — контракт §7.4 не несёт photo-client-id из Android; item-level сопоставление на Android по receipt_id невозможно, задокументировано в §21.
+- **n2 (Nit, произвольный диапазон года в `period_bounds`):** исправлено — диапазон года убран, валидируются формат/месяц и `NaiveDate`.
+- **n3 (Nit, `retry_queue` без подписи):** исправлено — «Повтор» в Android-экране истории.
+- **n4 (Nit/риск, `category_id` в Tauri invoke):** исправлено — `transactions_set_category` отправляет `categoryId` (camelCase по умолчанию Tauri v2); Tauri-runtime всё ещё unverified.
+- **Дополнительно (найдено при фиксах):** outbox перепубликует статус по `outbox_hash` и при изменении items (`matched_at/updated_at` чека или новая транзакция позже `outbox_published_at`), а не только при смене статуса батча; `finance import` публикует промежуточный статус после OCR; `finance receipts ocr` публикует изменившиеся статусы.
+
+Верификация после фиксов: `cargo fmt`; `cargo clippy --workspace --all-targets -D warnings` — 0; `cargo test --workspace` — **144/144**; `npm run build` (vue-tsc strict + vite) — OK; `cargo check -p finance-gui` — OK; Android `assembleDebug`/`assembleDebugAndroidTest` — OK, `testDebugUnitTest` 6/6, `connectedDebugAndroidTest` — **41/41**; CLI e2e local-folder (бюджеты/отчёты/xlsx/outbox/импорт) — PASS.
+
+Unverified после фиксов: те же живые WebDAV/S3 и outbox с E2E, GUI runtime в Tauri (включая имена аргументов invoke), Android на реальном устройстве, Excel в Excel/LibreOffice, смена базовой валюты при существующих лимитах, офлайн-курс для `daily_series`.

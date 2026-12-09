@@ -71,6 +71,21 @@ class WebDavClient(
         }
     }
 
+    override suspend fun get(path: String): ByteArray? = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url(url(path))
+            .get()
+            .withAuth()
+            .build()
+        client.newCall(request).execute().use { response ->
+            when {
+                response.isSuccessful -> response.body.bytes()
+                response.code == 404 -> null
+                else -> throw IOException("GET ${response.code} for ${url(path)}")
+            }
+        }
+    }
+
     companion object {
         /** Накопительные уровни пути: a → a/b → a/b/c (для одноуровневого MKCOL). */
         fun levels(path: String): List<String> {

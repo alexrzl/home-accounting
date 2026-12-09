@@ -28,6 +28,7 @@ base64.workspace = true
 sha2.workspace = true
 strsim.workspace = true
 regex.workspace = true
+rust_xlsxwriter.workspace = true
 pyo3 = { workspace = true, optional = true }
 
 [dev-dependencies]

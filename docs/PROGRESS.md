@@ -1,6 +1,6 @@
 # PROGRESS — Finance
 
-Обновлено: 2026-12-09 (Спринт 6: матчинг закрыт, ревью PASS WITH MINOR).
+Обновлено: 2026-12-09 (Спринт 7: бюджеты/отчёты/Excel/outbox/Android; финальное ревью — в работе).
 Источники истины: `docs/AI_SPEC.md` v2.1 (требования), `docs/DECISIONS.md` (согласованные решения и disposition ревью), `CHANGELOG.md` (история версий).
 
 ## Текущий статус (2026-12-09)
@@ -12,8 +12,9 @@
 | Спринт 4 (PC-импорт) | ✅ закрыт (v0.4.0): download/validate/dedup/state machine/2-phase delete/retry/headless CLI; Rust-тесты 84/84 |
 | Спринт 5 (OCR) | ✅ закрыт (v0.5.0): OpenCV preprocess, QR ФНС, Tesseract rus+eng, PyO3-worker, RecognizedReceipt; Rust 100/100, Python 9/9 |
 | Спринт 6 (матчинг) | ✅ закрыт (v0.6.0, `0e319a8`): дедуп QR/phash, fuzzy vs transactions/rules, статусы, авто-коммит, мастер «Новая позиция», обучение правилам, GUI-экран «Чеки»; Rust **133/133** |
-| Спринты 7–8 | ⏸ не начаты (бюджеты/отчёты/outbox → packaging) |
-| Верификация | ✅ Rust: fmt / clippy -D warnings / test 133/133; GUI: vue-tsc strict + vite build; CLI e2e матчинга (local-folder + реальный OCR): авто-коммит, new_item, ручной коммит+правило, duplicate, cloud_deleted |
+| Спринт 7 (бюджеты/отчёты/outbox) | ✅ реализован (v0.7.0): бюджеты+общий лимит, отчёты/графики, Excel, outbox categories/rules/status, Android статусы+история, GUI-импорт; Rust **144/144**, Android **41/41** |
+| Спринт 8 | ⏸ не начат (packaging/updater/doctor/backup) |
+| Верификация | ✅ Rust: fmt / clippy -D warnings / test 144/144; GUI: vue-tsc strict + vite build; Android: assembleDebug + 41/41 instrumented + 6 JVM; CLI e2e: бюджеты/отчёты/xlsx/outbox/импорт |
 | Linux / CI | ✅ CI (windows+ubuntu) пройден 2026-12-07; job `ocr-python`; **Kubuntu 26.04 VM** (2026-12-09): fmt/clippy 0, `cargo test --workspace` 100/100 (С5), real OCR, Python 9/9, CLI e2e, Tauri build + Xvfb-старт ✅; CI С4/С5/С6 — после push |
 | Живые WebDAV/S3 | ❌ нет endpoint'ов — DoD «только шифротекст» проверен лишь на local-folder |
 | Окружение С3 | ✅ Android SDK (platform 37.1, build-tools 37, cmdline-tools), `JAVA_HOME`=JDK 17, VirtualBox 7.2.22 |
@@ -29,7 +30,7 @@
 - [x] **Спринт 4** — PC-импорт: download, validation, dedup, state machine, двухфазное удаление, retry, headless CLI. v0.4.0. DoD: идемпотентность ✅, двухфазное удаление ✅ (в т.ч. инъекция сбоя удаления), headless CLI ✅; фото-батчи — `ocr_pending` до Спринта 5. Коммит: `afc4b49`.
 - [x] **Спринт 5** — Python OCR через PyO3: OpenCV preprocess, QR ФНС, Tesseract rus+eng, парсинг, confidence, worker. v0.5.0. DoD: RecognizedReceipt §7.3 ✅ (аддитивные поля), QR даёт сумму/дату/ключ ✅, worker `spawn_blocking` не блокирует реактор ✅; фото-батчи после OCR → `recognized`/`needs_review`, удаление из облака — после матчинга С6. Коммит: `fdc4698`.
 - [x] **Спринт 6** — матчинг: дедуп QR/phash/fallback, fuzzy vs transactions/rules, статусы, авто-коммит, мастер «Новая позиция» (расход/доход/сплит/перевод/ручной ввод), обучение правилам, traceability `transactions.receipt_id/receipt_item_id`, завершение батча и удаление из облака; GUI-экран «Чеки». v0.6.0. DoD: тесты дедуп/матчинг ✅, new_item wizard ✅ (core+CLI+GUI), traceability ✅.
-- [ ] **Спринт 7** — бюджеты/отчёты, outbox (categories/rules/status), статусы Android, полировка UI, Excel-экспорт (FR-EXP-01).
+- [x] **Спринт 7** — бюджеты (категории+общий лимит, 80/100), отчёты/графики, Excel (.xlsx), outbox (categories/rules/status), Android статусы+история чеков, GUI-экраны бюджетов/отчётов/импорта. v0.7.0. DoD: прогресс-бары 80/100 ✅, графики ✅, Android видит статусы ✅.
 - [ ] **Спринт 8** — packaging: NSIS+WebView2 offline, deb/AppImage, updater mirrors+signature, xtask release, doctor, backup, Android APK-канал.
 
 Оговорки к закрытым фазам: Linux-сборка подтверждена CI (ubuntu-latest, 2026-12-07); VM-smoke (deb/AppImage) — Спринт 8. UI-операции в Tauri-режиме не автоматизированы (проверен только старт приложения).
@@ -51,34 +52,36 @@
 - **Ревью Спринта 4:** см. `docs/DECISIONS.md` §16 (disposition deepseek-v4-pro).
 - **Ревью Спринта 5 (deepseek-v4-pro):** PASS WITH MINOR → исправлены F1–F10 (приоритет итога, маскирование QR, qr_mismatch→review, лимит OCR-попыток, валидация контракта/env, CI-тест PyO3, покрытие тестами, `finance ocr` до init); F11–F13 приняты — см. `docs/DECISIONS.md` §18.
 - **Ревью Спринта 6 (deepseek-v4-pro):** PASS WITH MINOR → исправлены M1 (fallback-дедуп без подтверждения фото → `needs_review`), m2 (категории в SQL-транзакции), m3 (`link_existing` только expense), m4 (повторная проверка статуса/matched_at), n8 (transaction_id дубликатов), n12 (сохранение времени `purchased_at`), n11 (счётчик 133/133); m5–m6, n7, n9–n10 приняты — см. `docs/DECISIONS.md` §20.
-- **Верификация (выполнена и подтверждена выводом):** Windows — cargo fmt/clippy -D warnings/test **133/133**/build --workspace; GUI `npm run build` (vue-tsc strict + vite); Python pytest **9/9**, ruff 0, mypy 0; реальный PyO3-OCR-тест (`FINANCE_OCR_TEST=1`); CLI e2e импорта+OCR+матчинга (local-folder, синтетические чеки, Tesseract/PyO3): OCR 0.9507 → авто-коммит по правилу + `cloud_deleted`, чек без правила → `new_item`, ручной коммит + созданное правило → следующий чек авто-коммитится, повтор фото → `duplicate`, облако пусто; CLI e2e импорта С4; browser-smoke; старт Tauri-приложения; Android `assembleDebug`. **Linux (Kubuntu 26.04 VM, С5):** fmt/clippy 0, `cargo test --workspace` 100/100, real PyO3 OCR, Python 9/9, CLI import+OCR (0.9507), `npm ci/build`, `cargo build -p finance-gui`, Xvfb/dbus-старт GUI — см. `docs/LINUX_VM.md`.
+- **Ревью Спринта 7 (deepseek-v4-pro):** PASS WITH MINOR → исправлены M1 (GUI-решения публикуют outbox), m1 (локальные default-периоды), m2 (Android refresh ошибок), m3 (округление warning), m4 (подпись графика), m5 (валюта счёта/базовые суммы), n2 (диапазон года), n3 (`retry_queue`), n4 (`categoryId` в Tauri); n1 принят; дополнительно `outbox_hash`/перепубликация items и промежуточная публикация после OCR — см. `docs/DECISIONS.md` §22.
+- **Верификация С7 (выполнена и подтверждена выводом):** Rust — cargo fmt/clippy -D warnings/test **144/144**; GUI — `npm run build` (vue-tsc strict + vite), `cargo check -p finance-gui`; Android — `assembleDebug`/`assembleDebugAndroidTest`, `testDebugUnitTest` 6/6, `connectedDebugAndroidTest` **41/41** (28 старых + 13 новых); CLI e2e local-folder: бюджеты 2000/1500 → 133% + warning 100, общий 10000 (20%), отчёт income 50000/expense 2000/net 48000 (31 день, баланс 60000→58000), .xlsx открыт openpyxl (4×11), outbox categories/rules + status после импорта expense-батча (`cloud_deleted`), облако пусто. Ранее: CLI e2e С6 (OCR 0.9507, авто-коммит/new_item/duplicate), Android 28/28, Python 9/9, Linux VM (С5) — см. `docs/LINUX_VM.md`.
 - **Окружение:** rustup 1.100.1 (per-user), MSVC 14.52.37025 + Windows SDK 10.0.26100.0, Node 26.13/npm 10.9, WebView2 158, Python 3.13 (py -3.13), git identity; **Android SDK** `C:\Users\Orphen\AppData\Local\Android\Sdk` (platform 37.1, build-tools 37.0.0, cmdline-tools 17093898, AVD `Medium_Phone_API_37.0`), **JDK 17** + `JAVA_HOME` исправлен, **VirtualBox 7.2.22**.
 
 ## В работе / открытые хвосты
 
-- Спринты 0–6 закрыты; Спринт 7 (бюджеты/отчёты/outbox) не начат. Ветка `main`, origin `alexrzl/home-accounting`.
+- Спринты 0–7 закрыты; Спринт 8 (packaging/updater/doctor/backup) не начат. Ветка `main`, origin `alexrzl/home-accounting`.
 - **Спринт 2/4/5/6 unverified:** живые WebDAV (Яндекс.Диск/Nextcloud/Mail.ru) и S3/MinIO — нет endpoint'ов; Linux keyring; `finance import` на реальном WebDAV/S3, watch под нагрузкой; реальные фото чеков и качество Tesseract rus+eng; Linux runtime PyO3 (CI-job `ocr-python` добавлен, локально не запускался); GUI-операции в Tauri-режиме и визуальный smoke экрана «Чеки» (проверены сборка и mock-логика).
 - **OCR-обработанные фото:** батчи после OCR — `recognized`/`needs_review`; после матчинга/ручного коммита/отклонения терминальный батч уходит `committed→cloud_deleted` через `import::finalize_committed`. Если облако недоступно — батч остаётся `committed` и дочищается следующим `finance import`.
 - **Матчинг-хвосты:** GUI-матчинг запускается вручную через `finance import`/`receipts match` (фоновый watcher в GUI — С7); outbox `status/<batch_id>.json`/`rules.json` для Android — С7; phash-дубликаты проверены на синтетике (реальная повторная съёмка — unverified); правила не пересчитываются ретроспективно (чек, уже ставший `new_item`, нужно провести вручную).
 - **OCR-хвосты:** GUI-OCR не подключён (`finance-gui` собирается без PyO3; включение — С7/S8 после упаковки Python); упаковка Python/Tesseract/`tessdata` в инсталлятор — С8; `ocr_failed` ограничен `MAX_OCR_ATTEMPTS=3` (после — needs_review/ручной разбор); `finance-core` feature `ocr` включён у CLI, `cargo build --workspace` линкует PyO3 через CLI.
 - **Дата из Android:** фикс M1 — `date = LocalDate.now()` (локальный день), `created_at = Instant`; PC принимает date-only и offset-aware RFC3339. Старые строки очереди, уже загруженные с UTC-датой, могут быть на день раньше — ретроспективно не исправляются.
 - **Hardening §12 Спринта 2:** санитизация `..`/`\` в webdav/s3 путях, WebDAV percent-encoded/absolute href, диагностика S3 get/put, валидация формата токенов — реализовано в С4 (`validate_path`, `validate_entry_name`, `validate_token`), см. `docs/DECISIONS.md` §15; живая проверка — на первом endpoint.
-- **Linux-контур:** CI (windows+ubuntu) пройден 2026-12-07; добавлена job `ocr-python` (Tesseract+rus, ruff/mypy/pytest); CI С4/С5/С6 — после push. **Kubuntu 26.04 VM** настроена (SSH 2222, Rust/Node/Python/Tesseract/WebKitGTK, диск 50 ГБ) и проверена: fmt/clippy 0, `cargo test --workspace` 100/100 (С5), real PyO3 OCR, CLI import+OCR, `npm ci/build`, Tauri build + Xvfb-старт; см. `docs/LINUX_VM.md`. VM-smoke deb/AppImage — Спринт 8; Hyper-V не отключать.
+- **Linux-контур:** CI (windows+ubuntu) пройден 2026-12-07; добавлена job `ocr-python` (Tesseract+rus, ruff/mypy/pytest); CI С4–С7 — после push. **Kubuntu 26.04 VM** настроена (SSH 2222, Rust/Node/Python/Tesseract/WebKitGTK, диск 50 ГБ) и проверена: fmt/clippy 0, `cargo test --workspace` 100/100 (С5), real PyO3 OCR, CLI import+OCR, `npm ci/build`, Tauri build + Xvfb-старт; см. `docs/LINUX_VM.md`. VM-smoke deb/AppImage — Спринт 8; Hyper-V не отключать.
 - **Tauri runtime UI:** операции внутри окна не автоматизированы; ручная проверка или будущий e2e-инструмент. Файлы: `gui/src-tauri/src/lib.rs`, `gui/src/views/*`.
-- **Android runtime:** ✅ проверен на эмуляторе `Medium_Phone_API_37.0` (API 37): запуск, добавление позиции, persistence, CameraX, WorkManager upload (`SUCCESS`), QR-экран pairing, **ML Kit Document Scanner** (autocrop сработал, модуль GMS докачался, страница импортирована; 2 сессии → 2 файла), E2E `HFE1` в тестах; тесты **28/28**. Живое сканирование QR камерой эмулятора не автоматизировано (виртуальная сцена); многостраничный поток проверен UI-сессиями по одной странице.
-- **Excel-экспорт:** FR-EXP-01 закрыт частично (CSV); .xlsx — Спринт 7.
+- **Android runtime:** ✅ проверен на эмуляторе `Medium_Phone_API_37.0` (API 37): запуск, добавление позиции, persistence, CameraX, WorkManager upload (`SUCCESS`), QR-экран pairing, **ML Kit Document Scanner** (autocrop сработал, модуль GMS докачался, страница импортирована; 2 сессии → 2 файла), E2E `HFE1`; статусы батчей из outbox и экран «Мои чеки» (С7), тесты **41/41** (28 старых + 13 новых) + 6 JVM. Визуальная проверка экрана истории вручную не автоматизирована.
+- **Excel-экспорт:** FR-EXP-01 закрыт (CSV + .xlsx); проверен openpyxl, Excel/LibreOffice — unverified.
+- **Outbox-хвосты:** публикация best-effort после импорта/матчинга/ручных решений; на реальном WebDAV/S3 и с E2E не проверена (local-folder + unit-тесты). Outbox не пересчитывает ретроспективно старые батчи до миграции — первый `publish` разошлёт все изменившиеся статусы.
 - **Внешние остатки:** dev-server Vite на порту 5199 от завершённой frontend-сессии может быть ещё жив (порт 5173 занят посторонним Laravel-проектом — не трогать); мой сервер на 5200 остановлен.
-- **Промежуточные файлы вне репозитория:** `.qwen/tmp/smoke_s1.py` (e2e smoke CLI) — игнорируется git; при желании перенести в репозиторий как постоянный тест-скрипт (решение не принято).
+- **Промежуточные файлы вне репозитория:** `.qwen/tmp/{smoke_s1.py,s6_smoke.ps1,s7_smoke.ps1,make_receipt*.py}` (e2e smoke CLI) — игнорируются git; при желании перенести в репозиторий как постоянные тест-скрипты (решение не принято).
 
 ## Следующие шаги
 
-1. **Спринт 7:** бюджеты/отчёты (прогресс 80/100, графики, Excel-экспорт), outbox `categories.json`/`rules.json`/`status/<batch_id>.json`, статусы Android, экран импорта/статусов батчей, GUI-OCR после упаковки.
-2. Живые endpoint'ы WebDAV/S3 от пользователя → снять unverified Спринта 2/4/5/6.
-3. Финальное ревью С6 (deepseek-v4-pro) и закрывающий коммит.
-4. Спринт 8: упаковка Python/Tesseract, VirtualBox-гость для Linux smoke (deb/AppImage), NSIS offline-инсталлятор, updater mirrors/signature, doctor/backup.
+1. **Спринт 8 (packaging):** NSIS+WebView2 offline, Python/Tesseract в комплекте, deb/AppImage, updater mirrors+signature, `xtask release`, doctor, backup/restore, Android APK-канал.
+2. Живые endpoint'ы WebDAV/S3 от пользователя → снять unverified С2/С4/С5/С6/С7 (включая outbox и Android GET).
+3. Финальное ревью С7 (deepseek-v4-pro) и закрывающий коммит; push по запросу.
+4. GUI-OCR после упаковки Python (С8) — сейчас фото-батчи обрабатываются только CLI.
 
 ## Что закоммитить
 
-- **Дерево чистое:** Спринт 6 закрыт коммитом `0e319a8` (28 файлов, 6868 вставок; core/src/matching, миграция 0006, transactions/import/tags/config/cloud, CLI, GUI ReceiptsView + Tauri/mock/types, docs). Push не выполнялся — по запросу пользователя.
-- **Дерево чистое (С5):** Спринт 5 закрыт коммитом `fdc4698` (29 файлов; ocr/, core/src/ocr, migration 0005, config, CLI, CI, docs/CHANGELOG).
+- **Спринт 7:** незакоммиченные изменения — `core/src/{budgets,reports,outbox,export,lib,cli_logic}.rs`, миграция `0007_budgets_outbox.sql`, CLI (`budgets/reports/outbox/export xlsx`), GUI (3 экрана + chart.js + Tauri-команды), Android (GET/статусы/Room v3/история/тесты), `docs/{DECISIONS,PROGRESS}.md`, `CHANGELOG.md`, `Cargo.toml/Cargo.lock`. Push не выполняется — по запросу пользователя.
+- **Дерево чистое (С6):** Спринт 6 закрыт коммитом `0e319a8` (28 файлов, 6868 вставок).
 - История: `09cb3e0`, `132620f`, `208f24c`, `4865fef`, `ae47f56`, `a4a4fd7`, `63e1f46`, `668522e`, `e6f1ef6`, `3e29835`, `afc4b49`, `fdc4698`, `a321a0b`, `0e319a8` (ветка main, origin `alexrzl/home-accounting`).

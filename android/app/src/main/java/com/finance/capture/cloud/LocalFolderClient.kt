@@ -17,4 +17,9 @@ class LocalFolderClient(private val root: File) : CloudClient {
         target.parentFile?.mkdirs()
         target.writeBytes(data)
     }
+
+    override suspend fun get(path: String): ByteArray? {
+        val target = File(root, path)
+        return if (target.isFile) target.readBytes() else null
+    }
 }
