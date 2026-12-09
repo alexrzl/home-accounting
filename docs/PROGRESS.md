@@ -1,6 +1,6 @@
 # PROGRESS — Finance
 
-Обновлено: 2026-12-09 (Спринт 6: матчинг реализован; финальное ревью deepseek-v4-pro — в работе).
+Обновлено: 2026-12-09 (Спринт 6: матчинг закрыт, ревью PASS WITH MINOR).
 Источники истины: `docs/AI_SPEC.md` v2.1 (требования), `docs/DECISIONS.md` (согласованные решения и disposition ревью), `CHANGELOG.md` (история версий).
 
 ## Текущий статус (2026-12-09)
@@ -11,7 +11,7 @@
 | Спринт 3 (Android MVP) | ✅ закрыт; тесты 28/28 ✅ |
 | Спринт 4 (PC-импорт) | ✅ закрыт (v0.4.0): download/validate/dedup/state machine/2-phase delete/retry/headless CLI; Rust-тесты 84/84 |
 | Спринт 5 (OCR) | ✅ закрыт (v0.5.0): OpenCV preprocess, QR ФНС, Tesseract rus+eng, PyO3-worker, RecognizedReceipt; Rust 100/100, Python 9/9 |
-| Спринт 6 (матчинг) | ✅ реализован (v0.6.0): дедуп QR/phash, fuzzy vs transactions/rules, статусы, авто-коммит, мастер «Новая позиция», обучение правилам, GUI-экран «Чеки»; Rust **133/133** |
+| Спринт 6 (матчинг) | ✅ закрыт (v0.6.0, `0e319a8`): дедуп QR/phash, fuzzy vs transactions/rules, статусы, авто-коммит, мастер «Новая позиция», обучение правилам, GUI-экран «Чеки»; Rust **133/133** |
 | Спринты 7–8 | ⏸ не начаты (бюджеты/отчёты/outbox → packaging) |
 | Верификация | ✅ Rust: fmt / clippy -D warnings / test 133/133; GUI: vue-tsc strict + vite build; CLI e2e матчинга (local-folder + реальный OCR): авто-коммит, new_item, ручной коммит+правило, duplicate, cloud_deleted |
 | Linux / CI | ✅ CI (windows+ubuntu) пройден 2026-12-07; job `ocr-python`; **Kubuntu 26.04 VM** (2026-12-09): fmt/clippy 0, `cargo test --workspace` 100/100 (С5), real OCR, Python 9/9, CLI e2e, Tauri build + Xvfb-старт ✅; CI С4/С5/С6 — после push |
@@ -79,6 +79,6 @@
 
 ## Что закоммитить
 
-- **Спринт 6:** незакоммиченные изменения — `core/src/matching/`, миграция `0006_matching.sql`, `core/src/{config,cli_logic,cloud,import,lib,ocr/receipts,transactions}.rs`, `cli/src/main.rs`, GUI (`ReceiptsView.vue`, `lib.rs`, mock/types/backend/router/navigation), `Cargo.toml/Cargo.lock`, `docs/{DECISIONS,PROGRESS}.md`, `CHANGELOG.md`. Push не выполняется — по запросу пользователя.
+- **Дерево чистое:** Спринт 6 закрыт коммитом `0e319a8` (28 файлов, 6868 вставок; core/src/matching, миграция 0006, transactions/import/tags/config/cloud, CLI, GUI ReceiptsView + Tauri/mock/types, docs). Push не выполнялся — по запросу пользователя.
 - **Дерево чистое (С5):** Спринт 5 закрыт коммитом `fdc4698` (29 файлов; ocr/, core/src/ocr, migration 0005, config, CLI, CI, docs/CHANGELOG).
-- История: `09cb3e0`, `132620f`, `208f24c`, `4865fef`, `ae47f56`, `a4a4fd7`, `63e1f46`, `668522e`, `e6f1ef6`, `3e29835`, `afc4b49`, `fdc4698`, `a321a0b` (ветка main, origin `alexrzl/home-accounting`).
+- История: `09cb3e0`, `132620f`, `208f24c`, `4865fef`, `ae47f56`, `a4a4fd7`, `63e1f46`, `668522e`, `e6f1ef6`, `3e29835`, `afc4b49`, `fdc4698`, `a321a0b`, `0e319a8` (ветка main, origin `alexrzl/home-accounting`).
