@@ -1202,12 +1202,14 @@ dependencies = [
  "pyo3",
  "qrcode",
  "quick-xml 0.38.4",
+ "regex",
  "reqwest 0.12.28",
  "rust-s3",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "sqlx",
+ "strsim",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -1219,6 +1221,7 @@ dependencies = [
 name = "finance-gui"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "finance-core",
  "serde",
  "serde_json",

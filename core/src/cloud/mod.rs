@@ -544,6 +544,18 @@ pub async fn resolve_import_config(
     }
 }
 
+/// Best-effort провайдер для матчинга/GUI: `None`, если облако не настроено
+/// или секрет недоступен (батч останется `committed` и дочистится импортом).
+pub async fn optional_provider(
+    pool: &SqlitePool,
+    prefs: &Config,
+) -> Option<Box<dyn CloudProvider>> {
+    let resolved = resolve_import_config(pool, None, prefs.import.cloud_id.as_deref())
+        .await
+        .ok()?;
+    build_provider(&resolved, &KeyringStore, prefs).ok()
+}
+
 pub async fn test_config(
     pool: &SqlitePool,
     secrets: &dyn SecretStore,

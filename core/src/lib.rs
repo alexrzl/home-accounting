@@ -6,6 +6,7 @@ pub mod config;
 pub mod db;
 pub mod export;
 pub mod import;
+pub mod matching;
 pub mod money;
 pub mod ocr;
 pub mod payees;

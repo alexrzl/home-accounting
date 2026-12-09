@@ -1,4 +1,9 @@
+use base64::Engine as _;
 use finance_core::config::{self, Config};
+use finance_core::matching::commit::{CommitInput, CommitResult};
+use finance_core::matching::rules::{NewRule, RuleRow};
+use finance_core::matching::{self, ReceiptDetail};
+use finance_core::ocr::receipts;
 use finance_core::{accounts, categories, cloud, export, payees, rates, tags, transactions};
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
@@ -453,6 +458,130 @@ async fn cloud_pair(id: String, state: State<'_, AppState>) -> Result<PairDto, S
     })
 }
 
+fn current_prefs(state: &State<'_, AppState>) -> Result<Config, String> {
+    state
+        .config
+        .lock()
+        .map(|config| config.clone())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn receipts_list(
+    status: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Vec<receipts::ReceiptRow>, String> {
+    receipts::list(&state.pool, status.as_deref())
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn receipt_detail(id: String, state: State<'_, AppState>) -> Result<ReceiptDetail, String> {
+    let prefs = current_prefs(&state)?;
+    matching::detail(&state.pool, &prefs, &id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn receipt_commit(
+    input: CommitInput,
+    state: State<'_, AppState>,
+) -> Result<CommitResult, String> {
+    let prefs = current_prefs(&state)?;
+    let provider = cloud::optional_provider(&state.pool, &prefs).await;
+    matching::commit::commit(
+        &state.pool,
+        &prefs,
+        &state.data_dir,
+        provider.as_deref(),
+        &input,
+    )
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn receipt_reject(id: String, state: State<'_, AppState>) -> Result<CommitResult, String> {
+    let prefs = current_prefs(&state)?;
+    let provider = cloud::optional_provider(&state.pool, &prefs).await;
+    matching::commit::reject(
+        &state.pool,
+        &prefs,
+        &state.data_dir,
+        provider.as_deref(),
+        &id,
+    )
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn receipt_link(
+    id: String,
+    transaction_id: String,
+    state: State<'_, AppState>,
+) -> Result<CommitResult, String> {
+    let prefs = current_prefs(&state)?;
+    let provider = cloud::optional_provider(&state.pool, &prefs).await;
+    matching::commit::link_existing(
+        &state.pool,
+        &prefs,
+        &state.data_dir,
+        provider.as_deref(),
+        &id,
+        &transaction_id,
+    )
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Превью фото чека для мастера (FR-MAT-06): data-URI, лимит 12 МБ.
+#[tauri::command]
+async fn receipt_image(id: String, state: State<'_, AppState>) -> Result<Option<String>, String> {
+    let row = receipts::get(&state.pool, &id)
+        .await
+        .map_err(|e| e.to_string())?;
+    let Some(path) = row.image_path else {
+        return Ok(None);
+    };
+    let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+    if bytes.len() > 12 * 1024 * 1024 {
+        return Err("receipt image is too large for preview".to_string());
+    }
+    let mime = if path.to_ascii_lowercase().ends_with(".png") {
+        "image/png"
+    } else {
+        "image/jpeg"
+    };
+    Ok(Some(format!(
+        "data:{mime};base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    )))
+}
+
+#[tauri::command]
+async fn rules_list(state: State<'_, AppState>) -> Result<Vec<RuleRow>, String> {
+    matching::rules::list(&state.pool)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn rule_add(input: NewRule, state: State<'_, AppState>) -> Result<RuleRow, String> {
+    matching::rules::add(&state.pool, &input)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn rule_delete(id: String, state: State<'_, AppState>) -> Result<(), String> {
+    matching::rules::delete(&state.pool, &id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
@@ -507,7 +636,16 @@ pub fn run() {
             cloud_add,
             cloud_remove,
             cloud_test,
-            cloud_pair
+            cloud_pair,
+            receipts_list,
+            receipt_detail,
+            receipt_commit,
+            receipt_reject,
+            receipt_link,
+            receipt_image,
+            rules_list,
+            rule_add,
+            rule_delete
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

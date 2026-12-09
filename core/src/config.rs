@@ -59,16 +59,27 @@ impl Default for UpdateConfig {
     }
 }
 
+/// Настройки матчинга (Спринт 6, FR-MAT-01..05).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct MatchingConfig {
+    /// Допуск суммы при сопоставлении с транзакцией (решение 2026-12-04).
     pub amount_tolerance: f64,
+    /// Порог Jaro-Winkler для fuzzy-правил и продавца (0..=1).
+    pub fuzzy_threshold: f64,
+    /// Максимальное расстояние Хэмминга dHash (64 бита) для дубликата фото.
+    pub phash_distance: u32,
+    /// Авто-коммит по правилу при высокой уверенности OCR (FR-MAT-05).
+    pub auto_commit: bool,
 }
 
 impl Default for MatchingConfig {
     fn default() -> Self {
         Self {
             amount_tolerance: 0.01,
+            fuzzy_threshold: 0.85,
+            phash_distance: 8,
+            auto_commit: true,
         }
     }
 }
@@ -237,8 +248,29 @@ impl Config {
                     }
                 }
                 "FINANCE_MATCHING_AMOUNT_TOLERANCE" => {
+                    if let Ok(v) = value.parse::<f64>() {
+                        if v.is_finite() && (0.0..=1.0).contains(&v) {
+                            self.matching.amount_tolerance = v;
+                        }
+                    }
+                }
+                "FINANCE_MATCHING_FUZZY_THRESHOLD" => {
+                    if let Ok(v) = value.parse::<f64>() {
+                        if (0.0..=1.0).contains(&v) {
+                            self.matching.fuzzy_threshold = v;
+                        }
+                    }
+                }
+                "FINANCE_MATCHING_PHASH_DISTANCE" => {
+                    if let Ok(v) = value.parse::<u32>() {
+                        if v <= 64 {
+                            self.matching.phash_distance = v;
+                        }
+                    }
+                }
+                "FINANCE_MATCHING_AUTO_COMMIT" => {
                     if let Ok(v) = value.parse() {
-                        self.matching.amount_tolerance = v;
+                        self.matching.auto_commit = v;
                     }
                 }
                 "FINANCE_CLOUD_ENCRYPT" => {
@@ -335,6 +367,9 @@ impl Config {
             "update.github.repo" => Some("update.github.repo"),
             "update.vps.base_url" => Some("update.vps.base_url"),
             "matching.amount_tolerance" => Some("matching.amount_tolerance"),
+            "matching.fuzzy_threshold" => Some("matching.fuzzy_threshold"),
+            "matching.phash_distance" => Some("matching.phash_distance"),
+            "matching.auto_commit" => Some("matching.auto_commit"),
             "cloud.encrypt" => Some("cloud.encrypt"),
             "import.account_id" => Some("import.account_id"),
             "import.cloud_id" => Some("import.cloud_id"),
@@ -364,6 +399,9 @@ impl Config {
             "update.github.repo" => self.update.github.repo.clone(),
             "update.vps.base_url" => self.update.vps.base_url.clone(),
             "matching.amount_tolerance" => self.matching.amount_tolerance.to_string(),
+            "matching.fuzzy_threshold" => self.matching.fuzzy_threshold.to_string(),
+            "matching.phash_distance" => self.matching.phash_distance.to_string(),
+            "matching.auto_commit" => self.matching.auto_commit.to_string(),
             "cloud.encrypt" => self.cloud.encrypt.to_string(),
             "import.account_id" => self.import.account_id.clone().unwrap_or_default(),
             "import.cloud_id" => self.import.cloud_id.clone().unwrap_or_default(),
@@ -415,7 +453,28 @@ impl Config {
             "update.github.repo" => self.update.github.repo = value.to_string(),
             "update.vps.base_url" => self.update.vps.base_url = value.to_string(),
             "matching.amount_tolerance" => {
-                self.matching.amount_tolerance = value.parse().map_err(|_| invalid())?;
+                let parsed: f64 = value.parse().map_err(|_| invalid())?;
+                if !parsed.is_finite() || !(0.0..=1.0).contains(&parsed) {
+                    return Err(invalid());
+                }
+                self.matching.amount_tolerance = parsed;
+            }
+            "matching.fuzzy_threshold" => {
+                let parsed: f64 = value.parse().map_err(|_| invalid())?;
+                if !(0.0..=1.0).contains(&parsed) {
+                    return Err(invalid());
+                }
+                self.matching.fuzzy_threshold = parsed;
+            }
+            "matching.phash_distance" => {
+                let parsed: u32 = value.parse().map_err(|_| invalid())?;
+                if parsed > 64 {
+                    return Err(invalid());
+                }
+                self.matching.phash_distance = parsed;
+            }
+            "matching.auto_commit" => {
+                self.matching.auto_commit = value.parse().map_err(|_| invalid())?;
             }
             "cloud.encrypt" => self.cloud.encrypt = value.parse().map_err(|_| invalid())?,
             "import.account_id" => {
@@ -495,6 +554,9 @@ mod tests {
         assert!(!cfg.update.auto);
         assert_eq!(cfg.update.check_interval_hours, 24);
         assert_eq!(cfg.matching.amount_tolerance, 0.01);
+        assert_eq!(cfg.matching.fuzzy_threshold, 0.85);
+        assert_eq!(cfg.matching.phash_distance, 8);
+        assert!(cfg.matching.auto_commit);
         assert_eq!(cfg.import.interval_secs, 60);
         assert_eq!(cfg.import.max_attempts, 5);
         assert!(cfg.import.account_id.is_none());
@@ -608,6 +670,71 @@ mod tests {
         assert_eq!(cfg.import.cloud_id.as_deref(), Some("cloud-env"));
         assert_eq!(cfg.import.interval_secs, 90);
         assert_eq!(cfg.import.max_attempts, 7);
+    }
+
+    #[test]
+    fn matching_settings_roundtrip_and_guards() {
+        let mut cfg = Config::default();
+        cfg.set("matching.fuzzy_threshold", "0.9").unwrap();
+        cfg.set("matching.phash_distance", "4").unwrap();
+        cfg.set("matching.auto_commit", "false").unwrap();
+        assert_eq!(cfg.get("matching.fuzzy_threshold").unwrap(), "0.9");
+        assert_eq!(cfg.get("matching.phash_distance").unwrap(), "4");
+        assert_eq!(cfg.get("matching.auto_commit").unwrap(), "false");
+        assert_eq!(cfg.matching.phash_distance, 4);
+        assert!(!cfg.matching.auto_commit);
+        assert!(matches!(
+            cfg.set("matching.fuzzy_threshold", "1.5"),
+            Err(ConfigError::InvalidValue { .. })
+        ));
+        assert!(matches!(
+            cfg.set("matching.phash_distance", "65"),
+            Err(ConfigError::InvalidValue { .. })
+        ));
+        assert!(matches!(
+            cfg.set("matching.amount_tolerance", "-1"),
+            Err(ConfigError::InvalidValue { .. })
+        ));
+    }
+
+    #[test]
+    fn matching_env_invalid_values_are_ignored() {
+        let mut cfg = Config::default();
+        cfg.apply_env_from(
+            [
+                (
+                    "FINANCE_MATCHING_FUZZY_THRESHOLD".to_string(),
+                    "2.0".to_string(),
+                ),
+                (
+                    "FINANCE_MATCHING_PHASH_DISTANCE".to_string(),
+                    "99".to_string(),
+                ),
+                (
+                    "FINANCE_MATCHING_AMOUNT_TOLERANCE".to_string(),
+                    "-0.5".to_string(),
+                ),
+            ]
+            .into_iter(),
+        );
+        assert_eq!(cfg.matching.fuzzy_threshold, 0.85);
+        assert_eq!(cfg.matching.phash_distance, 8);
+        assert_eq!(cfg.matching.amount_tolerance, 0.01);
+        cfg.apply_env_from(
+            [
+                (
+                    "FINANCE_MATCHING_AUTO_COMMIT".to_string(),
+                    "false".to_string(),
+                ),
+                (
+                    "FINANCE_MATCHING_PHASH_DISTANCE".to_string(),
+                    "3".to_string(),
+                ),
+            ]
+            .into_iter(),
+        );
+        assert!(!cfg.matching.auto_commit);
+        assert_eq!(cfg.matching.phash_distance, 3);
     }
 
     #[test]

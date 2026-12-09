@@ -34,6 +34,8 @@ pub enum CoreError {
     Ocr(#[from] crate::ocr::OcrError),
     #[error(transparent)]
     Receipts(#[from] crate::ocr::receipts::ReceiptsError),
+    #[error(transparent)]
+    Matching(#[from] crate::matching::MatchError),
 }
 
 #[derive(Debug, Default, Clone)]

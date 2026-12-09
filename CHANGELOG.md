@@ -1,5 +1,33 @@
 # CHANGELOG — Finance
 
+## [0.6.0] - 2026-12-09 — Спринт 6
+
+Коммит: закрывающий коммит Спринта 6 (код + docs).
+
+### Added
+- `core/src/matching/` — дедуп чеков (QR `sha256(fn|i|fp)`, fallback `sha256(merchant|date|total)`, dHash-расстояние), fuzzy-матчинг с транзакциями (сумма ±допуск, дата ±3 дня, Jaro-Winkler продавца), правила (`fuzzy`/`regex`/`exact`, приоритет, теги), авто-коммит (FR-MAT-05), мастер «Новая позиция» (single/split/transfer/manual), связывание с существующей операцией, отклонение, обучение правилам.
+- Миграция `0006_matching.sql`: `receipts.dedup_key/duplicate_of/transaction_id/match_json/matched_at`, `matching_rule_tags`, индексы.
+- Конфиг `matching.{amount_tolerance,fuzzy_threshold,phash_distance,auto_commit}` + env `FINANCE_MATCHING_*`; `matching.amount_tolerance` получил валидацию 0..=1.
+- CLI: `finance receipts match|review|commit|reject|link`, алиас `manual` (ручной ввод при сбое OCR), `finance rules list|add|remove`; `finance import` автоматически запускает матчинг после OCR и возвращает `matching` в headless-отчёте.
+- `import::finalize_committed` — двухфазное удаление батча, закоммиченного матчингом; терминальный батч (`auto_committed/committed/duplicate/rejected`) удаляется из облака, `new_item/needs_review` остаются.
+- GUI: экран «Чеки» со статусами/фильтром, мастер «Новая позиция» (превью фото, позиции, кандидаты, сплит, теги, создание правила), управление правилами; Tauri-команды `receipts_list/receipt_detail/receipt_commit/receipt_reject/receipt_link/receipt_image/rules_list/rule_add/rule_delete`; mock-режим для browser-smoke.
+
+### Fixed / Design notes
+- Разные QR-ключи двух чеков исключают phash-дубликат (иначе одинаковые магазин/сумма/день давали ложный duplicate); phash работает, когда QR хотя бы у одного отсутствует.
+- Кандидаты-транзакции блокируют авто-коммит: при неоднозначности чек уходит в `needs_review`, а не создаёт дубль расхода.
+- Правила применяются и к позициям чека (подсказка категории для мастера/сплита), merchant-правило решает авто-коммит.
+- `transactions::prepare`/`insert` вынесены для атомарной вставки из матчинга (receipt_id/receipt_item_id, теги) без дублирования денежной логики.
+
+### Verified
+- Rust: `cargo fmt`; `cargo clippy --workspace --all-targets -D warnings` — 0; `cargo test --workspace` — **133/133** (включая 33 новых теста матчинга: дедуп QR/phash/fallback, авто-коммит, кандидаты, дубликаты, сплит, перевод, ручной ввод, правила, удаление облака).
+- Frontend: `npm run build` (vue-tsc strict + vite) — OK.
+- CLI e2e (local-folder + реальный Tesseract/PyO3, синтетические чеки): OCR 0.9507 → авто-коммит по правилу, облако очищено; чек без правила → `new_item`; ручной коммит + созданное правило → следующий чек авто-коммитится; повтор фото → `duplicate`; все батчи `cloud_deleted`, файлов в облаке 0.
+
+### Unverified
+- Живые WebDAV/S3 (нет endpoint'ов); GUI-операции в Tauri-режиме (проверена сборка; e2e — вручную).
+- Реальные фото/чеки и устойчивость dHash к повторной съёмке; Android-батчи с устройства.
+- Outbox `status/<batch_id>.json`/`rules.json` для Android — Спринт 7.
+
 ## [0.5.0] - 2026-12-08 — Спринт 5
 
 Коммит: `fdc4698` (код + docs).

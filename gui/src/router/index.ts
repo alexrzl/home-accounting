@@ -11,6 +11,7 @@ const router = createRouter({
       name: 'transactions',
       component: () => import('../views/TransactionsView.vue'),
     },
+    { path: '/receipts', name: 'receipts', component: () => import('../views/ReceiptsView.vue') },
     {
       path: '/categories',
       name: 'categories',

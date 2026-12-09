@@ -9,6 +9,9 @@ import type {
   CloudAddInput,
   CloudConfigRow,
   CloudProviderKind,
+  CommitInput,
+  CommitResultDto,
+  NewRuleInput,
   NewTxn,
   PairDto,
   PayeeAddInput,
@@ -16,8 +19,13 @@ import type {
   PayeeUpdateInput,
   RateDto,
   RateSetInput,
+  ReceiptDetailDto,
+  ReceiptDto,
+  ReceiptItemDto,
+  RuleDto,
   TagDto,
   TransferInput,
+  TxnCandidateDto,
   TxnDto,
   TxnFilter,
   TxnUpdateInput,
@@ -34,6 +42,9 @@ interface MockDb {
   payees: PayeeDto[]
   transactions: TxnDto[]
   rates: RateDto[]
+  receipts: ReceiptDto[]
+  receiptItems: ReceiptItemDto[]
+  rules: RuleDto[]
 }
 
 function newId(): string {
@@ -209,6 +220,114 @@ function seedDb(): MockDb {
     { date, base: 'RUB', quote: 'EUR', rate: 100.2, source: 'demo' },
     { date, base: 'RUB', quote: 'CNY', rate: 12.7, source: 'demo' },
   ]
+  const receipts: ReceiptDto[] = [
+    {
+      id: newId(),
+      image_sha256: null,
+      image_phash: null,
+      qr_fn: '9289000100123456',
+      qr_i: '12345',
+      qr_fp: '1234567890',
+      merchant: 'ООО «Магнит»',
+      inn: '7700000000',
+      purchased_at: `${date}T18:20:00`,
+      total: 250.5,
+      currency: 'RUB',
+      status: 'new_item',
+      source_device: 'device-local',
+      batch_id: 'demo-batch-1',
+      confidence: 0.93,
+      created_at: `${date}T18:21:00Z`,
+      image_path: null,
+      payment_type: 'card',
+      error: null,
+      updated_at: null,
+      attempts: 0,
+      dedup_key: null,
+      duplicate_of: null,
+      transaction_id: null,
+      match_json: null,
+      matched_at: null,
+    },
+    {
+      id: newId(),
+      image_sha256: null,
+      image_phash: null,
+      qr_fn: null,
+      qr_i: null,
+      qr_fp: null,
+      merchant: 'Пятёрочка',
+      inn: null,
+      purchased_at: `${date}T12:05:00`,
+      total: 89.9,
+      currency: 'RUB',
+      status: 'needs_review',
+      source_device: 'device-local',
+      batch_id: 'demo-batch-2',
+      confidence: 0.41,
+      created_at: `${date}T12:06:00Z`,
+      image_path: null,
+      payment_type: null,
+      error: null,
+      updated_at: null,
+      attempts: 0,
+      dedup_key: null,
+      duplicate_of: null,
+      transaction_id: null,
+      match_json: null,
+      matched_at: null,
+    },
+  ]
+  const receiptItems: ReceiptItemDto[] = [
+    {
+      id: newId(),
+      receipt_id: receipts[0].id,
+      name_raw: 'Молоко 2.5%',
+      name_normalized: 'молоко 2.5%',
+      qty: 1,
+      price: 120.5,
+      sum: 120.5,
+      category_id: groceries.id,
+      confidence: 0.91,
+      matched_transaction_id: null,
+    },
+    {
+      id: newId(),
+      receipt_id: receipts[0].id,
+      name_raw: 'Хлеб бородинский',
+      name_normalized: 'хлеб бородинский',
+      qty: 1,
+      price: 130,
+      sum: 130,
+      category_id: groceries.id,
+      confidence: 0.88,
+      matched_transaction_id: null,
+    },
+    {
+      id: newId(),
+      receipt_id: receipts[1].id,
+      name_raw: 'Сыр',
+      name_normalized: 'сыр',
+      qty: 1,
+      price: 89.9,
+      sum: 89.9,
+      category_id: groceries.id,
+      confidence: 0.4,
+      matched_transaction_id: null,
+    },
+  ]
+  const rules: RuleDto[] = [
+    {
+      id: newId(),
+      pattern: 'пятёрочка',
+      match_type: 'fuzzy',
+      category_id: groceries.id,
+      account_id: cash.id,
+      priority: 10,
+      created_from: 'demo',
+      tag_ids: [tagFood.id],
+    },
+  ]
   return {
     accounts: [cash, card, usd],
     categories: [salary, food, groceries, transport],
@@ -216,6 +335,9 @@ function seedDb(): MockDb {
     payees: [payeeShop],
     transactions,
     rates,
+    receipts,
+    receiptItems,
+    rules,
   }
 }
 
@@ -239,6 +361,9 @@ function readDb(): MockDb {
   db.payees ??= []
   db.transactions ??= []
   db.rates ??= []
+  db.receipts ??= []
+  db.receiptItems ??= []
+  db.rules ??= []
   // Старые версии mock-БД хранили expense отрицательным; core — положительным.
   for (const txn of db.transactions) {
     if (txn.kind === 'expense') {
@@ -923,4 +1048,394 @@ export const mock = {
       'fill="#000000">QR demo</text></svg>'
     return { payload: JSON.stringify(payload), qr_svg_base64: btoa(svg) }
   },
+
+  receiptsList(status: string | null = null): ReceiptDto[] {
+    const db = readDb()
+    const rows =
+      status === null || status.length === 0
+        ? db.receipts
+        : db.receipts.filter((receipt) => receipt.status === status)
+    return [...rows]
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .map((receipt) => ({ ...receipt }))
+  },
+
+  receiptDetail(id: string): ReceiptDetailDto {
+    const db = readDb()
+    const receipt = db.receipts.find((item) => item.id === id)
+    if (receipt === undefined) {
+      throw new Error(`Чек не найден: ${id}`)
+    }
+    return {
+      receipt: { ...receipt },
+      items: db.receiptItems.filter((item) => item.receipt_id === id).map((item) => ({ ...item })),
+      candidates: mockCandidates(db, receipt),
+      suggested_rule: mockSuggestedRule(db, receipt),
+      suggested_account_id:
+        db.accounts.find(
+          (account) => !account.is_archived && account.currency === (receipt.currency ?? 'RUB'),
+        )?.id ?? null,
+    }
+  },
+
+  receiptCommit(input: CommitInput): CommitResultDto {
+    const db = readDb()
+    const receipt = db.receipts.find((item) => item.id === input.receipt_id)
+    if (receipt === undefined) {
+      throw new Error(`Чек не найден: ${input.receipt_id}`)
+    }
+    if (!RECEIPT_PENDING.includes(receipt.status)) {
+      throw new Error(`Чек уже обработан: ${receipt.status}`)
+    }
+    const kind = input.kind
+    const date = input.date ?? receiptDate(receipt)
+    const total = input.amount ?? receipt.total
+    if (total === null || !Number.isFinite(total) || total <= 0) {
+      throw new Error('Не указана сумма: ручной ввод обязателен (FR-MAT-08)')
+    }
+    let account: AccountDto | null = null
+    if (input.account_id !== null) {
+      account = findAccount(db, input.account_id)
+    }
+    if (kind !== 'transfer' && account === null) {
+      throw new Error('Выберите счёт для расхода/дохода')
+    }
+    const currency = receipt.currency ?? account?.currency ?? baseCurrency()
+    const payeeId = mockPayeeId(db, input.payee_name ?? receipt.merchant)
+    const tags = tagNames(db, input.tag_ids)
+    const transactionIds: string[] = []
+    const transferId = kind === 'transfer' ? newId() : null
+
+    const pushTxn = (
+      txnAccountId: string,
+      amount: number,
+      categoryId: string | null,
+      comment: string | null,
+      receiptItemId: string | null,
+      txnKind: 'expense' | 'income' | 'transfer',
+    ): string => {
+      const txn = enrichTxn(db, {
+        id: newId(),
+        account_id: txnAccountId,
+        category_id: categoryId,
+        payee_id: payeeId,
+        kind: txnKind,
+        amount,
+        currency,
+        fx_rate: null,
+        date,
+        comment,
+        transfer_id: transferId,
+        tags,
+      })
+      db.transactions.push(txn)
+      transactionIds.push(txn.id)
+      if (receiptItemId !== null) {
+        const item = db.receiptItems.find(
+          (row) => row.id === receiptItemId && row.receipt_id === receipt.id,
+        )
+        if (item !== undefined) {
+          item.matched_transaction_id = txn.id
+        }
+      }
+      return txn.id
+    }
+
+    if (kind === 'transfer') {
+      if (input.account_id === null || input.to_account_id === null) {
+        throw new Error('Для перевода нужны счёт-источник и счёт-получатель')
+      }
+      const from = findAccount(db, input.account_id)
+      const to = findAccount(db, input.to_account_id)
+      if (from.id === to.id) {
+        throw new Error('Счета перевода должны различаться')
+      }
+      pushTxn(from.id, -roundAmount(total, from.currency), null, input.comment, null, 'transfer')
+      const rateFrom = rateOn(db, from.currency, baseCurrency(), date)
+      const rateTo = rateOn(db, to.currency, baseCurrency(), date)
+      const converted =
+        from.currency === to.currency
+          ? roundAmount(total, to.currency)
+          : roundAmount(total * (rateFrom / rateTo), to.currency)
+      pushTxn(to.id, converted, null, input.comment, null, 'transfer')
+    } else if (input.splits.length > 0) {
+      let sum = 0
+      for (const split of input.splits) {
+        const categoryId = mockCategoryId(db, split.category_id, split.new_category_name, kind)
+        pushTxn(
+          account!.id,
+          roundAmount(split.amount, currency),
+          categoryId,
+          split.comment ?? input.comment,
+          split.receipt_item_id,
+          kind,
+        )
+        sum += split.amount
+      }
+      if (Math.abs(sum - total) > 0.01 * input.splits.length) {
+        throw new Error(`Сумма сплита ${sum.toFixed(2)} ≠ итог чека ${total.toFixed(2)}`)
+      }
+    } else {
+      const categoryId = mockCategoryId(db, input.category_id, input.new_category_name, kind)
+      const transactionId = pushTxn(account!.id, roundAmount(total, currency), categoryId, input.comment, null, kind)
+      receipt.transaction_id = transactionId
+      for (const item of db.receiptItems.filter((row) => row.receipt_id === receipt.id)) {
+        item.matched_transaction_id = transactionId
+      }
+    }
+    receipt.status = 'committed'
+    receipt.total = roundAmount(total, currency)
+    receipt.currency = currency
+    receipt.purchased_at = date
+    if (input.payee_name !== null && input.payee_name.trim().length > 0) {
+      receipt.merchant = input.payee_name.trim()
+    }
+    receipt.transaction_id ??= transactionIds[0] ?? null
+    receipt.match_json = JSON.stringify({ reason: 'manual_commit', transaction_ids: transactionIds })
+    receipt.matched_at = new Date().toISOString()
+
+    let ruleId: string | null = null
+    if (input.create_rule) {
+      const firstCategory = input.splits.length > 0
+        ? mockCategoryId(db, input.splits[0].category_id, input.splits[0].new_category_name, kind)
+        : kind === 'transfer'
+          ? null
+          : input.category_id
+      const pattern =
+        input.rule_pattern ??
+        (input.payee_name !== null ? normalizeName(input.payee_name) : normalizeName(receipt.merchant ?? ''))
+      if (pattern.length === 0) {
+        throw new Error('Нельзя создать правило без шаблона/продавца')
+      }
+      const rule: RuleDto = {
+        id: newId(),
+        pattern,
+        match_type: input.rule_match_type ?? 'fuzzy',
+        category_id: firstCategory,
+        account_id: input.account_id,
+        priority: 10,
+        created_from: receipt.id,
+        tag_ids: [...input.tag_ids],
+      }
+      db.rules.push(rule)
+      ruleId = rule.id
+    }
+    recalcBalances(db)
+    writeDb(db)
+    return {
+      receipt_id: receipt.id,
+      status: receipt.status,
+      transaction_ids: transactionIds,
+      rule_id: ruleId,
+      batch: receipt.batch_id === null
+        ? null
+        : { batch_id: receipt.batch_id, status: 'committed', cloud_deleted: false, error: null },
+      cloud_deleted: false,
+      warnings: [],
+    }
+  },
+
+  receiptReject(id: string): CommitResultDto {
+    const db = readDb()
+    const receipt = db.receipts.find((item) => item.id === id)
+    if (receipt === undefined) {
+      throw new Error(`Чек не найден: ${id}`)
+    }
+    receipt.status = 'rejected'
+    receipt.match_json = JSON.stringify({ reason: 'rejected' })
+    receipt.matched_at = new Date().toISOString()
+    writeDb(db)
+    return {
+      receipt_id: id,
+      status: 'rejected',
+      transaction_ids: [],
+      rule_id: null,
+      batch: receipt.batch_id === null
+        ? null
+        : { batch_id: receipt.batch_id, status: 'committed', cloud_deleted: false, error: null },
+      cloud_deleted: false,
+      warnings: [],
+    }
+  },
+
+  receiptImage(_id: string): string | null {
+    return null
+  },
+
+  receiptLink(id: string, transactionId: string): CommitResultDto {
+    const db = readDb()
+    const receipt = db.receipts.find((item) => item.id === id)
+    if (receipt === undefined) {
+      throw new Error(`Чек не найден: ${id}`)
+    }
+    const transaction = db.transactions.find((item) => item.id === transactionId)
+    if (transaction === undefined) {
+      throw new Error(`Операция не найдена: ${transactionId}`)
+    }
+    if (transaction.kind !== 'expense') {
+      throw new Error('Связать чек можно только с расходом')
+    }
+    receipt.status = 'committed'
+    receipt.transaction_id = transaction.id
+    receipt.match_json = JSON.stringify({ reason: 'manual_link', transaction_id: transaction.id })
+    receipt.matched_at = new Date().toISOString()
+    for (const item of db.receiptItems.filter((row) => row.receipt_id === receipt.id)) {
+      item.matched_transaction_id = transaction.id
+    }
+    writeDb(db)
+    return {
+      receipt_id: id,
+      status: 'committed',
+      transaction_ids: [transaction.id],
+      rule_id: null,
+      batch: receipt.batch_id === null
+        ? null
+        : { batch_id: receipt.batch_id, status: 'committed', cloud_deleted: false, error: null },
+      cloud_deleted: false,
+      warnings: [],
+    }
+  },
+
+  rulesList(): RuleDto[] {
+    const db = readDb()
+    return [...db.rules].sort((a, b) => b.priority - a.priority).map((rule) => ({ ...rule }))
+  },
+
+  ruleAdd(input: NewRuleInput): RuleDto {
+    const db = readDb()
+    if (input.pattern.trim().length === 0) {
+      throw new Error('Шаблон правила пуст')
+    }
+    const rule: RuleDto = {
+      id: newId(),
+      pattern: input.pattern.trim(),
+      match_type: input.match_type,
+      category_id: input.category_id,
+      account_id: input.account_id,
+      priority: input.priority,
+      created_from: input.created_from,
+      tag_ids: [...input.tag_ids],
+    }
+    db.rules.push(rule)
+    writeDb(db)
+    return { ...rule }
+  },
+
+  ruleDelete(id: string): void {
+    const db = readDb()
+    db.rules = db.rules.filter((rule) => rule.id !== id)
+    writeDb(db)
+  },
+}
+
+const RECEIPT_PENDING = ['recognized', 'needs_review', 'new_item', 'ocr_failed']
+
+function receiptDate(receipt: ReceiptDto): string {
+  const raw = receipt.purchased_at ?? receipt.created_at
+  return raw.slice(0, 10)
+}
+
+function dayDistance(left: string, right: string): number {
+  const a = Date.parse(`${left}T00:00:00Z`)
+  const b = Date.parse(`${right}T00:00:00Z`)
+  if (Number.isNaN(a) || Number.isNaN(b)) {
+    return Number.POSITIVE_INFINITY
+  }
+  return Math.abs(a - b) / 86_400_000
+}
+
+function mockCandidates(db: MockDb, receipt: ReceiptDto): TxnCandidateDto[] {
+  if (receipt.total === null) {
+    return []
+  }
+  const total = receipt.total
+  const date = receiptDate(receipt)
+  const merchant = normalizeName(receipt.merchant ?? '')
+  return db.transactions
+    .filter(
+      (txn) =>
+        txn.kind === 'expense' &&
+        txn.currency === (receipt.currency ?? 'RUB') &&
+        Math.abs(txn.amount - total) <= 0.01 &&
+        dayDistance(txn.date, date) <= 3,
+    )
+    .map((txn) => ({
+      id: txn.id,
+      date: txn.date,
+      amount: txn.amount,
+      currency: txn.currency,
+      payee_name: txn.payee_name,
+      similarity:
+        merchant.length > 0 && txn.payee_name !== null
+          ? normalizeName(txn.payee_name).includes(merchant) ||
+            merchant.includes(normalizeName(txn.payee_name))
+            ? 0.95
+            : 0.3
+          : 0,
+    }))
+    .sort((a, b) => b.similarity - a.similarity)
+}
+
+function mockSuggestedRule(db: MockDb, receipt: ReceiptDto): RuleDto | null {
+  const merchant = normalizeName(receipt.merchant ?? '')
+  if (merchant.length === 0) {
+    return null
+  }
+  const rule = db.rules.find((item) => {
+    const pattern = normalizeName(item.pattern)
+    return pattern.length > 0 && (merchant.includes(pattern) || pattern.includes(merchant))
+  })
+  return rule === undefined ? null : { ...rule }
+}
+
+function mockPayeeId(db: MockDb, name: string | null): string | null {
+  if (name === null || name.trim().length === 0) {
+    return null
+  }
+  const normalized = normalizeName(name)
+  const existing = db.payees.find((payee) => payee.name_normalized === normalized)
+  if (existing !== undefined) {
+    return existing.id
+  }
+  const payee: PayeeDto = {
+    id: newId(),
+    name: name.trim(),
+    name_normalized: normalized,
+    inn: null,
+  }
+  db.payees.push(payee)
+  return payee.id
+}
+
+function mockCategoryId(
+  db: MockDb,
+  categoryId: string | null,
+  newCategoryName: string | null,
+  kind: 'expense' | 'income' | 'transfer',
+): string | null {
+  if (categoryId !== null) {
+    return categoryId
+  }
+  if (newCategoryName === null || newCategoryName.trim().length === 0) {
+    return null
+  }
+  if (kind === 'transfer') {
+    throw new Error('Перевод не может иметь категорию')
+  }
+  const name = newCategoryName.trim()
+  const existing = db.categories.find(
+    (category) => category.name.toLowerCase() === name.toLowerCase() && category.kind === kind,
+  )
+  if (existing !== undefined) {
+    return existing.id
+  }
+  const category: CategoryDto = {
+    id: newId(),
+    name,
+    kind,
+    parent_id: null,
+    color: null,
+  }
+  db.categories.push(category)
+  return category.id
 }

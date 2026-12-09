@@ -173,6 +173,143 @@ export interface PairDto {
   qr_svg_base64: string
 }
 
+export type ReceiptStatus =
+  | 'downloaded'
+  | 'recognized'
+  | 'ocr_failed'
+  | 'needs_review'
+  | 'new_item'
+  | 'auto_committed'
+  | 'committed'
+  | 'duplicate'
+  | 'rejected'
+  | 'manual_entry'
+
+export interface ReceiptDto {
+  id: string
+  image_sha256: string | null
+  image_phash: string | null
+  qr_fn: string | null
+  qr_i: string | null
+  qr_fp: string | null
+  merchant: string | null
+  inn: string | null
+  purchased_at: string | null
+  total: number | null
+  currency: string | null
+  status: ReceiptStatus
+  source_device: string | null
+  batch_id: string | null
+  confidence: number | null
+  created_at: string
+  image_path: string | null
+  payment_type: string | null
+  error: string | null
+  updated_at: string | null
+  attempts: number
+  dedup_key: string | null
+  duplicate_of: string | null
+  transaction_id: string | null
+  match_json: string | null
+  matched_at: string | null
+}
+
+export interface ReceiptItemDto {
+  id: string
+  receipt_id: string
+  name_raw: string | null
+  name_normalized: string | null
+  qty: number | null
+  price: number | null
+  sum: number | null
+  category_id: string | null
+  confidence: number | null
+  matched_transaction_id: string | null
+}
+
+export interface TxnCandidateDto {
+  id: string
+  date: string
+  amount: number
+  currency: string
+  payee_name: string | null
+  similarity: number
+}
+
+export type RuleMatchType = 'fuzzy' | 'regex' | 'exact'
+
+export interface RuleDto {
+  id: string
+  pattern: string
+  match_type: RuleMatchType
+  category_id: string | null
+  account_id: string | null
+  priority: number
+  created_from: string | null
+  tag_ids: string[]
+}
+
+export interface NewRuleInput {
+  pattern: string
+  match_type: RuleMatchType
+  category_id: string | null
+  account_id: string | null
+  priority: number
+  tag_ids: string[]
+  created_from: string | null
+}
+
+export interface ReceiptDetailDto {
+  receipt: ReceiptDto
+  items: ReceiptItemDto[]
+  candidates: TxnCandidateDto[]
+  suggested_rule: RuleDto | null
+  suggested_account_id: string | null
+}
+
+export interface SplitInput {
+  amount: number
+  category_id: string | null
+  new_category_name: string | null
+  comment: string | null
+  receipt_item_id: string | null
+}
+
+export interface CommitInput {
+  receipt_id: string
+  kind: 'expense' | 'income' | 'transfer'
+  account_id: string | null
+  to_account_id: string | null
+  category_id: string | null
+  new_category_name: string | null
+  date: string | null
+  payee_name: string | null
+  comment: string | null
+  tag_ids: string[]
+  splits: SplitInput[]
+  create_rule: boolean
+  rule_pattern: string | null
+  rule_match_type: RuleMatchType | null
+  amount: number | null
+}
+
+export interface BatchOutcomeDto {
+  batch_id: string
+  status: string
+  cloud_deleted: boolean
+  error: string | null
+}
+
+export interface CommitResultDto {
+  receipt_id: string
+  status: string
+  transaction_ids: string[]
+  rule_id: string | null
+  batch: BatchOutcomeDto | null
+  cloud_deleted: boolean
+  warnings: string[]
+}
+
 export function emptyFilter(): TxnFilter {
   return {
     from: null,

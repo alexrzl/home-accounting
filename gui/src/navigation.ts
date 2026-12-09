@@ -9,6 +9,7 @@ export const navItems: NavItem[] = [
   { path: '/', label: 'Дашборд', shortLabel: 'Главная', symbol: '◧' },
   { path: '/accounts', label: 'Счета', shortLabel: 'Счета', symbol: '▤' },
   { path: '/transactions', label: 'Операции', shortLabel: 'Операции', symbol: '⇄' },
+  { path: '/receipts', label: 'Чеки', shortLabel: 'Чеки', symbol: '🧾' },
   { path: '/categories', label: 'Категории', shortLabel: 'Категории', symbol: '❖' },
   { path: '/directory', label: 'Справочники', shortLabel: 'Справочники', symbol: '⚏' },
   { path: '/rates', label: 'Курсы валют', shortLabel: 'Курсы', symbol: '¤' },
@@ -19,5 +20,5 @@ export const navItems: NavItem[] = [
 ]
 
 export const bottomNavItems: NavItem[] = navItems.filter((item) =>
-  ['/', '/transactions', '/accounts', '/cloud', '/reports'].includes(item.path),
+  ['/', '/transactions', '/receipts', '/accounts', '/cloud', '/reports'].includes(item.path),
 )

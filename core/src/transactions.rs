@@ -257,11 +257,36 @@ async fn check_category(
     Ok(())
 }
 
-pub async fn add(
+#[derive(Debug, Clone)]
+pub(crate) struct PreparedTxn {
+    pub id: String,
+    pub account_id: String,
+    pub category_id: Option<String>,
+    pub payee_id: Option<String>,
+    pub kind: String,
+    pub amount: f64,
+    pub currency: String,
+    pub fx_rate: f64,
+    pub date: String,
+    pub comment: Option<String>,
+    pub transfer_id: Option<String>,
+    pub tag_ids: Vec<String>,
+}
+
+/// Связь транзакции с чеком/позицией чека (FR-MAT-09).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct TxnLink<'a> {
+    pub receipt_id: &'a str,
+    pub receipt_item_id: Option<&'a str>,
+}
+
+/// Валидация + расчёт полей без записи: матчинг вставляет результат в свою
+/// SQL-транзакцию вместе с обновлением чека (атомарность коммита С6).
+pub(crate) async fn prepare(
     pool: &SqlitePool,
     base: &str,
     input: &NewTxn,
-) -> Result<TxnRow, TransactionsError> {
+) -> Result<PreparedTxn, TransactionsError> {
     if input.kind != "income" && input.kind != "expense" {
         return Err(TransactionsError::InvalidKind(input.kind.clone()));
     }
@@ -277,28 +302,61 @@ pub async fn add(
     let date = rates::parse_date(&input.date)?;
     let amount = money::round_amount(input.amount, &input.currency);
     let fx_rate = rates::rate_on(pool, base, &input.currency, date).await?;
-    let id = uuid::Uuid::new_v4().to_string();
-    let mut tx = pool.begin().await?;
+    Ok(PreparedTxn {
+        id: uuid::Uuid::new_v4().to_string(),
+        account_id: input.account_id.clone(),
+        category_id: input.category_id.clone(),
+        payee_id: input.payee_id.clone(),
+        kind: input.kind.clone(),
+        amount,
+        currency: input.currency.clone(),
+        fx_rate: money::round_rate(fx_rate),
+        date: input.date.clone(),
+        comment: input.comment.clone(),
+        transfer_id: None,
+        tag_ids: input.tag_ids.clone(),
+    })
+}
+
+pub(crate) async fn insert(
+    conn: &mut sqlx::SqliteConnection,
+    row: &PreparedTxn,
+    link: Option<TxnLink<'_>>,
+) -> Result<(), TransactionsError> {
     sqlx::query(
-        "INSERT INTO transactions (id, household_id, account_id, category_id, payee_id, type, amount, currency, fx_rate, date, comment, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+        "INSERT INTO transactions (id, household_id, account_id, category_id, payee_id, type, amount, currency, fx_rate, date, comment, transfer_id, receipt_id, receipt_item_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
     )
-    .bind(&id)
+    .bind(&row.id)
     .bind(accounts::HOUSEHOLD_ID)
-    .bind(&input.account_id)
-    .bind(&input.category_id)
-    .bind(&input.payee_id)
-    .bind(&input.kind)
-    .bind(amount)
-    .bind(&input.currency)
-    .bind(money::round_rate(fx_rate))
-    .bind(&input.date)
-    .bind(&input.comment)
+    .bind(&row.account_id)
+    .bind(&row.category_id)
+    .bind(&row.payee_id)
+    .bind(&row.kind)
+    .bind(row.amount)
+    .bind(&row.currency)
+    .bind(row.fx_rate)
+    .bind(&row.date)
+    .bind(&row.comment)
+    .bind(&row.transfer_id)
+    .bind(link.map(|l| l.receipt_id))
+    .bind(link.and_then(|l| l.receipt_item_id))
     .bind(chrono::Utc::now().to_rfc3339())
-    .execute(&mut *tx)
+    .execute(&mut *conn)
     .await?;
-    set_tags(&mut tx, &id, &input.tag_ids).await?;
+    set_tags(conn, &row.id, &row.tag_ids).await?;
+    Ok(())
+}
+
+pub async fn add(
+    pool: &SqlitePool,
+    base: &str,
+    input: &NewTxn,
+) -> Result<TxnRow, TransactionsError> {
+    let prepared = prepare(pool, base, input).await?;
+    let mut tx = pool.begin().await?;
+    insert(&mut tx, &prepared, None).await?;
     tx.commit().await?;
-    get(pool, &id).await
+    get(pool, &prepared.id).await
 }
 
 pub async fn get(pool: &SqlitePool, id: &str) -> Result<TxnRow, TransactionsError> {
@@ -313,11 +371,11 @@ pub async fn get(pool: &SqlitePool, id: &str) -> Result<TxnRow, TransactionsErro
 /// Перевод: две записи; target = round(X * курс A→B на дату). Дрейф общего баланса
 /// от округления target ≤ 0.5 * 10^-exp(to) * rate_to (половина минорной единицы
 /// target-валюты, пересчитанная в base) — см. тест inexact_cross_currency_drift.
-pub async fn transfer(
+pub(crate) async fn prepare_transfer(
     pool: &SqlitePool,
     base: &str,
     input: &TransferInput,
-) -> Result<Vec<TxnRow>, TransactionsError> {
+) -> Result<(PreparedTxn, PreparedTxn), TransactionsError> {
     if input.from_account_id == input.to_account_id {
         return Err(TransactionsError::SameAccount);
     }
@@ -332,38 +390,45 @@ pub async fn transfer(
     let rate_to = rates::rate_on(pool, base, &to.currency, date).await?;
     let y = money::convert(x, rate_from / rate_to, &to.currency);
     let transfer_id = uuid::Uuid::new_v4().to_string();
-    let now = chrono::Utc::now().to_rfc3339();
-    let from_id = uuid::Uuid::new_v4().to_string();
-    let to_id = uuid::Uuid::new_v4().to_string();
-    let mut tx = pool.begin().await?;
-    for (id, account_id, amount, currency, fx) in [
-        (
-            &from_id,
-            &from.id,
-            -x,
-            &from.currency,
-            money::round_rate(rate_from),
-        ),
-        (&to_id, &to.id, y, &to.currency, money::round_rate(rate_to)),
-    ] {
-        sqlx::query(
-            "INSERT INTO transactions (id, household_id, account_id, type, amount, currency, fx_rate, date, comment, transfer_id, created_at) VALUES (?1, ?2, ?3, 'transfer', ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-        )
-        .bind(id)
-        .bind(accounts::HOUSEHOLD_ID)
-        .bind(account_id)
-        .bind(amount)
-        .bind(currency)
-        .bind(fx)
-        .bind(&input.date)
-        .bind(&input.comment)
-        .bind(&transfer_id)
-        .bind(&now)
-        .execute(&mut *tx)
-        .await?;
+    let pair = [
+        (&from.id, -x, &from.currency, money::round_rate(rate_from)),
+        (&to.id, y, &to.currency, money::round_rate(rate_to)),
+    ];
+    let mut rows = Vec::with_capacity(2);
+    for (account_id, amount, currency, fx) in pair {
+        rows.push(PreparedTxn {
+            id: uuid::Uuid::new_v4().to_string(),
+            account_id: account_id.clone(),
+            category_id: None,
+            payee_id: None,
+            kind: "transfer".to_string(),
+            amount,
+            currency: currency.clone(),
+            fx_rate: fx,
+            date: input.date.clone(),
+            comment: input.comment.clone(),
+            transfer_id: Some(transfer_id.clone()),
+            tag_ids: Vec::new(),
+        });
     }
+    let mut iter = rows.into_iter();
+    Ok((iter.next().expect("from leg"), iter.next().expect("to leg")))
+}
+
+pub async fn transfer(
+    pool: &SqlitePool,
+    base: &str,
+    input: &TransferInput,
+) -> Result<Vec<TxnRow>, TransactionsError> {
+    let (from_leg, to_leg) = prepare_transfer(pool, base, input).await?;
+    let mut tx = pool.begin().await?;
+    insert(&mut tx, &from_leg, None).await?;
+    insert(&mut tx, &to_leg, None).await?;
     tx.commit().await?;
-    Ok(vec![get(pool, &from_id).await?, get(pool, &to_id).await?])
+    Ok(vec![
+        get(pool, &from_leg.id).await?,
+        get(pool, &to_leg.id).await?,
+    ])
 }
 
 pub async fn update(
@@ -443,6 +508,19 @@ pub async fn delete(pool: &SqlitePool, ids: &[String]) -> Result<(), Transaction
     }
     let mut tx = pool.begin().await?;
     for id in &all {
+        // Чек, проведённый этой операцией, возвращается в new_item: иначе
+        // receipts.transaction_id повис бы (FK) или остался «проведённым» без
+        // операции. Статус duplicate сохраняется, но теряет ссылку на txn.
+        sqlx::query("UPDATE receipt_items SET matched_transaction_id = NULL WHERE matched_transaction_id = ?1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query(
+            "UPDATE receipts SET status = CASE WHEN status = 'duplicate' THEN status ELSE 'new_item' END, transaction_id = NULL, match_json = NULL, matched_at = NULL WHERE transaction_id = ?1",
+        )
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
         sqlx::query("DELETE FROM transaction_tags WHERE transaction_id = ?1")
             .bind(id)
             .execute(&mut *tx)

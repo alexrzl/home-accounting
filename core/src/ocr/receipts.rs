@@ -25,6 +25,8 @@ pub enum ReceiptsError {
     Db(#[from] sqlx::Error),
     #[error("json error: {0}")]
     Json(#[from] serde_json::Error),
+    #[error("unknown receipt: {0}")]
+    Unknown(String),
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
@@ -50,6 +52,12 @@ pub struct ReceiptRow {
     pub error: Option<String>,
     pub updated_at: Option<String>,
     pub attempts: i64,
+    /// Спринт 6: ключ дедупа, связь с каноническим чеком/транзакцией.
+    pub dedup_key: Option<String>,
+    pub duplicate_of: Option<String>,
+    pub transaction_id: Option<String>,
+    pub match_json: Option<String>,
+    pub matched_at: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
@@ -334,7 +342,7 @@ pub async fn list(
     let rows = match status {
         Some(status) => {
             sqlx::query_as::<_, ReceiptRow>(
-                "SELECT id, image_sha256, image_phash, qr_fn, qr_i, qr_fp, merchant, inn, purchased_at, total, currency, status, source_device, batch_id, confidence, created_at, image_path, payment_type, error, updated_at, attempts FROM receipts WHERE status = ?1 ORDER BY created_at DESC",
+                "SELECT id, image_sha256, image_phash, qr_fn, qr_i, qr_fp, merchant, inn, purchased_at, total, currency, status, source_device, batch_id, confidence, created_at, image_path, payment_type, error, updated_at, attempts, dedup_key, duplicate_of, transaction_id, match_json, matched_at FROM receipts WHERE status = ?1 ORDER BY created_at DESC",
             )
             .bind(status)
             .fetch_all(pool)
@@ -342,7 +350,7 @@ pub async fn list(
         }
         None => {
             sqlx::query_as::<_, ReceiptRow>(
-                "SELECT id, image_sha256, image_phash, qr_fn, qr_i, qr_fp, merchant, inn, purchased_at, total, currency, status, source_device, batch_id, confidence, created_at, image_path, payment_type, error, updated_at, attempts FROM receipts ORDER BY created_at DESC",
+                "SELECT id, image_sha256, image_phash, qr_fn, qr_i, qr_fp, merchant, inn, purchased_at, total, currency, status, source_device, batch_id, confidence, created_at, image_path, payment_type, error, updated_at, attempts, dedup_key, duplicate_of, transaction_id, match_json, matched_at FROM receipts ORDER BY created_at DESC",
             )
             .fetch_all(pool)
             .await?
@@ -361,6 +369,16 @@ pub async fn items(
     .bind(receipt_id)
     .fetch_all(pool)
     .await?)
+}
+
+pub async fn get(pool: &SqlitePool, id: &str) -> Result<ReceiptRow, ReceiptsError> {
+    sqlx::query_as::<_, ReceiptRow>(
+        "SELECT id, image_sha256, image_phash, qr_fn, qr_i, qr_fp, merchant, inn, purchased_at, total, currency, status, source_device, batch_id, confidence, created_at, image_path, payment_type, error, updated_at, attempts, dedup_key, duplicate_of, transaction_id, match_json, matched_at FROM receipts WHERE id = ?1",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?
+    .ok_or_else(|| ReceiptsError::Unknown(id.to_string()))
 }
 
 #[cfg(test)]

@@ -1,8 +1,12 @@
 use clap::{Parser, Subcommand};
 use finance_core::cli_logic::{self, InitOptions};
 use finance_core::config::resolve_data_dir;
+use finance_core::matching::commit::{self as receipt_commit, CommitInput, SplitInput};
+use finance_core::matching::rules::{self as matching_rules, NewRule};
 use finance_core::ocr::{self, receipts, OcrConfig};
-use finance_core::{accounts, categories, cloud, export, payees, rates, tags, transactions};
+use finance_core::{
+    accounts, categories, cloud, export, matching, payees, rates, tags, transactions,
+};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -127,14 +131,59 @@ enum Command {
         #[arg(long)]
         currency: Option<String>,
     },
-    /// Чеки: список и OCR-обработка скачанных (Спринт 5)
+    /// Чеки: список, OCR, матчинг, ручное решение (Спринты 5–6)
     Receipts {
         #[command(subcommand)]
         action: ReceiptsAction,
     },
+    /// Правила матчинга (FR-MAT-03/07)
+    Rules {
+        #[command(subcommand)]
+        action: RulesAction,
+    },
 }
 
 #[derive(Subcommand)]
+enum RulesAction {
+    List,
+    Add {
+        #[arg(long)]
+        pattern: String,
+        #[arg(long, value_enum, default_value_t = RuleMatchType::Fuzzy)]
+        match_type: RuleMatchType,
+        #[arg(long)]
+        category: Option<String>,
+        #[arg(long)]
+        account: Option<String>,
+        #[arg(long, default_value_t = 10)]
+        priority: i64,
+        #[arg(long, value_delimiter = ',')]
+        tags: Vec<String>,
+    },
+    Remove {
+        id: String,
+    },
+}
+
+#[derive(Clone, clap::ValueEnum)]
+enum RuleMatchType {
+    Fuzzy,
+    Regex,
+    Exact,
+}
+
+impl RuleMatchType {
+    fn as_str(&self) -> &'static str {
+        match self {
+            RuleMatchType::Fuzzy => "fuzzy",
+            RuleMatchType::Regex => "regex",
+            RuleMatchType::Exact => "exact",
+        }
+    }
+}
+
+#[derive(Subcommand)]
+#[allow(clippy::large_enum_variant)]
 enum ReceiptsAction {
     List {
         #[arg(long)]
@@ -144,6 +193,69 @@ enum ReceiptsAction {
     Ocr {
         #[arg(long, default_value_t = 50)]
         limit: usize,
+    },
+    /// Матчинг: дедуп, транзакции, правила, авто-коммит (FR-MAT-01..05)
+    Match {
+        #[arg(long, default_value_t = 100)]
+        limit: usize,
+        /// Не удалять завершённые батчи из облака (оставить committed)
+        #[arg(long)]
+        no_delete: bool,
+    },
+    /// Разбор чека: поля, позиции, кандидаты, подсказки (FR-MAT-02/06)
+    #[command(alias = "show")]
+    Review { id: String },
+    /// Мастер «Новая позиция»: коммит чека расходом/доходом/переводом,
+    /// сплит, создание правила; алиас "manual" — ручной ввод при сбое OCR.
+    #[command(alias = "manual")]
+    Commit {
+        id: String,
+        #[arg(long, default_value = "expense")]
+        kind: String,
+        #[arg(long)]
+        account: Option<String>,
+        #[arg(long)]
+        to_account: Option<String>,
+        #[arg(long)]
+        category: Option<String>,
+        #[arg(long)]
+        new_category: Option<String>,
+        #[arg(long)]
+        date: Option<String>,
+        #[arg(long)]
+        payee: Option<String>,
+        #[arg(long)]
+        comment: Option<String>,
+        #[arg(long, value_delimiter = ',')]
+        tags: Vec<String>,
+        /// Сплит: AMOUNT[:CATEGORY][@RECEIPT_ITEM_ID], можно повторять
+        #[arg(long = "split", value_name = "AMOUNT[:CATEGORY][@ITEM]")]
+        splits: Vec<String>,
+        #[arg(long)]
+        create_rule: bool,
+        #[arg(long)]
+        rule_pattern: Option<String>,
+        #[arg(long)]
+        rule_match_type: Option<String>,
+        /// Сумма для ручного ввода/коррекции (FR-MAT-08)
+        #[arg(long)]
+        amount: Option<f64>,
+        /// Не удалять завершённый батч из облака
+        #[arg(long)]
+        no_delete: bool,
+    },
+    Reject {
+        id: String,
+        #[arg(long)]
+        no_delete: bool,
+    },
+    /// Связать чек с существующей транзакцией (FR-MAT-02)
+    Link {
+        id: String,
+        #[arg(long)]
+        transaction: String,
+        #[arg(long)]
+        no_delete: bool,
     },
 }
 
@@ -388,7 +500,44 @@ fn print_json<T: serde::Serialize>(value: &T) -> Result<(), cli_logic::CoreError
     Ok(())
 }
 
-/// Отчёт импорта + OCR одного прохода (headless-контракт).
+/// `AMOUNT[:CATEGORY][@RECEIPT_ITEM_ID]` → SplitInput мастера «Новая позиция».
+fn parse_splits(raw: &[String]) -> Result<Vec<SplitInput>, cli_logic::CoreError> {
+    let mut splits = Vec::with_capacity(raw.len());
+    for value in raw {
+        let (amount_part, receipt_item_id) = match value.split_once('@') {
+            Some((amount, item)) => (amount, Some(item.to_string())),
+            None => (value.as_str(), None),
+        };
+        let (amount_raw, category_id) = match amount_part.split_once(':') {
+            Some((amount, category)) => (
+                amount,
+                (!category.trim().is_empty()).then(|| category.to_string()),
+            ),
+            None => (amount_part, None),
+        };
+        let amount = amount_raw.trim().parse::<f64>().map_err(|_| {
+            finance_core::matching::MatchError::InvalidInput(format!(
+                "invalid --split amount: {value}"
+            ))
+        })?;
+        if !amount.is_finite() || amount <= 0.0 {
+            return Err(finance_core::matching::MatchError::InvalidInput(format!(
+                "--split amount must be positive: {value}"
+            ))
+            .into());
+        }
+        splits.push(SplitInput {
+            amount,
+            category_id,
+            new_category_name: None,
+            comment: None,
+            receipt_item_id,
+        });
+    }
+    Ok(splits)
+}
+
+/// Отчёт импорта + OCR + матчинг одного прохода (headless-контракт).
 #[derive(serde::Serialize)]
 struct ImportRun {
     #[serde(flatten)]
@@ -397,6 +546,10 @@ struct ImportRun {
     ocr: Option<receipts::OcrReport>,
     #[serde(skip_serializing_if = "Option::is_none")]
     ocr_error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    matching: Option<matching::MatchReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    matching_error: Option<String>,
 }
 
 /// Init/Config не требуют pool (ревью findings 16/28): household создаётся в init
@@ -793,10 +946,28 @@ async fn run(
                 } else {
                     (None, None)
                 };
+                let (match_report, match_error) = if run_ocr {
+                    match matching::run_pending(
+                        &pool,
+                        &config,
+                        data_dir,
+                        Some(provider.as_ref()),
+                        100,
+                    )
+                    .await
+                    {
+                        Ok(report) => (Some(report), None),
+                        Err(error) => (None, Some(error.to_string())),
+                    }
+                } else {
+                    (None, None)
+                };
                 let run = ImportRun {
                     report,
                     ocr: ocr_report,
                     ocr_error,
+                    matching: match_report,
+                    matching_error: match_error,
                 };
                 if headless {
                     println!("{}", serde_json::to_string(&run)?);
@@ -817,6 +988,123 @@ async fn run(
             ReceiptsAction::Ocr { limit } => {
                 let report = receipts::process_pending(&pool, &config, limit).await?;
                 print_json(&report)?;
+            }
+            ReceiptsAction::Match { limit, no_delete } => {
+                let provider = if no_delete {
+                    None
+                } else {
+                    cloud::optional_provider(&pool, &config).await
+                };
+                let report =
+                    matching::run_pending(&pool, &config, data_dir, provider.as_deref(), limit)
+                        .await?;
+                print_json(&report)?;
+            }
+            ReceiptsAction::Review { id } => {
+                print_json(&matching::detail(&pool, &config, &id).await?)?
+            }
+            ReceiptsAction::Commit {
+                id,
+                kind,
+                account,
+                to_account,
+                category,
+                new_category,
+                date,
+                payee,
+                comment,
+                tags,
+                splits,
+                create_rule,
+                rule_pattern,
+                rule_match_type,
+                amount,
+                no_delete,
+            } => {
+                let input = CommitInput {
+                    receipt_id: id,
+                    kind,
+                    account_id: account,
+                    to_account_id: to_account,
+                    category_id: category,
+                    new_category_name: new_category,
+                    date,
+                    payee_name: payee,
+                    comment,
+                    tag_ids: tags,
+                    splits: parse_splits(&splits)?,
+                    create_rule,
+                    rule_pattern,
+                    rule_match_type,
+                    amount,
+                };
+                let provider = if no_delete {
+                    None
+                } else {
+                    cloud::optional_provider(&pool, &config).await
+                };
+                let result =
+                    receipt_commit::commit(&pool, &config, data_dir, provider.as_deref(), &input)
+                        .await?;
+                print_json(&result)?;
+            }
+            ReceiptsAction::Reject { id, no_delete } => {
+                let provider = if no_delete {
+                    None
+                } else {
+                    cloud::optional_provider(&pool, &config).await
+                };
+                let result =
+                    receipt_commit::reject(&pool, &config, data_dir, provider.as_deref(), &id)
+                        .await?;
+                print_json(&result)?;
+            }
+            ReceiptsAction::Link {
+                id,
+                transaction,
+                no_delete,
+            } => {
+                let provider = if no_delete {
+                    None
+                } else {
+                    cloud::optional_provider(&pool, &config).await
+                };
+                let result = receipt_commit::link_existing(
+                    &pool,
+                    &config,
+                    data_dir,
+                    provider.as_deref(),
+                    &id,
+                    &transaction,
+                )
+                .await?;
+                print_json(&result)?;
+            }
+        },
+        Command::Rules { action } => match action {
+            RulesAction::List => print_json(&matching_rules::list(&pool).await?)?,
+            RulesAction::Add {
+                pattern,
+                match_type,
+                category,
+                account,
+                priority,
+                tags,
+            } => {
+                let rule = NewRule {
+                    pattern,
+                    match_type: match_type.as_str().to_string(),
+                    category_id: category,
+                    account_id: account,
+                    priority,
+                    tag_ids: tags,
+                    created_from: Some("cli".to_string()),
+                };
+                print_json(&matching_rules::add(&pool, &rule).await?)?;
+            }
+            RulesAction::Remove { id } => {
+                matching_rules::delete(&pool, &id).await?;
+                println!("ok");
             }
         },
         Command::Cloud { action } => match action {

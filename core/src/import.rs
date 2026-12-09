@@ -835,6 +835,35 @@ fn simple_outcome(batch: &str, device: &str, status: &str, error: Option<String>
     }
 }
 
+/// Фаза 2 удаления для батча, закоммиченного вне `run_once` (матчинг С6):
+/// тот же двухфазный путь файлы→manifest, ретраи через `import.max_attempts`.
+/// Возвращает `None`, если батч не в статусе `committed`.
+pub async fn finalize_committed(
+    pool: &SqlitePool,
+    provider: &dyn CloudProvider,
+    data_dir: &Path,
+    prefs: &Config,
+    batch_id: &str,
+) -> Result<Option<BatchReport>, ImportError> {
+    let Some(row) = fetch_batch(pool, batch_id).await? else {
+        return Ok(None);
+    };
+    if row.status != STATUS_COMMITTED {
+        return Ok(None);
+    }
+    let ctx = Context {
+        pool,
+        provider,
+        data_dir,
+        base: &prefs.general.base_currency,
+        account_id: prefs.import.account_id.as_deref(),
+        max_attempts: prefs.import.max_attempts.max(1),
+    };
+    let device = row.device_id.clone();
+    let outcome = finalize_delete(&ctx, &row, &device, batch_id).await?;
+    Ok(Some(outcome.report))
+}
+
 fn outcome(batch: &str, device: &str, status: &str, error: Option<String>) -> BatchReport {
     BatchReport {
         batch_id: batch.to_string(),

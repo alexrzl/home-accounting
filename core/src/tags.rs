@@ -83,9 +83,13 @@ pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), TagsError> {
     if found.is_none() {
         return Err(TagsError::UnknownTag(id.to_string()));
     }
-    // удаление тега снимает его с транзакций (связи, не данные)
+    // удаление тега снимает его с транзакций и правил (связи, не данные)
     let mut tx = pool.begin().await?;
     sqlx::query("DELETE FROM transaction_tags WHERE tag_id = ?1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM matching_rule_tags WHERE tag_id = ?1")
         .bind(id)
         .execute(&mut *tx)
         .await?;

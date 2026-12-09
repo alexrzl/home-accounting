@@ -12,6 +12,9 @@ import type {
   CategoryUpdateInput,
   CloudAddInput,
   CloudConfigRow,
+  CommitInput,
+  CommitResultDto,
+  NewRuleInput,
   NewTxn,
   PairDto,
   PayeeAddInput,
@@ -19,6 +22,9 @@ import type {
   PayeeUpdateInput,
   RateDto,
   RateSetInput,
+  ReceiptDetailDto,
+  ReceiptDto,
+  RuleDto,
   TagDto,
   TransferInput,
   TxnDto,
@@ -266,4 +272,49 @@ export async function cloudTest(id: string): Promise<void> {
 
 export async function cloudPair(id: string): Promise<PairDto> {
   return isTauri() ? invoke<PairDto>('cloud_pair', { id }) : mock.cloudPair(id)
+}
+
+export async function receiptsList(status: string | null = null): Promise<ReceiptDto[]> {
+  return isTauri() ? invoke<ReceiptDto[]>('receipts_list', { status }) : mock.receiptsList(status)
+}
+
+export async function receiptDetail(id: string): Promise<ReceiptDetailDto> {
+  return isTauri() ? invoke<ReceiptDetailDto>('receipt_detail', { id }) : mock.receiptDetail(id)
+}
+
+export async function receiptCommit(input: CommitInput): Promise<CommitResultDto> {
+  return isTauri() ? invoke<CommitResultDto>('receipt_commit', { input }) : mock.receiptCommit(input)
+}
+
+export async function receiptReject(id: string): Promise<CommitResultDto> {
+  return isTauri() ? invoke<CommitResultDto>('receipt_reject', { id }) : mock.receiptReject(id)
+}
+
+export async function receiptLink(
+  id: string,
+  transactionId: string,
+): Promise<CommitResultDto> {
+  return isTauri()
+    ? invoke<CommitResultDto>('receipt_link', { id, transactionId })
+    : mock.receiptLink(id, transactionId)
+}
+
+export async function receiptImage(id: string): Promise<string | null> {
+  return isTauri() ? invoke<string | null>('receipt_image', { id }) : mock.receiptImage(id)
+}
+
+export async function rulesList(): Promise<RuleDto[]> {
+  return isTauri() ? invoke<RuleDto[]>('rules_list', {}) : mock.rulesList()
+}
+
+export async function ruleAdd(input: NewRuleInput): Promise<RuleDto> {
+  return isTauri() ? invoke<RuleDto>('rule_add', { input }) : mock.ruleAdd(input)
+}
+
+export async function ruleDelete(id: string): Promise<void> {
+  if (isTauri()) {
+    await invoke('rule_delete', { id })
+    return
+  }
+  mock.ruleDelete(id)
 }
