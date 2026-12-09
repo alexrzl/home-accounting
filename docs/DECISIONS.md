@@ -235,7 +235,7 @@ Unverified после фиксов: те же живые WebDAV/S3, watch под
 
 Верификация Спринта 5 (2026-12-08): Python `pytest` — **9/9**, `ruff check` — 0, `mypy --config-file ocr/pyproject.toml` — 0; Rust `cargo fmt`, `cargo clippy --workspace --all-targets -D warnings` — 0, `cargo test --workspace` — **100/100** (включая receipts-тесты с fake-распознавателем); реальный PyO3-тест `FINANCE_OCR_TEST=1` — PASS; `finance ocr` на синтетическом чеке: QR `fn=9289000100123456`, total 250.00, дата 2026-12-08T20:30, 2 позиции; e2e `finance import` фото-батча: receipt `recognized` (confidence 0.9493), batch `recognized`, items milk/bread, облако не удалено (С6).
 
-Unverified Спринта 5: реальные фото чеков (камеры/эмулятора) и качество Tesseract rus+eng; Linux runtime PyO3 (CI-job добавлен, локально не запускался); GUI-OCR (не подключён); упаковка Python/Tesseract в инсталлятор (С8); pyzbar на Linux/иных дистрибутивах; матчинг/commit чеков — Спринт 6.
+Unverified Спринта 5: реальные фото чеков (камеры/эмулятора) и качество Tesseract rus+eng; GUI-OCR (не подключён); упаковка Python/Tesseract в инсталлятор (С8); матчинг/commit чеков — Спринт 6. **Linux runtime PyO3 проверен в Kubuntu 26.04 VM** (см. `docs/LINUX_VM.md`); pyzbar на Linux проверен через pytest/OCR-тест.
 
 ## 18. Disposition финального ревью Спринта 5 (deepseek-v4-pro, 2026-12-08)
 
@@ -257,4 +257,4 @@ Unverified Спринта 5: реальные фото чеков (камеры/
 
 Верификация после фиксов: Rust **100/100**, clippy 0, fmt 0; Python **9/9**, ruff/mypy 0; реальный PyO3-тест PASS; e2e import+OCR — receipt/batch `recognized` (0.9493), 2 позиции, облако не удалено (С6).
 
-Unverified после фиксов: реальные фото/чеки и Linux runtime; CI-job `ocr-python` с PyO3 на Ubuntu — после push; GUI-OCR/упаковка — С7/С8; матчинг/коммит чеков — С6.
+Unverified после фиксов: реальные фото/чеки; CI-job `ocr-python` с PyO3 на Ubuntu — после push; GUI-OCR/упаковка — С7/С8; матчинг/коммит чеков — С6. Linux runtime PyO3 проверен в Kubuntu 26.04 VM 2026-12-09 (`cargo test --workspace` 100/100 + real OCR; `docs/LINUX_VM.md`).

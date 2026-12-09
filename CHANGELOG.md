@@ -15,11 +15,12 @@
 ### Verified
 - Rust: `cargo fmt`, `cargo clippy --workspace --all-targets -D warnings` — 0, `cargo test --workspace` — **100/100**.
 - Python: `pytest ocr/tests` — **9/9**, `ruff check ocr` — 0, `mypy --config-file ocr/pyproject.toml ocr/finance_ocr` — 0.
+- Linux (Kubuntu 26.04 VM, 2026-12-09): fmt/clippy 0, `cargo test --workspace` **100/100**, real PyO3 OCR, CLI import+OCR, `npm ci/build`, Tauri build + Xvfb-старт; см. `docs/LINUX_VM.md`.
 - Реальный PyO3-тест `FINANCE_OCR_TEST=1` — PASS; `finance ocr` на синтетическом чеке: QR `fn=9289000100123456`, total 250.00, дата, 2 позиции.
 - E2E `finance import` фото-батча: OCR выполнился, receipt/batch `recognized` (confidence 0.9493), items milk/bread, облако не удалено до С6.
 
 ### Unverified
-- Реальные фото чеков и качество Tesseract rus+eng; Linux runtime PyO3; GUI-OCR (не подключён); упаковка Python/Tesseract в инсталлятор (С8); лимит повторов `ocr_failed`.
+- Реальные фото чеков и качество Tesseract rus+eng; GUI-OCR (не подключён); упаковка Python/Tesseract в инсталлятор (С8); визуальный GUI-смоук (проверен только Xvfb-старт).
 - Матчинг/commit чеков и удаление облака — Спринт 6.
 
 ## [0.4.0] - 2026-12-08 — Спринт 4
