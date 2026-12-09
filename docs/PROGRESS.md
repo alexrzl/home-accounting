@@ -1,6 +1,6 @@
 # PROGRESS — Finance
 
-Обновлено: 2026-12-10 (Спринт 8: packaging/updater/doctor/backup реализованы; финальное ревью — в работе).
+Обновлено: 2026-12-10 (Спринт 8 закрыт; ревью FAIL→PASS после фиксов).
 Источники истины: `docs/AI_SPEC.md` v2.1 (требования), `docs/DECISIONS.md` (согласованные решения и disposition ревью), `CHANGELOG.md` (история версий).
 
 ## Текущий статус (2026-12-09)
@@ -13,7 +13,7 @@
 | Спринт 5 (OCR) | ✅ закрыт (v0.5.0): OpenCV preprocess, QR ФНС, Tesseract rus+eng, PyO3-worker, RecognizedReceipt; Rust 100/100, Python 9/9 |
 | Спринт 6 (матчинг) | ✅ закрыт (v0.6.0, `0e319a8`): дедуп QR/phash, fuzzy vs transactions/rules, статусы, авто-коммит, мастер «Новая позиция», обучение правилам, GUI-экран «Чеки»; Rust **133/133** |
 | Спринт 7 (бюджеты/отчёты/outbox) | ✅ закрыт (v0.7.0, `94499dc`): бюджеты+общий лимит, отчёты/графики, Excel, outbox categories/rules/status, Android статусы+история, GUI-импорт; Rust **144/144**, Android **41/41** |
-| Спринт 8 (packaging/updater) | ✅ закрыт (v0.8.0): NSIS+WebView2 offline+Python/Tesseract, deb/AppImage, Ed25519-updater+mirrors, xtask release, doctor, backup, Android APK update; Rust **150/150**, Android **42/42**, JVM 23/23 |
+| Спринт 8 (packaging/updater) | ✅ закрыт (v0.8.0, `f3649f1`): NSIS+WebView2 offline+Python/Tesseract, deb/AppImage, Ed25519-updater+mirrors, xtask release, doctor, backup, Android APK update; Rust **150/150**, Android **42/42**, JVM 23/23 |
 | Верификация | ✅ Rust: fmt / clippy -D warnings / test 150/150; GUI: vue-tsc strict + vite build; Android: 42/42 instrumented + 23 JVM; установщик 473.6 MB + bundled OCR; Linux deb/AppImage smoke |
 | Linux / CI | ✅ CI (windows+ubuntu) пройден 2026-12-07; job `ocr-python`; **Kubuntu 26.04 VM** (2026-12-10): С5 tests/OCR/CLI, С8 deb 8.0 MB + AppImage 87.3 MB, Xvfb-старт; CI С4–С8 — после push |
 | Живые WebDAV/S3 | ❌ нет endpoint'ов — DoD «только шифротекст» проверен лишь на local-folder |
@@ -78,13 +78,13 @@
 
 ## Следующие шаги
 
-1. **Закрыть С8:** финальное ревью deepseek-v4-pro, disposition, закрывающий коммит; push по запросу.
+1. **Push по запросу** (С4–С8) и CI-прогон; закрыть unverified на живых endpoint'ах.
 2. Живые endpoint'ы WebDAV/S3 от пользователя → снять unverified С2/С4/С5/С6/С7/С8 (включая outbox/Android GET и ключ обновлений на реальном хосте).
 3. Чистый офлайн-тест установщика на машине без WebView2/Python; уменьшить размер (вырезать неиспользуемые site-packages, при желании — отдельный OCR-pack).
 4. GUI-OCR-UI (кнопка распознавания/повторного OCR) и CI-сборка релизов (Windows NSIS + Linux deb/AppImage + подпись) — следующий инкремент.
 
 ## Что закоммитить
 
-- **Спринт 8:** незакоммиченные изменения — `core/src/{update,doctor,backup,ocr/mod}.rs`, CLI (`update/doctor/backup`), GUI Settings + Tauri-команды, Android `update/*` + Gradle/manifest/tests, `xtask` (keygen/sign/release), `scripts/*`, `tauri.conf`/`package.json`, docs/CHANGELOG. Артефакты `target/`, `dist/`, `gui/src-tauri/resources/*` — в `.gitignore`, не коммитятся.
+- **Дерево чистое:** Спринт 8 закрыт коммитом `f3649f1` (44 файла; core update/doctor/backup/ocr, CLI, GUI Settings/updater, Android update, xtask release, scripts, tauri.conf, docs). Артефакты `target/`/`dist/`/`resources` не коммитились. Push не выполнялся — по запросу пользователя.
 - **Дерево чистое (С7):** Спринт 7 закрыт коммитом `94499dc` (45 файлов).
-- История: `09cb3e0`, `132620f`, `208f24c`, `4865fef`, `ae47f56`, `a4a4fd7`, `63e1f46`, `668522e`, `e6f1ef6`, `3e29835`, `afc4b49`, `fdc4698`, `a321a0b`, `0e319a8`, `4f7e20e`, `94499dc` (ветка main, origin `alexrzl/home-accounting`).
+- История: `09cb3e0`, `132620f`, `208f24c`, `4865fef`, `ae47f56`, `a4a4fd7`, `63e1f46`, `668522e`, `e6f1ef6`, `3e29835`, `afc4b49`, `fdc4698`, `a321a0b`, `0e319a8`, `4f7e20e`, `94499dc`, `f9e24a8`, `f3649f1` (ветка main, origin `alexrzl/home-accounting`).

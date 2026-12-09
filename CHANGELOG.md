@@ -2,7 +2,7 @@
 
 ## [0.8.0] - 2026-12-09 — Спринт 8
 
-Коммит: закрывающий коммит Спринта 8 (код + docs).
+Коммит: `f3649f1` (код + docs).
 
 ### Added
 - **Updater (FR-UPD-01..07):** `core/src/update.rs` — провайдеры GitHub Releases / StaticHttp (VPS) / S3 / LocalFile, fallback по `update.sources`, проверка semver, sha256 и Ed25519-подписи артефакта (подпись привязана к версии: `version\n + bytes`) до запуска, mirrors (sibling-артефакты), notify-only `launch_installer`; CLI `finance update check|apply|set-source` (`--from-file`, `--verify`); GUI-карточка «Обновления».
