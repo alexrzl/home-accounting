@@ -7,8 +7,9 @@
   Собирает gui/src-tauri/resources/:
     ocr/        — пакет finance_ocr из repo ocr/finance_ocr (без __pycache__/tests/.pyc)
     python/     — portable Python 3.13 из C:\Python313 (python.exe/pythonw/python313.dll/
-                  python3.dll/vcruntime/DLLs/Lib), плюс user site-packages, где физически
-                  лежат cv2/numpy/Pillow/pyzbar/pytesseract/qrcode
+                  python3.dll/vcruntime/DLLs/Lib) + только OCR-пакеты из user site-packages
+                  (cv2/numpy/numpy.libs/PIL/pyzbar/pytesseract/qrcode) и их зависимости;
+                  PyQt6/openai/litellm/mypy/pytest и пр. не копируются.
     tesseract/  — tesseract.exe + все DLL + tessdata/{eng,rus,osd}.traineddata
     bin/        — release CLI finance.exe (cargo build --release -p finance-cli)
 
@@ -89,16 +90,32 @@ function Main {
     Invoke-Robocopy -Source (Join-Path $PythonHome 'DLLs') -Destination (Join-Path $pyDir 'DLLs') `
         -ExcludeDirs @('__pycache__') -ExcludeFiles @('*.pyc', '*.pyo') -LogLabel 'python/DLLs'
     Invoke-Robocopy -Source (Join-Path $PythonHome 'Lib') -Destination (Join-Path $pyDir 'Lib') `
-        -ExcludeDirs @('test', 'tests', 'idlelib', 'turtledemo', 'tkinter', 'ensurepip', '__pycache__') `
+        -ExcludeDirs @('test', 'tests', 'idlelib', 'turtledemo', 'tkinter', 'ensurepip', 'site-packages', '__pycache__') `
         -ExcludeFiles @('*.pyc', '*.pyo') -LogLabel 'python/Lib'
-    # OCR-пакеты физически лежат в user site-packages, а не в C:\Python313\Lib\site-packages.
-    if (Test-Path -LiteralPath $UserSite) {
-        Write-Step "merge user site-packages: $UserSite"
-        Invoke-Robocopy -Source $UserSite -Destination (Join-Path $pyDir 'Lib\site-packages') `
-            -ExcludeDirs @('__pycache__') -ExcludeFiles @('*.pyc', '*.pyo') -LogLabel 'user site-packages'
+    # site-packages не копируем целиком: там PyQt6/openai/litellm/mypy и т.п.
+    # Для OCR нужен только узкий набор пакетов (и их зависимости).
+    $siteDst = Join-Path $pyDir 'Lib\site-packages'
+    New-Item -ItemType Directory -Force -Path $siteDst | Out-Null
+    $ocrPackages = @('cv2', 'numpy', 'numpy.libs', 'PIL', 'pytesseract', 'pyzbar', 'qrcode')
+    foreach ($package in $ocrPackages) {
+        $source = Join-Path $UserSite $package
+        if (Test-Path -LiteralPath $source) {
+            Copy-Item -LiteralPath $source -Destination $siteDst -Recurse -Force
+        }
+        else {
+            Write-Warning "missing OCR package: $source"
+        }
     }
-    else {
-        Write-Warning "user site-packages missing: $UserSite (OCR imports likely to fail)"
+    $runtimeSite = Join-Path $PythonHome 'Lib\site-packages'
+    foreach ($package in @('packaging')) {
+        $source = Join-Path $runtimeSite $package
+        if (Test-Path -LiteralPath $source) {
+            Copy-Item -LiteralPath $source -Destination $siteDst -Recurse -Force
+        }
+    }
+    $typingExtensions = Join-Path $runtimeSite 'typing_extensions.py'
+    if (Test-Path -LiteralPath $typingExtensions) {
+        Copy-Item -LiteralPath $typingExtensions -Destination $siteDst -Force
     }
 
     # 4. Проверка portable Python.

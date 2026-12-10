@@ -1,5 +1,16 @@
 # CHANGELOG — Finance
 
+## [Unreleased] — GUI-OCR и slim-инсталлятор (2026-12-10)
+
+### Added
+- GUI-OCR: Tauri `ocr_available`/`ocr_run`, `import_run` автоматически распознаёт скачанные чеки до матчинга; кнопка «Распознать чеки» в ImportView, счётчики и outcomes; ошибка OCR не срывает импорт (показывается `ocr_error`); standalone OCR публикует outbox.
+- `ocr::available()` — признак сборки с PyO3.
+
+### Changed
+- Установщик: Python site-packages собирается по allowlist (`cv2/numpy/numpy.libs/PIL/pytesseract/pyzbar/qrcode` + `packaging/typing_extensions`), без PyQt6/openai/litellm/mypy/pytest/pip/setuptools.
+- Raw resources 679 → 415 MB, NSIS **451.6 → 387.8 MiB**; OCR из установленного бандла проверен.
+- Версия пока 0.8.0 (релиз не публикуется).
+
 ## [0.8.0] - 2026-12-09 — Спринт 8
 
 Коммит: `f3649f1` (код + docs).

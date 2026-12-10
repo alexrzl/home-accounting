@@ -13,6 +13,8 @@ import {
   importBatches,
   importFinalize,
   importRun,
+  ocrAvailable,
+  ocrRun,
   outboxPublish,
 } from '../services/backend'
 import type {
@@ -20,7 +22,10 @@ import type {
   ImportBatchRow,
   ImportRunDto,
   MatchOutcome,
+  OcrReport,
+  OcrRunDto,
   OutboxReport,
+  ReceiptOcrOutcome,
 } from '../services/types'
 
 type Severity = 'secondary' | 'success' | 'info' | 'warn' | 'danger'
@@ -35,6 +40,9 @@ const publishing = ref(false)
 const runResult = ref<ImportRunDto | null>(null)
 const finalizedReports = ref<BatchReport[] | null>(null)
 const lastOutbox = ref<OutboxReport | null>(null)
+const ocrEnabled = ref(false)
+const ocrRunning = ref(false)
+const ocrResult = ref<OcrRunDto | null>(null)
 
 const statusLabels: Record<string, string> = {
   uploaded: 'Загружен',
@@ -96,6 +104,22 @@ const matchingStats = computed(() => {
   ]
 })
 
+function ocrStats(report: OcrReport): { label: string; value: number }[] {
+  return [
+    { label: 'Проверено чеков', value: report.scanned },
+    { label: 'Распознано', value: report.recognized },
+    { label: 'Нужна проверка', value: report.needs_review },
+    { label: 'Ошибок', value: report.failed },
+  ]
+}
+
+const lastOcrReport = computed<OcrReport | null>(() => {
+  if (ocrResult.value !== null) {
+    return ocrResult.value.report
+  }
+  return runResult.value?.ocr ?? null
+})
+
 function showError(summary: string, cause: unknown): void {
   toast.add({
     severity: 'error',
@@ -148,6 +172,22 @@ async function runImport(): Promise<void> {
       detail: `Батчей обработано: ${result.report.processed_batches}, операций: ${result.report.imported_transactions}`,
       life: 6000,
     })
+    if (result.ocr !== null) {
+      toast.add({
+        severity: result.ocr.failed > 0 ? 'warn' : 'info',
+        summary: 'OCR чеков',
+        detail: `Распознано: ${result.ocr.recognized}, нужна проверка: ${result.ocr.needs_review}, ошибок: ${result.ocr.failed}`,
+        life: 7000,
+      })
+    }
+    if (result.ocr_error !== null) {
+      toast.add({
+        severity: 'warn',
+        summary: 'OCR не выполнен',
+        detail: result.ocr_error,
+        life: 8000,
+      })
+    }
     if (result.outbox_error !== null) {
       toast.add({
         severity: 'warn',
@@ -202,7 +242,45 @@ async function publishOutbox(): Promise<void> {
   }
 }
 
-onMounted(loadBatches)
+async function runOcr(): Promise<void> {
+  ocrRunning.value = true
+  ocrResult.value = null
+  try {
+    const result = await ocrRun(100)
+    ocrResult.value = result
+    toast.add({
+      severity: result.report.failed > 0 ? 'warn' : 'success',
+      summary: 'OCR выполнен',
+      detail: `Проверено: ${result.report.scanned}, распознано: ${result.report.recognized}, нужна проверка: ${result.report.needs_review}, ошибок: ${result.report.failed}`,
+      life: 7000,
+    })
+    if (result.outbox_error !== null) {
+      toast.add({
+        severity: 'warn',
+        summary: 'Outbox не опубликован',
+        detail: result.outbox_error,
+        life: 7000,
+      })
+    }
+    await loadBatches()
+  } catch (cause: unknown) {
+    showError('Не удалось распознать чеки', cause)
+  } finally {
+    ocrRunning.value = false
+  }
+}
+
+async function loadOcrAvailability(): Promise<void> {
+  try {
+    ocrEnabled.value = await ocrAvailable()
+  } catch {
+    ocrEnabled.value = false
+  }
+}
+
+onMounted(async () => {
+  await Promise.all([loadOcrAvailability(), loadBatches()])
+})
 </script>
 
 <template>
@@ -216,6 +294,13 @@ onMounted(loadBatches)
         </p>
       </div>
       <div class="page-header-actions">
+        <Button
+          v-if="ocrEnabled"
+          label="Распознать чеки"
+          outlined
+          :loading="ocrRunning"
+          @click="runOcr"
+        />
         <Button label="Запустить импорт" :loading="running" @click="runImport" />
         <Button
           label="Дочистить committed"
@@ -232,8 +317,14 @@ onMounted(loadBatches)
       </div>
     </div>
 
-    <Message severity="info" :closable="false">
-      OCR в GUI недоступен — распознавание чеков выполняет CLI
+    <Message v-if="ocrEnabled" severity="info" :closable="false">
+      OCR доступен: portable Python + Tesseract. «Распознать чеки» обработает
+      скачанные фото и обновит статусы; импорт запускает OCR автоматически.
+      Разбор — в разделе
+      <RouterLink to="/receipts">«Чеки»</RouterLink>.
+    </Message>
+    <Message v-else severity="warn" :closable="false">
+      OCR в этой сборке недоступен (Linux/демо) — распознавание выполняет CLI
       <code>finance import</code> (или Android-устройство). Уже распознанные чеки
       разбираются в разделе
       <RouterLink to="/receipts">«Чеки»</RouterLink>.
@@ -329,6 +420,46 @@ onMounted(loadBatches)
             <template #empty>Обработанных батчей нет.</template>
           </DataTable>
         </div>
+      </div>
+
+      <Message
+        v-if="runResult !== null && runResult.ocr_error !== null"
+        severity="warn"
+        :closable="false"
+      >
+        OCR не выполнен: {{ runResult.ocr_error }}
+      </Message>
+
+      <div v-if="lastOcrReport !== null" class="import-card">
+        <h2>OCR чеков</h2>
+        <div class="import-stats">
+          <div v-for="stat in ocrStats(lastOcrReport)" :key="stat.label" class="import-stat">
+            <span class="import-stat-label">{{ stat.label }}</span>
+            <span class="import-stat-value">{{ stat.value }}</span>
+          </div>
+        </div>
+
+        <div v-if="lastOcrReport.outcomes.length > 0" class="table-scroll">
+          <DataTable :value="lastOcrReport.outcomes" size="small" striped-rows>
+            <Column field="receipt_id" header="Чек" />
+            <Column header="Статус">
+              <template #body="{ data }: { data: ReceiptOcrOutcome }">
+                <Tag :value="statusLabel(data.status)" :severity="severityOf(data.status)" />
+              </template>
+            </Column>
+            <Column header="Уверенность">
+              <template #body="{ data }: { data: ReceiptOcrOutcome }">
+                {{ data.confidence === null ? '—' : data.confidence.toFixed(3) }}
+              </template>
+            </Column>
+            <Column header="Ошибка">
+              <template #body="{ data }: { data: ReceiptOcrOutcome }">
+                <span class="import-error">{{ data.error ?? '—' }}</span>
+              </template>
+            </Column>
+          </DataTable>
+        </div>
+        <p v-else class="import-muted">Нет чеков, ожидающих OCR.</p>
       </div>
 
       <div class="import-card">

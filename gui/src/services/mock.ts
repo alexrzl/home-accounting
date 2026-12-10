@@ -26,6 +26,7 @@ import type {
   NewRuleInput,
   NewTxn,
   OutboxReport,
+  OcrRunDto,
   PairDto,
   PayeeAddInput,
   PayeeDto,
@@ -1461,6 +1462,14 @@ export const mock = {
 
   importRun(): ImportRunDto {
     throw new Error('Импорт недоступен в demo-режиме: облако не настроено')
+  },
+
+  ocrAvailable(): boolean {
+    return false
+  },
+
+  ocrRun(): OcrRunDto {
+    throw new Error('OCR недоступен в demo-режиме (Windows-сборка с Python)')
   },
 
   importFinalize(): BatchReport[] {

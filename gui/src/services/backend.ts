@@ -25,6 +25,7 @@ import type {
   NewRuleInput,
   NewTxn,
   OutboxReport,
+  OcrRunDto,
   PairDto,
   PayeeAddInput,
   PayeeDto,
@@ -380,6 +381,14 @@ export async function importBatches(): Promise<ImportBatchRow[]> {
 
 export async function importRun(): Promise<ImportRunDto> {
   return isTauri() ? invoke<ImportRunDto>('import_run') : mock.importRun()
+}
+
+export async function ocrAvailable(): Promise<boolean> {
+  return isTauri() ? invoke<boolean>('ocr_available') : mock.ocrAvailable()
+}
+
+export async function ocrRun(limit = 100): Promise<OcrRunDto> {
+  return isTauri() ? invoke<OcrRunDto>('ocr_run', { limit }) : mock.ocrRun()
 }
 
 export async function importFinalize(): Promise<BatchReport[]> {

@@ -704,9 +704,46 @@ async fn import_batches(state: State<'_, AppState>) -> Result<Vec<import::Import
 #[derive(Serialize)]
 struct ImportRunDto {
     report: import::ImportReport,
+    ocr: Option<receipts::OcrReport>,
+    ocr_error: Option<String>,
     matching: matching::MatchReport,
     outbox: Option<outbox::OutboxReport>,
     outbox_error: Option<String>,
+}
+
+#[derive(Serialize)]
+struct OcrRunDto {
+    report: receipts::OcrReport,
+    outbox: Option<outbox::OutboxReport>,
+    outbox_error: Option<String>,
+}
+
+#[tauri::command]
+fn ocr_available() -> bool {
+    finance_core::ocr::available()
+}
+
+#[tauri::command]
+async fn ocr_run(limit: Option<usize>, state: State<'_, AppState>) -> Result<OcrRunDto, String> {
+    if !finance_core::ocr::available() {
+        return Err("OCR недоступен в этой сборке (Windows-сборка с Python)".to_string());
+    }
+    let prefs = current_prefs(&state)?;
+    let report = receipts::process_pending(&state.pool, &prefs, limit.unwrap_or(100))
+        .await
+        .map_err(|e| e.to_string())?;
+    let (outbox, outbox_error) = match cloud::optional_provider(&state.pool, &prefs).await {
+        Some(provider) => match outbox::publish_all(&state.pool, provider.as_ref()).await {
+            Ok(report) => (Some(report), None),
+            Err(error) => (None, Some(error.to_string())),
+        },
+        None => (None, None),
+    };
+    Ok(OcrRunDto {
+        report,
+        outbox,
+        outbox_error,
+    })
 }
 
 #[tauri::command]
@@ -724,6 +761,16 @@ async fn import_run(state: State<'_, AppState>) -> Result<ImportRunDto, String> 
     )
     .await
     .map_err(|e| e.to_string())?;
+    // OCR — до матчинга: фото должны получить recognized/needs_review.
+    // Ошибка OCR (например, нет Python) не должна срывать импорт.
+    let (ocr, ocr_error) = if finance_core::ocr::available() {
+        match receipts::process_pending(&state.pool, &prefs, 100).await {
+            Ok(report) => (Some(report), None),
+            Err(error) => (None, Some(error.to_string())),
+        }
+    } else {
+        (None, None)
+    };
     let matching = matching::run_pending(
         &state.pool,
         &prefs,
@@ -739,6 +786,8 @@ async fn import_run(state: State<'_, AppState>) -> Result<ImportRunDto, String> 
     };
     Ok(ImportRunDto {
         report,
+        ocr,
+        ocr_error,
         matching,
         outbox,
         outbox_error,
@@ -1023,6 +1072,8 @@ pub fn run() {
             import_batches,
             import_run,
             import_finalize,
+            ocr_available,
+            ocr_run,
             outbox_publish,
             update_check,
             update_apply,

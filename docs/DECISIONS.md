@@ -393,3 +393,11 @@ Unverified С8: установка на чистой машине без сет�
 Верификация после фиксов: Rust fmt/clippy 0, `cargo test --workspace` **150/150**; GUI `npm run build` + `cargo check -p finance-gui`; Android instrumented **42/42**, JVM **23/23**, release APK подписан release-ключом (37.3 MB); updater e2e version-bound (fallback/verify/tamper) — PASS; NSIS пересобран с CSP/portable Python; Linux deb/AppImage артефакты сохранены.
 
 Unverified после фиксов: CSP в живом Tauri-окне (проверяется после пересборки установщика), чистая офлайн-машина, AppImage/deb install, Android install-prompt.
+
+## 25. Пост-С8: GUI-OCR и slim-инсталлятор (2026-12-10)
+
+- **GUI-OCR:** `ocr::available()` (cfg feature), Tauri `ocr_available` и `ocr_run(limit)`; `import_run` после импорта вызывает `receipts::process_pending` **до** матчинга. Ошибка OCR (нет Python/Tesseract) не срывает импорт — возвращается `ocr_error`, матчинг/outbox выполняются. Standalone `ocr_run` публикует outbox best-effort. GUI ImportView: кнопка «Распознать чеки» (только если `ocr_available`), счётчики scanned/recognized/needs_review/failed, таблица outcomes; в demo/Linux — предупреждение, OCR через CLI.
+- **Slim Python:** `prepare-resources.ps1` больше не копирует `Lib/site-packages` целиком и не мержит user site-packages. Разрешённый набор: `cv2`, `numpy`, `numpy.libs`, `PIL`, `pytesseract`, `pyzbar`, `qrcode` + `packaging`, `typing_extensions`. PyQt6/openai/litellm/huggingface/mypy/pytest/pip/setuptools/PyInstaller не попадают.
+- **Размер:** raw resources 679 → **415 MB**; NSIS 451.6 → **387.8 MiB** (406.6 MB). Остаток: WebView2 offline ~127 MB (несжимаем), Tesseract ~177 MB (libtesseract 97 + ICU 29 + DLL/tessdata), Python 212 MB (cv2 110 + numpy 51 + stdlib). Дальнейшее уменьшение — замена Tesseract-сборки/отдельный OCR-pack, не в этом инкременте.
+- **Версия:** остаётся 0.8.0, релиз не публикуется; bump — при выпуске.
+- **Проверено:** slim-бандл OCR (QR/total/2 позиции) и установленный инсталлятор при пустом PATH/PYTHONHOME; GUI стартует; Rust 150/150, GUI build/check. GUI-кнопка/`ocr_run` в живом окне не автоматизированы (тот же core-путь, что CLI).

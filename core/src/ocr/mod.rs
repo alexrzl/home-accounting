@@ -151,6 +151,11 @@ pub fn ocr_dir() -> Option<PathBuf> {
         .then_some(candidate)
 }
 
+/// Доступен ли OCR в этой сборке (GUI на Linux собирается без PyO3).
+pub fn available() -> bool {
+    cfg!(feature = "ocr")
+}
+
 /// Корень ресурсов с portable Python: ищем `<ancestor>/python` или
 /// `<ancestor>/resources/python` (GUI в корне установки, CLI — в `bin/`).
 fn bundled_root() -> Option<PathBuf> {

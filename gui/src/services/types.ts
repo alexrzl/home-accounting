@@ -458,7 +458,30 @@ export interface OutboxReport {
 
 export interface ImportRunDto {
   report: ImportReport
+  ocr: OcrReport | null
+  ocr_error: string | null
   matching: MatchReport
+  outbox: OutboxReport | null
+  outbox_error: string | null
+}
+
+export interface ReceiptOcrOutcome {
+  receipt_id: string
+  status: string
+  confidence: number | null
+  error: string | null
+}
+
+export interface OcrReport {
+  scanned: number
+  recognized: number
+  needs_review: number
+  failed: number
+  outcomes: ReceiptOcrOutcome[]
+}
+
+export interface OcrRunDto {
+  report: OcrReport
   outbox: OutboxReport | null
   outbox_error: string | null
 }
