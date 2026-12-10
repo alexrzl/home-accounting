@@ -14,7 +14,7 @@
 | Спринт 6 (матчинг) | ✅ закрыт (v0.6.0, `0e319a8`): дедуп QR/phash, fuzzy vs transactions/rules, статусы, авто-коммит, мастер «Новая позиция», обучение правилам, GUI-экран «Чеки»; Rust **133/133** |
 | Спринт 7 (бюджеты/отчёты/outbox) | ✅ закрыт (v0.7.0, `94499dc`): бюджеты+общий лимит, отчёты/графики, Excel, outbox categories/rules/status, Android статусы+история, GUI-импорт; Rust **144/144**, Android **41/41** |
 | Спринт 8 (packaging/updater) | ✅ закрыт (v0.8.0, `f3649f1`): NSIS+WebView2 offline+Python/Tesseract, deb/AppImage, Ed25519-updater+mirrors, xtask release, doctor, backup, Android APK update; Rust **150/150**, Android **42/42**, JVM 23/23 |
-| Пост-С8 (GUI-OCR/slim) | ✅ GUI-OCR (`ocr_available`/`ocr_run`, авто-OCR в импорте); установщик **451.6 → 387.8 MiB**, raw resources 679 → 415 MB; версия 0.8.0, без публикации |
+| Пост-С8 (GUI-OCR/slim) | ✅ коммит `7f3bb48`: GUI-OCR (`ocr_available`/`ocr_run`, авто-OCR в импорте); установщик **451.6 → 387.8 MiB**, raw resources 679 → 415 MB; push + CI success (`48621812445`); версия 0.8.0, без публикации |
 | Верификация | ✅ Rust: fmt / clippy -D warnings / test 150/150; GUI: vue-tsc strict + vite build; Android: 42/42 instrumented + 23 JVM; установщик 387.8 MiB + bundled OCR; Linux deb/AppImage smoke |
 | Linux / CI | ✅ CI (windows+ubuntu+ocr-python) **пройден 2026-12-10** после push С4–С8; **Kubuntu 26.04 VM** (2026-12-10): С5 tests/OCR/CLI, С8 deb 8.0 MB + AppImage 87.3 MB, Xvfb-старт |
 | Живые WebDAV/S3 | ❌ нет endpoint'ов — DoD «только шифротекст» проверен лишь на local-folder |
@@ -87,6 +87,6 @@
 
 ## Что закоммитить
 
-- **Дерево чистое:** Спринт 8 закрыт коммитом `f3649f1` (44 файла; core update/doctor/backup/ocr, CLI, GUI Settings/updater, Android update, xtask release, scripts, tauri.conf, docs). Артефакты `target/`/`dist/`/`resources` не коммитились. **Push выполнен 2026-12-10** (`3e29835..b1c2986`), CI windows+ubuntu+ocr-python — success (`48604131278`); фикс CI `b1c2986` (`libdbus-1-dev` для ocr-python). Пост-С8 (GUI-OCR/slim) — отдельный коммит, не запушен.
+- **Дерево чистое:** Спринт 8 закрыт коммитом `f3649f1` (44 файла; core update/doctor/backup/ocr, CLI, GUI Settings/updater, Android update, xtask release, scripts, tauri.conf, docs). Артефакты `target/`/`dist/`/`resources` не коммитились. **Push выполнен 2026-12-10** (`3e29835..b1c2986`), CI windows+ubuntu+ocr-python — success (`48604131278`); фикс CI `b1c2986` (`libdbus-1-dev` для ocr-python). Пост-С8 (GUI-OCR/slim) — коммит `7f3bb48`, push, CI success (`48621812445`).
 - **Дерево чистое (С7):** Спринт 7 закрыт коммитом `94499dc` (45 файлов).
 - История: `09cb3e0`, `132620f`, `208f24c`, `4865fef`, `ae47f56`, `a4a4fd7`, `63e1f46`, `668522e`, `e6f1ef6`, `3e29835`, `afc4b49`, `fdc4698`, `a321a0b`, `0e319a8`, `4f7e20e`, `94499dc`, `f9e24a8`, `f3649f1`, `fcbd06e`, `b1c2986` (ветка main, origin `alexrzl/home-accounting`).
