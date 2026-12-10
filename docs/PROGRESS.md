@@ -1,6 +1,6 @@
 # PROGRESS — Finance
 
-Обновлено: 2026-12-10 (Спринт 8 закрыт; ревью FAIL→PASS после фиксов).
+Обновлено: 2026-12-10 (Спринт 8 закрыт; push выполнен, CI windows+ubuntu+ocr-python — success).
 Источники истины: `docs/AI_SPEC.md` v2.1 (требования), `docs/DECISIONS.md` (согласованные решения и disposition ревью), `CHANGELOG.md` (история версий).
 
 ## Текущий статус (2026-12-09)
@@ -15,7 +15,7 @@
 | Спринт 7 (бюджеты/отчёты/outbox) | ✅ закрыт (v0.7.0, `94499dc`): бюджеты+общий лимит, отчёты/графики, Excel, outbox categories/rules/status, Android статусы+история, GUI-импорт; Rust **144/144**, Android **41/41** |
 | Спринт 8 (packaging/updater) | ✅ закрыт (v0.8.0, `f3649f1`): NSIS+WebView2 offline+Python/Tesseract, deb/AppImage, Ed25519-updater+mirrors, xtask release, doctor, backup, Android APK update; Rust **150/150**, Android **42/42**, JVM 23/23 |
 | Верификация | ✅ Rust: fmt / clippy -D warnings / test 150/150; GUI: vue-tsc strict + vite build; Android: 42/42 instrumented + 23 JVM; установщик 473.6 MB + bundled OCR; Linux deb/AppImage smoke |
-| Linux / CI | ✅ CI (windows+ubuntu) пройден 2026-12-07; job `ocr-python`; **Kubuntu 26.04 VM** (2026-12-10): С5 tests/OCR/CLI, С8 deb 8.0 MB + AppImage 87.3 MB, Xvfb-старт; CI С4–С8 — после push |
+| Linux / CI | ✅ CI (windows+ubuntu+ocr-python) **пройден 2026-12-10** после push С4–С8; **Kubuntu 26.04 VM** (2026-12-10): С5 tests/OCR/CLI, С8 deb 8.0 MB + AppImage 87.3 MB, Xvfb-старт |
 | Живые WebDAV/S3 | ❌ нет endpoint'ов — DoD «только шифротекст» проверен лишь на local-folder |
 | Окружение С3 | ✅ Android SDK (platform 37.1, build-tools 37, cmdline-tools), `JAVA_HOME`=JDK 17, VirtualBox 7.2.22 |
 | Окружение С5 | ✅ Tesseract 5.4.0 (eng/rus/osd) в `%LOCALAPPDATA%\Tesseract-OCR`; Python 3.13 + OpenCV/numpy/Pillow/pyzbar/pytesseract; PyO3 0.30 (`PYO3_PYTHON=py`) |
@@ -67,7 +67,7 @@
 - **OCR-хвосты:** GUI на Windows теперь собирается с PyO3 и portable Python/Tesseract, но отдельной кнопки OCR в GUI нет (`finance-gui` без OCR-UI; OCR идёт через CLI/импорт). Linux GUI собирается без PyO3 (`libpython` не тянется), OCR на Linux — через CLI при системном Python/Tesseract. `ocr_failed` ограничен `MAX_OCR_ATTEMPTS=3`; упаковка Python/Tesseract — С8 (сделана для Windows).
 - **Дата из Android:** фикс M1 — `date = LocalDate.now()` (локальный день), `created_at = Instant`; PC принимает date-only и offset-aware RFC3339. Старые строки очереди, уже загруженные с UTC-датой, могут быть на день раньше — ретроспективно не исправляются.
 - **Hardening §12 Спринта 2:** санитизация `..`/`\` в webdav/s3 путях, WebDAV percent-encoded/absolute href, диагностика S3 get/put, валидация формата токенов — реализовано в С4 (`validate_path`, `validate_entry_name`, `validate_token`), см. `docs/DECISIONS.md` §15; живая проверка — на первом endpoint.
-- **Linux-контур:** CI (windows+ubuntu) пройден 2026-12-07; job `ocr-python`; CI С4–С8 — после push. **Kubuntu 26.04 VM**: С5-проверки (tests/OCR/CLI/Tauri) + С8 deb/AppImage: deb `Finance_0.8.0_amd64` 8.0 MB, AppImage 87.3 MB, AppImage 25 с под Xvfb (БД создана, паник нет), deb-контент/control проверены `dpkg-deb`; см. `docs/LINUX_VM.md`. Установка deb через sudo не выполнялась (нет пароля); Hyper-V не отключать.
+- **Linux-контур:** CI (windows+ubuntu+ocr-python) **пройден 2026-12-10** (run 48604131278, после фикса `libdbus-1-dev`); **Kubuntu 26.04 VM**: С5-проверки (tests/OCR/CLI/Tauri) + С8 deb/AppImage: deb `Finance_0.8.0_amd64` 8.0 MB, AppImage 87.3 MB, AppImage 25 с под Xvfb (БД создана, паник нет), deb-контент/control проверены `dpkg-deb`; см. `docs/LINUX_VM.md`. Установка deb через sudo не выполнялась (нет пароля); Hyper-V не отключать.
 - **S8-хвосты:** чистый офлайн-тест на машине без WebView2/Python не проводился (offline installer и portable runtime вшиты, проверены на машине с WebView2); `npx tauri build` требует сеть при первом скачивании WebView2/NSIS (готовый installer — офлайн); установщик 473.6 MB из-за полного site-packages (кандидат на вырезание PyQt6/mypy/pytest и т.п.); Android install-prompt на устройстве не упражнялся; GUI-OCR-UI отсутствует.
 - **Tauri runtime UI:** операции внутри окна не автоматизированы; ручная проверка или будущий e2e-инструмент. Файлы: `gui/src-tauri/src/lib.rs`, `gui/src/views/*`.
 - **Android runtime:** ✅ проверен на эмуляторе `Medium_Phone_API_37.0` (API 37): запуск, добавление позиции, persistence, CameraX, WorkManager upload (`SUCCESS`), QR-экран pairing, **ML Kit Document Scanner** (autocrop сработал, модуль GMS докачался, страница импортирована; 2 сессии → 2 файла), E2E `HFE1`; статусы батчей из outbox и экран «Мои чеки» (С7), тесты **42/42** (28 старых + 14 новых) + 23 JVM. In-app установка APK (С8) проверена сборкой/юнит-тестами, install-prompt на устройстве — unverified.
@@ -78,13 +78,13 @@
 
 ## Следующие шаги
 
-1. **Push по запросу** (С4–С8) и CI-прогон; закрыть unverified на живых endpoint'ах.
+1. **Публикация релиза:** залить артефакты из `dist/release/0.8.0/` на VPS/S3/GitHub, пересобрать manifest с реальным `base_url`, задать Android `FINANCE_UPDATE_URL`; бэкап/ротация ключей.
 2. Живые endpoint'ы WebDAV/S3 от пользователя → снять unverified С2/С4/С5/С6/С7/С8 (включая outbox/Android GET и ключ обновлений на реальном хосте).
 3. Чистый офлайн-тест установщика на машине без WebView2/Python; уменьшить размер (вырезать неиспользуемые site-packages, при желании — отдельный OCR-pack).
 4. GUI-OCR-UI (кнопка распознавания/повторного OCR) и CI-сборка релизов (Windows NSIS + Linux deb/AppImage + подпись) — следующий инкремент.
 
 ## Что закоммитить
 
-- **Дерево чистое:** Спринт 8 закрыт коммитом `f3649f1` (44 файла; core update/doctor/backup/ocr, CLI, GUI Settings/updater, Android update, xtask release, scripts, tauri.conf, docs). Артефакты `target/`/`dist/`/`resources` не коммитились. Push не выполнялся — по запросу пользователя.
+- **Дерево чистое:** Спринт 8 закрыт коммитом `f3649f1` (44 файла; core update/doctor/backup/ocr, CLI, GUI Settings/updater, Android update, xtask release, scripts, tauri.conf, docs). Артефакты `target/`/`dist/`/`resources` не коммитились. **Push выполнен 2026-12-10** (`3e29835..b1c2986`), CI windows+ubuntu+ocr-python — success (`48604131278`); фикс CI `b1c2986` (`libdbus-1-dev` для ocr-python).
 - **Дерево чистое (С7):** Спринт 7 закрыт коммитом `94499dc` (45 файлов).
-- История: `09cb3e0`, `132620f`, `208f24c`, `4865fef`, `ae47f56`, `a4a4fd7`, `63e1f46`, `668522e`, `e6f1ef6`, `3e29835`, `afc4b49`, `fdc4698`, `a321a0b`, `0e319a8`, `4f7e20e`, `94499dc`, `f9e24a8`, `f3649f1` (ветка main, origin `alexrzl/home-accounting`).
+- История: `09cb3e0`, `132620f`, `208f24c`, `4865fef`, `ae47f56`, `a4a4fd7`, `63e1f46`, `668522e`, `e6f1ef6`, `3e29835`, `afc4b49`, `fdc4698`, `a321a0b`, `0e319a8`, `4f7e20e`, `94499dc`, `f9e24a8`, `f3649f1`, `fcbd06e`, `b1c2986` (ветка main, origin `alexrzl/home-accounting`).
