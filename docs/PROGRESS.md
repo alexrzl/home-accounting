@@ -94,6 +94,6 @@
 ## Что закоммитить
 
 - **Дерево чистое:** Спринт 8 закрыт коммитом `f3649f1`; пост-С8 GUI-OCR/slim — `7f3bb48`; release-workflow — `80d021b`, Android SDK fix — `e93acb0`, docs — `e02a256`, signed-run docs — `3bd2dab`. Артефакты `target/`/`dist/`/`resources` не коммитились.
-- **Push/CI:** `main = origin/main`, HEAD `db02c22`; обычный CI — success (`48862503535`, после фикса флейка `backup_and_restore_roundtrip`); release-run signed `48835104081` — 4/4 success, unsigned `48828665202` — 4/4.
+- **Push/CI:** `main = origin/main`, HEAD `5cb9fea`; обычный CI — success (`48879209905`, UI-фикс); ранее `48862503535` (флейк backup) и signed release `48835104081` — 4/4; unsigned `48828665202` — 4/4.
 - **Дерево чистое (С7):** Спринт 7 закрыт коммитом `94499dc` (45 файлов).
-- История: `09cb3e0`, `132620f`, `208f24c`, `4865fef`, `ae47f56`, `a4a4fd7`, `63e1f46`, `668522e`, `e6f1ef6`, `3e29835`, `afc4b49`, `fdc4698`, `a321a0b`, `0e319a8`, `4f7e20e`, `94499dc`, `f9e24a8`, `f3649f1`, `fcbd06e`, `b1c2986`, `7f3bb48`, `705b6d2`, `80d021b`, `e93acb0`, `e02a256`, `3bd2dab`, `8688f99`, `db02c22` (ветка main, origin `alexrzl/home-accounting`).
+- История: `09cb3e0`, `132620f`, `208f24c`, `4865fef`, `ae47f56`, `a4a4fd7`, `63e1f46`, `668522e`, `e6f1ef6`, `3e29835`, `afc4b49`, `fdc4698`, `a321a0b`, `0e319a8`, `4f7e20e`, `94499dc`, `f9e24a8`, `f3649f1`, `fcbd06e`, `b1c2986`, `7f3bb48`, `705b6d2`, `80d021b`, `e93acb0`, `e02a256`, `3bd2dab`, `8688f99`, `db02c22`, `b4fae89`, `5cb9fea` (ветка main, origin `alexrzl/home-accounting`).
