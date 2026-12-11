@@ -145,18 +145,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
-      - uses: android-actions/setup-android@v3
-
       - name: Android SDK 37.1 + build-tools
         run: |
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager "platforms;android-37.1" "build-tools;37.0.0" "platform-tools" \
-            || sdkmanager "platforms;android-37" "build-tools;37.0.0" "platform-tools"
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          CMDLINE=$(find "$SDK/cmdline-tools" -type f -name sdkmanager | head -n1)
+          if [ -z "$CMDLINE" ]; then
+            echo "sdkmanager not found under $SDK/cmdline-tools"
+            exit 1
+          fi
+          echo "$(dirname "$CMDLINE")" >> "$GITHUB_PATH"
+          yes | "$CMDLINE" --licenses >/dev/null || true
+          "$CMDLINE" "platforms;android-37.1" "build-tools;37.0.0" "platform-tools" \
+            || "$CMDLINE" "platforms;android-37" "build-tools;37.0.0" "platform-tools"
 
       - name: Decode release keystore (optional)
         if: env.ANDROID_KEYSTORE_BASE64 != ''
