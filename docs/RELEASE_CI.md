@@ -75,17 +75,19 @@ production-подпись).
 
 ## Проверка (2026-12-11)
 
-Run [`48828665202`](https://github.com/alexrzl/home-accounting/actions/runs/48828665202) — все 4 job'а success (без `FINANCE_UPDATE_KEY`):
+Первый прогон [`48828665202`](https://github.com/alexrzl/home-accounting/actions/runs/48828665202) — все 4 job'а success **без** `FINANCE_UPDATE_KEY` (artifacts `release-unsigned`, 525.6 MB).
+
+После настройки секрета — run [`48835104081`](https://github.com/alexrzl/home-accounting/actions/runs/48835104081): **4/4 success**, manifest job выполнил `Signed manifest (Ed25519)` и `Verify manifest`, artifact **`release-signed` 525.6 MB**.
 
 | Artifact | Размер |
 |---|---:|
 | `windows-installer` | 399.6 MB |
 | `linux-appimage` | 91.3 MB |
 | `linux-deb` | 8.4 MB |
-| `android-apk` | 26.8 MB (debug-подпись, keystore-секреты не заданы) |
-| `release-unsigned` | 525.6 MB |
+| `android-apk` | 26.8 MB (debug-подпись: Android keystore-секреты не заданы) |
+| `release-signed` | 525.6 MB |
 
-Signed-путь проверен локально: `xtask release` с inline-base64 `FINANCE_UPDATE_KEY`, manifest содержит `windows-x86_64`/`linux-x86_64`/`android`, подписи version-bound. В CI для `release-signed` нужно задать секрет.
+Signed-путь проверен локально с inline-ключом: manifest содержит `windows-x86_64`/`linux-x86_64`/`android`, подписи version-bound, pubkey совпадает.
 
 Android SDK: `android-actions/setup-android@v3` больше не работает (пакет `tools` удалён из SDK-репозитория), workflow использует предустановленный SDK раннера + `sdkmanager` напрямую.
 
