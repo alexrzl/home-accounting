@@ -401,3 +401,12 @@ Unverified после фиксов: CSP в живом Tauri-окне (прове
 - **Размер:** raw resources 679 → **415 MB**; NSIS 451.6 → **387.8 MiB** (406.6 MB). Остаток: WebView2 offline ~127 MB (несжимаем), Tesseract ~177 MB (libtesseract 97 + ICU 29 + DLL/tessdata), Python 212 MB (cv2 110 + numpy 51 + stdlib). Дальнейшее уменьшение — замена Tesseract-сборки/отдельный OCR-pack, не в этом инкременте.
 - **Версия:** остаётся 0.8.0, релиз не публикуется; bump — при выпуске.
 - **Проверено:** slim-бандл OCR (QR/total/2 позиции) и установленный инсталлятор при пустом PATH/PYTHONHOME; GUI стартует; Rust 150/150, GUI build/check. GUI-кнопка/`ocr_run` в живом окне не автоматизированы (тот же core-путь, что CLI).
+
+## 26. CI release-workflow без публикации (2026-12-11)
+
+- **Файл:** `.github/workflows/release.yml`, только `workflow_dispatch` (input `base_url`), права `contents: read` — нет `gh release`, нет upload на VPS/S3/GitHub Releases.
+- **Jobs:** `windows` (setup-python 3.13, pip `--target` allowlist OCR-пакетов, choco Tesseract + `rus.traineddata`, `prepare-resources.ps1 -PythonHome ... -UserSite ... -TesseractRoot ...`, NSIS); `linux` (WebKitGTK, deb+AppImage); `android` (SDK 37.1/build-tools 37, release keystore из секретов, иначе debug); `manifest` (download artifacts, `xtask release`, проверка `manifest.json`).
+- **Секреты:** `FINANCE_UPDATE_KEY` — inline base64 seed (xtask теперь принимает и путь, и содержимое); Android: `ANDROID_KEYSTORE_BASE64`/`ANDROID_STORE_PASSWORD`/`ANDROID_KEY_ALIAS`/`ANDROID_KEY_PASSWORD` (опционально). Без ключа workflow собирает `release-unsigned` и предупреждает.
+- **Artifacts:** `windows-installer`, `linux-appimage`, `linux-deb`, `android-apk`, `release-signed` (manifest+sig+sha256); retention 7 дней. `base_url` — только URL в manifest, загрузки нет.
+- **Ограничения:** сборка требует сеть (WebView2, choco, pip, linuxdeploy); версия не бампается; Tesseract-версия choco может отличаться; публикация — отдельный ручной шаг.
+- **Проверка:** YAML/lint, локальный `xtask sign` с inline-ключом; полный прогон workflow — после push (см. PROGRESS).

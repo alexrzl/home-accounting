@@ -20,16 +20,17 @@
   Каталог resources/ в .gitignore (крупные бинарники — не коммитить).
 #>
 [CmdletBinding()]
-param()
+param(
+    [string]$PythonHome = 'C:\Python313',
+    [string]$UserSite = (Join-Path $env:APPDATA 'Python\Python313\site-packages'),
+    [string]$TesseractRoot = (Join-Path $env:LOCALAPPDATA 'Tesseract-OCR')
+)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3.0
 
 $RepoRoot     = Split-Path -Parent $PSScriptRoot
 $ResourcesDir = Join-Path $RepoRoot 'gui\src-tauri\resources'
-$PythonHome   = 'C:\Python313'
-$UserSite     = Join-Path $env:APPDATA 'Python\Python313\site-packages'
-$TesseractRoot = Join-Path $env:LOCALAPPDATA 'Tesseract-OCR'
 
 function Write-Step([string]$Message) {
     Write-Host ("[prepare-resources] {0}" -f $Message)
@@ -96,24 +97,27 @@ function Main {
     # Для OCR нужен только узкий набор пакетов (и их зависимости).
     $siteDst = Join-Path $pyDir 'Lib\site-packages'
     New-Item -ItemType Directory -Force -Path $siteDst | Out-Null
-    $ocrPackages = @('cv2', 'numpy', 'numpy.libs', 'PIL', 'pytesseract', 'pyzbar', 'qrcode')
+    $ocrPackages = @('cv2', 'numpy', 'numpy.libs', 'PIL', 'pytesseract', 'pyzbar', 'qrcode', 'packaging')
     foreach ($package in $ocrPackages) {
         $source = Join-Path $UserSite $package
         if (Test-Path -LiteralPath $source) {
             Copy-Item -LiteralPath $source -Destination $siteDst -Recurse -Force
+        }
+        elseif ($package -eq 'packaging') {
+            $fallback = Join-Path (Join-Path $PythonHome 'Lib\site-packages') $package
+            if (Test-Path -LiteralPath $fallback) {
+                Copy-Item -LiteralPath $fallback -Destination $siteDst -Recurse -Force
+            }
         }
         else {
             Write-Warning "missing OCR package: $source"
         }
     }
     $runtimeSite = Join-Path $PythonHome 'Lib\site-packages'
-    foreach ($package in @('packaging')) {
-        $source = Join-Path $runtimeSite $package
-        if (Test-Path -LiteralPath $source) {
-            Copy-Item -LiteralPath $source -Destination $siteDst -Recurse -Force
-        }
+    $typingExtensions = Join-Path $UserSite 'typing_extensions.py'
+    if (-not (Test-Path -LiteralPath $typingExtensions)) {
+        $typingExtensions = Join-Path $runtimeSite 'typing_extensions.py'
     }
-    $typingExtensions = Join-Path $runtimeSite 'typing_extensions.py'
     if (Test-Path -LiteralPath $typingExtensions) {
         Copy-Item -LiteralPath $typingExtensions -Destination $siteDst -Force
     }

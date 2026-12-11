@@ -5,6 +5,7 @@
 ### Added
 - GUI-OCR: Tauri `ocr_available`/`ocr_run`, `import_run` автоматически распознаёт скачанные чеки до матчинга; кнопка «Распознать чеки» в ImportView, счётчики и outcomes; ошибка OCR не срывает импорт (показывается `ocr_error`); standalone OCR публикует outbox.
 - `ocr::available()` — признак сборки с PyO3.
+- CI release-workflow `.github/workflows/release.yml`: Windows NSIS (portable Python/Tesseract), Linux deb/AppImage, Android APK, подписанный Ed25519 `manifest.json`; **без публикации** — artifacts запуска. `xtask release` принимает `FINANCE_UPDATE_KEY` как base64-содержимое (не только путь). Документация — [`docs/RELEASE_CI.md`](docs/RELEASE_CI.md).
 
 ### Changed
 - Установщик: Python site-packages собирается по allowlist (`cv2/numpy/numpy.libs/PIL/pytesseract/pyzbar/qrcode` + `packaging/typing_extensions`), без PyQt6/openai/litellm/mypy/pytest/pip/setuptools.

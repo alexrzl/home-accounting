@@ -1,0 +1,254 @@
+name: release
+
+# Сборка релизных артефактов БЕЗ публикации: файлы складываются в
+# artifacts текущего запуска. Никаких GitHub Releases / VPS / S3.
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Публичный base URL для manifest (только ссылки в JSON; загрузки на хост нет)"
+        required: false
+        default: "https://example.invalid/finance"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  PYO3_PYTHON: python
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Portable OCR Python packages
+        shell: pwsh
+        run: |
+          $site = Join-Path $env:RUNNER_TEMP "ocr-site"
+          python -m pip install --target $site `
+            opencv-python-headless numpy pillow pyzbar pytesseract qrcode packaging typing_extensions
+          $prefix = python -c "import sys; print(sys.prefix)"
+          "OCR_SITE=$site" >> $env:GITHUB_ENV
+          "PYTHON_HOME=$prefix" >> $env:GITHUB_ENV
+
+      - name: Tesseract (choco + rus traineddata)
+        shell: pwsh
+        run: |
+          choco install tesseract --no-progress -y
+          $ts = "C:\Program Files\Tesseract-OCR"
+          if (-not (Test-Path -LiteralPath "$ts\tesseract.exe")) {
+            throw "Tesseract not installed at $ts"
+          }
+          Invoke-WebRequest -UseBasicParsing `
+            -Uri "https://github.com/tesseract-ocr/tessdata_fast/raw/main/rus.traineddata" `
+            -OutFile "$ts\tessdata\rus.traineddata"
+          "TESSERACT_ROOT=$ts" >> $env:GITHUB_ENV
+
+      - name: Frontend deps
+        working-directory: gui
+        run: npm ci
+
+      - name: Build NSIS installer
+        shell: pwsh
+        run: |
+          ./scripts/prepare-resources.ps1 `
+            -PythonHome $env:PYTHON_HOME `
+            -UserSite $env:OCR_SITE `
+            -TesseractRoot $env:TESSERACT_ROOT
+          if ($LASTEXITCODE -ne 0) { throw "prepare-resources failed" }
+          Push-Location gui
+          try {
+            npx tauri build --bundles nsis
+            if ($LASTEXITCODE -ne 0) { throw "tauri build failed" }
+          } finally { Pop-Location }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+            librsvg2-dev libfuse2t64 patchelf
+
+      - name: Python shared library path (CLI PyO3)
+        run: |
+          echo "LD_LIBRARY_PATH=$(python -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))')" >> "$GITHUB_ENV"
+
+      - name: Frontend deps + build
+        working-directory: gui
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build deb + AppImage
+        working-directory: gui
+        run: npx tauri build --bundles deb,appimage
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-appimage
+          path: target/release/bundle/appimage/*.AppImage
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-deb
+          path: target/release/bundle/deb/*.deb
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  android:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Android SDK 37.1 + build-tools
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platforms;android-37.1" "build-tools;37.0.0" "platform-tools" \
+            || sdkmanager "platforms;android-37" "build-tools;37.0.0" "platform-tools"
+
+      - name: Decode release keystore (optional)
+        if: env.ANDROID_KEYSTORE_BASE64 != ''
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/android-release.jks"
+          echo "FINANCE_ANDROID_KEYSTORE=$RUNNER_TEMP/android-release.jks" >> "$GITHUB_ENV"
+
+      - name: Build APK
+        env:
+          FINANCE_ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          FINANCE_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          FINANCE_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          compression-level: 6
+          retention-days: 7
+
+  manifest:
+    needs: [windows, linux, android]
+    runs-on: ubuntu-latest
+    env:
+      FINANCE_UPDATE_KEY: ${{ secrets.FINANCE_UPDATE_KEY }}
+      FINANCE_RELEASE_BASE_URL: ${{ inputs.base_url }}
+      FINANCE_GITHUB_REPO: ${{ github.repository }}
+      FINANCE_RELEASE_NOTES: "CI release run ${{ github.run_number }}"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-installer
+          path: target/release/bundle/nsis
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-appimage
+          path: target/release/bundle/appimage
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-deb
+          path: target/release/bundle/deb
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: android/app/build/outputs/apk/release
+
+      - name: Signed manifest (Ed25519)
+        if: env.FINANCE_UPDATE_KEY != ''
+        run: cargo run -p xtask -- release
+
+      - name: Verify manifest
+        if: env.FINANCE_UPDATE_KEY != ''
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="finance-core") | .version')
+          test -f "dist/release/$version/manifest.json"
+          jq -e '.version and .platforms["windows-x86_64"] and .platforms["linux-x86_64"] and .platforms["android"]' "dist/release/$version/manifest.json"
+          jq -r '.platforms | keys[]' "dist/release/$version/manifest.json"
+
+      - name: No signing secret — note and keep unsigned artifacts
+        if: env.FINANCE_UPDATE_KEY == ''
+        run: echo "::warning::FINANCE_UPDATE_KEY не задан — manifest не подписан, артефакты доступны только в этом запуске."
+
+      - uses: actions/upload-artifact@v4
+        if: env.FINANCE_UPDATE_KEY != ''
+        with:
+          name: release-signed
+          path: dist/release/**
+          if-no-files-found: error
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v4
+        if: env.FINANCE_UPDATE_KEY == ''
+        with:
+          name: release-unsigned
+          path: |
+            target/release/bundle/nsis/*.exe
+            target/release/bundle/appimage/*.AppImage
+            target/release/bundle/deb/*.deb
+            android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 7

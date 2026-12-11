@@ -16,13 +16,17 @@
 #>
 [CmdletBinding()]
 param(
-    [switch]$SkipPrepare
+    [switch]$SkipPrepare,
+    [string]$PythonHome,
+    [string]$UserSite,
+    [string]$TesseractRoot
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3.0
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
+$scriptParameters = $PSBoundParameters
 
 function Write-Step([string]$Message) {
     Write-Host ("[build-windows] {0}" -f $Message)
@@ -31,7 +35,11 @@ function Write-Step([string]$Message) {
 function Main {
     if (-not $SkipPrepare) {
         Write-Step 'prepare-resources.ps1'
-        & (Join-Path $PSScriptRoot 'prepare-resources.ps1')
+        $prepareArgs = @{}
+        foreach ($name in 'PythonHome', 'UserSite', 'TesseractRoot') {
+            if ($scriptParameters.ContainsKey($name)) { $prepareArgs[$name] = Get-Variable -Name $name -ValueOnly }
+        }
+        & (Join-Path $PSScriptRoot 'prepare-resources.ps1') @prepareArgs
         if ($LASTEXITCODE -ne 0) { throw "prepare-resources.ps1 failed (exit $LASTEXITCODE)" }
     }
 

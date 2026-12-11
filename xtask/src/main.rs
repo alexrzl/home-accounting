@@ -49,9 +49,20 @@ fn key_path() -> PathBuf {
 }
 
 fn read_seed() -> [u8; 32] {
-    let path = key_path();
-    let raw = std::fs::read_to_string(&path)
-        .unwrap_or_else(|error| panic!("read signing key {}: {error}", path.display()));
+    let from_env = std::env::var("FINANCE_UPDATE_KEY")
+        .ok()
+        .filter(|value| !value.trim().is_empty());
+    let raw = match from_env {
+        // CI: секрет содержит base64-ключ, локально — путь к файлу.
+        Some(value) if Path::new(&value).is_file() => std::fs::read_to_string(&value)
+            .unwrap_or_else(|error| panic!("read signing key {value}: {error}")),
+        Some(value) => value,
+        None => {
+            let path = key_path();
+            std::fs::read_to_string(&path)
+                .unwrap_or_else(|error| panic!("read signing key {}: {error}", path.display()))
+        }
+    };
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(raw.trim())
         .unwrap_or_else(|error| panic!("decode signing key: {error}"));
