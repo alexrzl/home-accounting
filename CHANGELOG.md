@@ -15,6 +15,8 @@
 ### Fixed
 - `backup::restore` повторяет `remove/rename` при transient Windows sharing violation (флейк CI `backup_and_restore_roundtrip`, код 32).
 - `test-install.ps1`: NSIS запоминал `/D=%TEMP%\finance-install-test` в `HKCU\Software\homefinance\Finance`, из-за чего обычная установка шла во временную папку. Теперь тест чистит ключ реестра (и uninstall-запись), отказывается работать при реальной установке; default-путь — `%LOCALAPPDATA%\Finance`.
+- Тёмная тема: кастомный CSS использовал палитру `--p-surface-0/100/200`, которая в dark-режиме остаётся светлой; переведён на семантические `--p-content-background`, `--p-content-border-color`, `--p-content-hover-background`. Body/header/sidebar/карточки теперь действительно тёмные.
+- Кнопка-гамбургер в header скрыта на desktop (`≥768px`) — медиа-правило перебивалось `.p-button` из PrimeVue; добавлена специфичность `.app-header .header-menu-button`. На мобильном остаётся только гамбургер (drawer), на desktop — только сворачивание sidebar.
 
 ## [0.8.0] - 2026-12-09 — Спринт 8
 

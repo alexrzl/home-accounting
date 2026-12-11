@@ -10,7 +10,7 @@ body {
     'Segoe UI',
     Roboto,
     sans-serif;
-  background: var(--p-surface-0);
+  background: var(--p-content-background);
   color: var(--p-text-color);
 }
 
@@ -28,8 +28,8 @@ body {
   align-items: center;
   gap: 0.5rem;
   padding: 0.5rem 1rem;
-  background: var(--p-surface-0);
-  border-bottom: 1px solid var(--p-surface-200);
+  background: var(--p-content-background);
+  border-bottom: 1px solid var(--p-content-border-color);
 }
 
 .app-title {
@@ -51,7 +51,7 @@ body {
   width: 15rem;
   flex-shrink: 0;
   padding: 1rem 0.75rem;
-  border-right: 1px solid var(--p-surface-200);
+  border-right: 1px solid var(--p-content-border-color);
 }
 
 .app-main {
@@ -77,7 +77,7 @@ body {
 }
 
 .app-nav-link:hover {
-  background: var(--p-surface-100);
+  background: var(--p-content-hover-background);
 }
 
 .app-nav-link-active,
@@ -123,7 +123,7 @@ body {
   flex-direction: column;
   gap: 0.75rem;
   padding: 1rem;
-  border: 1px solid var(--p-surface-200);
+  border: 1px solid var(--p-content-border-color);
   border-radius: 0.75rem;
 }
 
@@ -132,7 +132,7 @@ body {
   flex-direction: column;
   gap: 0.5rem;
   padding: 1rem;
-  border: 1px solid var(--p-surface-200);
+  border: 1px solid var(--p-content-border-color);
   border-radius: 0.75rem;
 }
 
@@ -168,7 +168,7 @@ body {
   gap: 0.375rem;
   padding: 0.25rem 0.625rem;
   border-radius: 999px;
-  border: 1px solid var(--p-surface-200);
+  border: 1px solid var(--p-content-border-color);
   color: var(--p-text-muted-color);
   font-size: 0.875rem;
 }
@@ -180,7 +180,7 @@ body {
   width: 1.375rem;
   height: 1.375rem;
   border-radius: 50%;
-  background: var(--p-surface-200);
+  background: var(--p-content-border-color);
   font-size: 0.75rem;
 }
 
@@ -205,7 +205,7 @@ body {
   flex-direction: column;
   gap: 0.75rem;
   padding: 1.25rem;
-  border: 1px solid var(--p-surface-200);
+  border: 1px solid var(--p-content-border-color);
   border-radius: 0.75rem;
 }
 
@@ -320,9 +320,9 @@ body {
   width: 2.5rem;
   height: 2rem;
   padding: 0.125rem;
-  border: 1px solid var(--p-surface-300);
+  border: 1px solid var(--p-content-border-color);
   border-radius: 0.375rem;
-  background: var(--p-surface-0);
+  background: var(--p-content-background);
   cursor: pointer;
 }
 
@@ -362,7 +362,7 @@ body {
   grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
   gap: 0.75rem;
   padding: 1rem;
-  border: 1px solid var(--p-surface-200);
+  border: 1px solid var(--p-content-border-color);
   border-radius: 0.75rem;
 }
 
@@ -419,7 +419,7 @@ body {
   flex-direction: column;
   gap: 0.375rem;
   padding: 1.25rem;
-  border: 1px solid var(--p-surface-200);
+  border: 1px solid var(--p-content-border-color);
   border-radius: 0.75rem;
 }
 
@@ -443,7 +443,7 @@ body {
 }
 
 @media (min-width: 768px) {
-  .header-menu-button {
+  .app-header .header-menu-button {
     display: none;
   }
 }
@@ -459,7 +459,7 @@ body {
 }
 
 @media (max-width: 767px) {
-  .header-sidebar-button {
+  .app-header .header-sidebar-button {
     display: none;
   }
 
@@ -479,8 +479,8 @@ body {
     right: 0;
     z-index: 20;
     display: flex;
-    background: var(--p-surface-0);
-    border-top: 1px solid var(--p-surface-200);
+    background: var(--p-content-background);
+    border-top: 1px solid var(--p-content-border-color);
   }
 
   .bottom-nav-link {
