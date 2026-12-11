@@ -73,6 +73,22 @@ production-подпись).
 - Manifest: `xtask release` подписывает version-bound Ed25519, проверяет
   наличие `windows-x86_64`/`linux-x86_64`/`android` в `manifest.json`.
 
+## Проверка (2026-12-11)
+
+Run [`48828665202`](https://github.com/alexrzl/home-accounting/actions/runs/48828665202) — все 4 job'а success (без `FINANCE_UPDATE_KEY`):
+
+| Artifact | Размер |
+|---|---:|
+| `windows-installer` | 399.6 MB |
+| `linux-appimage` | 91.3 MB |
+| `linux-deb` | 8.4 MB |
+| `android-apk` | 26.8 MB (debug-подпись, keystore-секреты не заданы) |
+| `release-unsigned` | 525.6 MB |
+
+Signed-путь проверен локально: `xtask release` с inline-base64 `FINANCE_UPDATE_KEY`, manifest содержит `windows-x86_64`/`linux-x86_64`/`android`, подписи version-bound. В CI для `release-signed` нужно задать секрет.
+
+Android SDK: `android-actions/setup-android@v3` больше не работает (пакет `tools` удалён из SDK-репозитория), workflow использует предустановленный SDK раннера + `sdkmanager` напрямую.
+
 ## Ограничения
 
 - Сборка требует сети: WebView2 offline installer, choco Tesseract,
