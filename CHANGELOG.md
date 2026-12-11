@@ -14,6 +14,7 @@
 
 ### Fixed
 - `backup::restore` повторяет `remove/rename` при transient Windows sharing violation (флейк CI `backup_and_restore_roundtrip`, код 32).
+- `test-install.ps1`: NSIS запоминал `/D=%TEMP%\finance-install-test` в `HKCU\Software\homefinance\Finance`, из-за чего обычная установка шла во временную папку. Теперь тест чистит ключ реестра (и uninstall-запись), отказывается работать при реальной установке; default-путь — `%LOCALAPPDATA%\Finance`.
 
 ## [0.8.0] - 2026-12-09 — Спринт 8
 
