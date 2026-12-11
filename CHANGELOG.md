@@ -12,6 +12,9 @@
 - Raw resources 679 → 415 MB, NSIS **451.6 → 387.8 MiB**; OCR из установленного бандла проверен.
 - Версия пока 0.8.0 (релиз не публикуется).
 
+### Fixed
+- `backup::restore` повторяет `remove/rename` при transient Windows sharing violation (флейк CI `backup_and_restore_roundtrip`, код 32).
+
 ## [0.8.0] - 2026-12-09 — Спринт 8
 
 Коммит: `f3649f1` (код + docs).

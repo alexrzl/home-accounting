@@ -26,6 +26,36 @@ pub async fn create(pool: &SqlitePool, data_dir: &Path) -> Result<PathBuf, Backu
     Ok(crate::db::backup_now(pool, data_dir).await?)
 }
 
+/// Windows/антивирус могут кратко держать файл БД после закрытия пула.
+/// Повторяем remove/rename, иначе restore случайно падает с sharing violation.
+fn retry_io(mut operation: impl FnMut() -> std::io::Result<()>) -> std::io::Result<()> {
+    let mut last = None;
+    for attempt in 0..25 {
+        match operation() {
+            Ok(()) => return Ok(()),
+            Err(error) if error.raw_os_error() == Some(2) => return Err(error),
+            Err(error) => {
+                last = Some(error);
+                if attempt < 24 {
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+            }
+        }
+    }
+    Err(last.expect("retry loop ran at least once"))
+}
+
+fn remove_with_retry(path: &Path) -> std::io::Result<()> {
+    if !path.exists() {
+        return Ok(());
+    }
+    retry_io(|| std::fs::remove_file(path))
+}
+
+fn rename_with_retry(from: &Path, to: &Path) -> std::io::Result<()> {
+    retry_io(|| std::fs::rename(from, to))
+}
+
 /// Восстановление выполняется при закрытом приложении; текущая БД сначала
 /// копируется в `backups/pre-restore-*`, чтобы откатить ошибочное восстановление.
 pub fn restore(data_dir: &Path, source: &Path) -> Result<RestoreOutcome, BackupError> {
@@ -63,16 +93,16 @@ pub fn restore(data_dir: &Path, source: &Path) -> Result<RestoreOutcome, BackupE
     let temp = target.with_extension("db.restore-tmp");
     std::fs::copy(source, &temp)?;
     if target.exists() {
-        std::fs::remove_file(&target)?;
+        remove_with_retry(&target)?;
     }
-    std::fs::rename(&temp, &target)?;
+    rename_with_retry(&temp, &target)?;
     // Источник может быть safety-бэкапом с WAL/SHM: переносим и их, иначе
     // восстановление потеряет закоммиченные-но-не-checkpoint'нутые данные.
     for suffix in ["-wal", "-shm"] {
         let source_sidecar = PathBuf::from(format!("{}{suffix}", source.display()));
         let target_sidecar = PathBuf::from(format!("{}{suffix}", target.display()));
         if target_sidecar.exists() {
-            std::fs::remove_file(&target_sidecar)?;
+            remove_with_retry(&target_sidecar)?;
         }
         if source_sidecar.exists() {
             std::fs::copy(&source_sidecar, &target_sidecar)?;
