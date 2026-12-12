@@ -52,8 +52,8 @@ import { roundAmount, roundRate } from '../utils/money'
 
 const DB_KEY = 'finance.mock.db'
 const CONFIG_KEY = 'finance.config'
-// Версия демо-сборки: update_check в браузере всегда «обновлений нет».
-const DEMO_VERSION = '0.8.5'
+// Р’РµСЂСЃРёСЏ РґРµРјРѕ-СЃР±РѕСЂРєРё: update_check РІ Р±СЂР°СѓР·РµСЂРµ РІСЃРµРіРґР° В«РѕР±РЅРѕРІР»РµРЅРёР№ РЅРµС‚В».
+const DEMO_VERSION = '0.8.6'
 
 interface MockDb {
   accounts: AccountDto[]
@@ -95,7 +95,7 @@ interface PeriodBounds {
 function periodBounds(period: string): PeriodBounds {
   const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(period)
   if (match === null) {
-    throw new Error(`Некорректный период: ${period} (ожидается YYYY-MM)`)
+    throw new Error(`РќРµРєРѕСЂСЂРµРєС‚РЅС‹Р№ РїРµСЂРёРѕРґ: ${period} (РѕР¶РёРґР°РµС‚СЃСЏ YYYY-MM)`)
   }
   const year = Number(match[1])
   const month = Number(match[2])
@@ -111,7 +111,7 @@ function seedBudgets(db: MockDb): BudgetRow[] {
   const period = currentPeriod()
   const now = new Date().toISOString()
   const groceries = db.categories.find(
-    (category) => category.kind === 'expense' && normalizeName(category.name) === 'продукты',
+    (category) => category.kind === 'expense' && normalizeName(category.name) === 'РїСЂРѕРґСѓРєС‚С‹',
   )
   const rows: BudgetRow[] = []
   if (groceries !== undefined) {
@@ -140,7 +140,7 @@ function seedBudgets(db: MockDb): BudgetRow[] {
 function seedDb(): MockDb {
   const cash: AccountDto = {
     id: newId(),
-    name: 'Наличные',
+    name: 'РќР°Р»РёС‡РЅС‹Рµ',
     kind: 'cash',
     currency: 'RUB',
     initial_balance: 5000,
@@ -149,7 +149,7 @@ function seedDb(): MockDb {
   }
   const card: AccountDto = {
     id: newId(),
-    name: 'Карта банка',
+    name: 'РљР°СЂС‚Р° Р±Р°РЅРєР°',
     kind: 'card',
     currency: 'RUB',
     initial_balance: 42000,
@@ -158,7 +158,7 @@ function seedDb(): MockDb {
   }
   const usd: AccountDto = {
     id: newId(),
-    name: 'Валютный счёт (demo)',
+    name: 'Р’Р°Р»СЋС‚РЅС‹Р№ СЃС‡С‘С‚ (demo)',
     kind: 'bank',
     currency: 'USD',
     initial_balance: 300,
@@ -167,38 +167,38 @@ function seedDb(): MockDb {
   }
   const salary: CategoryDto = {
     id: newId(),
-    name: 'Зарплата',
+    name: 'Р—Р°СЂРїР»Р°С‚Р°',
     kind: 'income',
     parent_id: null,
     color: '#22c55e',
   }
   const food: CategoryDto = {
     id: newId(),
-    name: 'Еда',
+    name: 'Р•РґР°',
     kind: 'expense',
     parent_id: null,
     color: '#f97316',
   }
   const groceries: CategoryDto = {
     id: newId(),
-    name: 'Продукты',
+    name: 'РџСЂРѕРґСѓРєС‚С‹',
     kind: 'expense',
     parent_id: food.id,
     color: null,
   }
   const transport: CategoryDto = {
     id: newId(),
-    name: 'Транспорт',
+    name: 'РўСЂР°РЅСЃРїРѕСЂС‚',
     kind: 'expense',
     parent_id: null,
     color: '#3b82f6',
   }
-  const tagFood: TagDto = { id: newId(), name: 'еда' }
-  const tagRegular: TagDto = { id: newId(), name: 'регулярные' }
+  const tagFood: TagDto = { id: newId(), name: 'РµРґР°' }
+  const tagRegular: TagDto = { id: newId(), name: 'СЂРµРіСѓР»СЏСЂРЅС‹Рµ' }
   const payeeShop: PayeeDto = {
     id: newId(),
-    name: 'ООО «Ромашка»',
-    name_normalized: normalizeName('ООО «Ромашка»'),
+    name: 'РћРћРћ В«Р РѕРјР°С€РєР°В»',
+    name_normalized: normalizeName('РћРћРћ В«Р РѕРјР°С€РєР°В»'),
     inn: '7701234567',
   }
   const date = today()
@@ -217,7 +217,7 @@ function seedDb(): MockDb {
       currency: 'RUB',
       fx_rate: null,
       date,
-      comment: 'demo: аванс',
+      comment: 'demo: Р°РІР°РЅСЃ',
       transfer_id: null,
       tags: [tagRegular.name],
     },
@@ -234,7 +234,7 @@ function seedDb(): MockDb {
       currency: 'RUB',
       fx_rate: null,
       date,
-      comment: 'demo: продукты на неделю',
+      comment: 'demo: РїСЂРѕРґСѓРєС‚С‹ РЅР° РЅРµРґРµР»СЋ',
       transfer_id: null,
       tags: [tagFood.name],
     },
@@ -251,7 +251,7 @@ function seedDb(): MockDb {
       currency: 'RUB',
       fx_rate: null,
       date,
-      comment: 'demo: метро',
+      comment: 'demo: РјРµС‚СЂРѕ',
       transfer_id: null,
       tags: [],
     },
@@ -268,7 +268,7 @@ function seedDb(): MockDb {
       currency: 'RUB',
       fx_rate: null,
       date,
-      comment: 'demo: снятие наличных',
+      comment: 'demo: СЃРЅСЏС‚РёРµ РЅР°Р»РёС‡РЅС‹С…',
       transfer_id: transferId,
       tags: [],
     },
@@ -285,7 +285,7 @@ function seedDb(): MockDb {
       currency: 'RUB',
       fx_rate: null,
       date,
-      comment: 'demo: снятие наличных',
+      comment: 'demo: СЃРЅСЏС‚РёРµ РЅР°Р»РёС‡РЅС‹С…',
       transfer_id: transferId,
       tags: [],
     },
@@ -303,7 +303,7 @@ function seedDb(): MockDb {
       qr_fn: '9289000100123456',
       qr_i: '12345',
       qr_fp: '1234567890',
-      merchant: 'ООО «Магнит»',
+      merchant: 'РћРћРћ В«РњР°РіРЅРёС‚В»',
       inn: '7700000000',
       purchased_at: `${date}T18:20:00`,
       total: 250.5,
@@ -331,7 +331,7 @@ function seedDb(): MockDb {
       qr_fn: null,
       qr_i: null,
       qr_fp: null,
-      merchant: 'Пятёрочка',
+      merchant: 'РџСЏС‚С‘СЂРѕС‡РєР°',
       inn: null,
       purchased_at: `${date}T12:05:00`,
       total: 89.9,
@@ -357,8 +357,8 @@ function seedDb(): MockDb {
     {
       id: newId(),
       receipt_id: receipts[0].id,
-      name_raw: 'Молоко 2.5%',
-      name_normalized: 'молоко 2.5%',
+      name_raw: 'РњРѕР»РѕРєРѕ 2.5%',
+      name_normalized: 'РјРѕР»РѕРєРѕ 2.5%',
       qty: 1,
       price: 120.5,
       sum: 120.5,
@@ -369,8 +369,8 @@ function seedDb(): MockDb {
     {
       id: newId(),
       receipt_id: receipts[0].id,
-      name_raw: 'Хлеб бородинский',
-      name_normalized: 'хлеб бородинский',
+      name_raw: 'РҐР»РµР± Р±РѕСЂРѕРґРёРЅСЃРєРёР№',
+      name_normalized: 'С…Р»РµР± Р±РѕСЂРѕРґРёРЅСЃРєРёР№',
       qty: 1,
       price: 130,
       sum: 130,
@@ -381,8 +381,8 @@ function seedDb(): MockDb {
     {
       id: newId(),
       receipt_id: receipts[1].id,
-      name_raw: 'Сыр',
-      name_normalized: 'сыр',
+      name_raw: 'РЎС‹СЂ',
+      name_normalized: 'СЃС‹СЂ',
       qty: 1,
       price: 89.9,
       sum: 89.9,
@@ -394,7 +394,7 @@ function seedDb(): MockDb {
   const rules: RuleDto[] = [
     {
       id: newId(),
-      pattern: 'пятёрочка',
+      pattern: 'РїСЏС‚С‘СЂРѕС‡РєР°',
       match_type: 'fuzzy',
       category_id: groceries.id,
       account_id: cash.id,
@@ -446,7 +446,7 @@ function readDb(): MockDb {
   if (needsBudgetSeed) {
     db.budgets = seedBudgets(db)
   }
-  // Старые версии mock-БД хранили expense отрицательным; core — положительным.
+  // РЎС‚Р°СЂС‹Рµ РІРµСЂСЃРёРё mock-Р‘Р” С…СЂР°РЅРёР»Рё expense РѕС‚СЂРёС†Р°С‚РµР»СЊРЅС‹Рј; core вЂ” РїРѕР»РѕР¶РёС‚РµР»СЊРЅС‹Рј.
   for (const txn of db.transactions) {
     if (txn.kind === 'expense') {
       txn.amount = Math.abs(txn.amount)
@@ -491,7 +491,7 @@ function recalcBalances(db: MockDb): void {
 function findAccount(db: MockDb, id: string): AccountDto {
   const account = db.accounts.find((item) => item.id === id)
   if (account === undefined) {
-    throw new Error(`Счёт не найден: ${id}`)
+    throw new Error(`РЎС‡С‘С‚ РЅРµ РЅР°Р№РґРµРЅ: ${id}`)
   }
   return account
 }
@@ -499,7 +499,7 @@ function findAccount(db: MockDb, id: string): AccountDto {
 function findCategory(db: MockDb, id: string): CategoryDto {
   const category = db.categories.find((item) => item.id === id)
   if (category === undefined) {
-    throw new Error(`Категория не найдена: ${id}`)
+    throw new Error(`РљР°С‚РµРіРѕСЂРёСЏ РЅРµ РЅР°Р№РґРµРЅР°: ${id}`)
   }
   return category
 }
@@ -608,7 +608,7 @@ function categorySubtree(db: MockDb, rootId: string): Set<string> {
   return ids
 }
 
-// Core хранит expense положительным; знак появляется только в потоке баланса.
+// Core С…СЂР°РЅРёС‚ expense РїРѕР»РѕР¶РёС‚РµР»СЊРЅС‹Рј; Р·РЅР°Рє РїРѕСЏРІР»СЏРµС‚СЃСЏ С‚РѕР»СЊРєРѕ РІ РїРѕС‚РѕРєРµ Р±Р°Р»Р°РЅСЃР°.
 function txnBaseSigned(db: MockDb, txn: TxnDto, base: string): number {
   const rate = txn.fx_rate ?? demoFx(db, txn.currency, base, txn.date)
   const signed = txn.kind === 'expense' ? -Math.abs(txn.amount) : txn.amount
@@ -665,12 +665,12 @@ function budgetSpent(
 function validateBudgetInput(db: MockDb, input: BudgetInput): void {
   periodBounds(input.period)
   if (!Number.isFinite(input.limit_amount) || input.limit_amount <= 0) {
-    throw new Error('Лимит бюджета должен быть положительным конечным числом')
+    throw new Error('Р›РёРјРёС‚ Р±СЋРґР¶РµС‚Р° РґРѕР»Р¶РµРЅ Р±С‹С‚СЊ РїРѕР»РѕР¶РёС‚РµР»СЊРЅС‹Рј РєРѕРЅРµС‡РЅС‹Рј С‡РёСЃР»РѕРј')
   }
   if (input.category_id !== null) {
     const category = findCategory(db, input.category_id)
     if (category.kind !== 'expense') {
-      throw new Error('Бюджет можно задать только для категории расходов')
+      throw new Error('Р‘СЋРґР¶РµС‚ РјРѕР¶РЅРѕ Р·Р°РґР°С‚СЊ С‚РѕР»СЊРєРѕ РґР»СЏ РєР°С‚РµРіРѕСЂРёРё СЂР°СЃС…РѕРґРѕРІ')
     }
   }
 }
@@ -683,12 +683,12 @@ function addDay(date: string): string {
 
 function assertIsoDate(value: string, label: string): void {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    throw new Error(`Некорректная дата ${label}: ${value} (ожидается YYYY-MM-DD)`)
+    throw new Error(`РќРµРєРѕСЂСЂРµРєС‚РЅР°СЏ РґР°С‚Р° ${label}: ${value} (РѕР¶РёРґР°РµС‚СЃСЏ YYYY-MM-DD)`)
   }
 }
 
-/// Динамика баланса как в core: начальный остаток на `from` + операции до `from`,
-/// затем ежедневный кумулятив (категория/тег на баланс не влияют).
+/// Р”РёРЅР°РјРёРєР° Р±Р°Р»Р°РЅСЃР° РєР°Рє РІ core: РЅР°С‡Р°Р»СЊРЅС‹Р№ РѕСЃС‚Р°С‚РѕРє РЅР° `from` + РѕРїРµСЂР°С†РёРё РґРѕ `from`,
+/// Р·Р°С‚РµРј РµР¶РµРґРЅРµРІРЅС‹Р№ РєСѓРјСѓР»СЏС‚РёРІ (РєР°С‚РµРіРѕСЂРёСЏ/С‚РµРі РЅР° Р±Р°Р»Р°РЅСЃ РЅРµ РІР»РёСЏСЋС‚).
 function dailySeries(
   db: MockDb,
   base: string,
@@ -759,7 +759,7 @@ function dailySeries(
   return points
 }
 
-// --- Облако (Спринт 2): конфиги только в памяти, токены не в localStorage ---
+// --- РћР±Р»Р°РєРѕ (РЎРїСЂРёРЅС‚ 2): РєРѕРЅС„РёРіРё С‚РѕР»СЊРєРѕ РІ РїР°РјСЏС‚Рё, С‚РѕРєРµРЅС‹ РЅРµ РІ localStorage ---
 
 interface MockPairingPayload {
   schema_version: number
@@ -770,7 +770,7 @@ interface MockPairingPayload {
   family_key_b64: string
 }
 
-// 64 hex-символа — заглушка семейного ключа (в core это base64 32B)
+// 64 hex-СЃРёРјРІРѕР»Р° вЂ” Р·Р°РіР»СѓС€РєР° СЃРµРјРµР№РЅРѕРіРѕ РєР»СЋС‡Р° (РІ core СЌС‚Рѕ base64 32B)
 const DEMO_FAMILY_KEY = '0123456789abcdef'.repeat(4)
 
 const mockCloud: { seq: number; rows: CloudConfigRow[]; tokens: Map<string, string> } = {
@@ -782,12 +782,12 @@ const mockCloud: { seq: number; rows: CloudConfigRow[]; tokens: Map<string, stri
 function findCloudRow(id: string): CloudConfigRow {
   const row = mockCloud.rows.find((item) => item.id === id)
   if (row === undefined) {
-    throw new Error(`Облачный конфиг не найден: ${id}`)
+    throw new Error(`РћР±Р»Р°С‡РЅС‹Р№ РєРѕРЅС„РёРі РЅРµ РЅР°Р№РґРµРЅ: ${id}`)
   }
   return row
 }
 
-// Курс НА ДАТУ из кэша mock (как cache_get в core); без курса — понятная ошибка.
+// РљСѓСЂСЃ РќРђ Р”РђРўРЈ РёР· РєСЌС€Р° mock (РєР°Рє cache_get РІ core); Р±РµР· РєСѓСЂСЃР° вЂ” РїРѕРЅСЏС‚РЅР°СЏ РѕС€РёР±РєР°.
 function rateOn(db: MockDb, quote: string, base: string, date: string): number {
   if (quote === base) {
     return 1
@@ -797,7 +797,7 @@ function rateOn(db: MockDb, quote: string, base: string, date: string): number {
   )
   if (row === undefined) {
     throw new Error(
-      `Нет курса ${quote} к ${base} на ${date}: загрузите курсы или введите курс вручную`,
+      `РќРµС‚ РєСѓСЂСЃР° ${quote} Рє ${base} РЅР° ${date}: Р·Р°РіСЂСѓР·РёС‚Рµ РєСѓСЂСЃС‹ РёР»Рё РІРІРµРґРёС‚Рµ РєСѓСЂСЃ РІСЂСѓС‡РЅСѓСЋ`,
     )
   }
   return row.rate
@@ -848,7 +848,7 @@ export const mock = {
     if (input.parent_id !== null) {
       const parent = findCategory(db, input.parent_id)
       if (parent.kind !== input.kind) {
-        throw new Error('Родительская категория должна быть того же типа')
+        throw new Error('Р РѕРґРёС‚РµР»СЊСЃРєР°СЏ РєР°С‚РµРіРѕСЂРёСЏ РґРѕР»Р¶РЅР° Р±С‹С‚СЊ С‚РѕРіРѕ Р¶Рµ С‚РёРїР°')
       }
     }
     const category: CategoryDto = {
@@ -867,12 +867,12 @@ export const mock = {
     const db = readDb()
     const category = findCategory(db, input.id)
     if (input.parent_id === input.id) {
-      throw new Error('Категория не может быть родителем самой себя')
+      throw new Error('РљР°С‚РµРіРѕСЂРёСЏ РЅРµ РјРѕР¶РµС‚ Р±С‹С‚СЊ СЂРѕРґРёС‚РµР»РµРј СЃР°РјРѕР№ СЃРµР±СЏ')
     }
     if (input.parent_id !== null) {
       const parent = findCategory(db, input.parent_id)
       if (parent.kind !== input.kind) {
-        throw new Error('Родительская категория должна быть того же типа')
+        throw new Error('Р РѕРґРёС‚РµР»СЊСЃРєР°СЏ РєР°С‚РµРіРѕСЂРёСЏ РґРѕР»Р¶РЅР° Р±С‹С‚СЊ С‚РѕРіРѕ Р¶Рµ С‚РёРїР°')
       }
     }
     category.name = input.name
@@ -891,10 +891,10 @@ export const mock = {
     const db = readDb()
     findCategory(db, id)
     if (db.categories.some((item) => item.parent_id === id)) {
-      throw new Error('Нельзя удалить категорию с подкатегориями')
+      throw new Error('РќРµР»СЊР·СЏ СѓРґР°Р»РёС‚СЊ РєР°С‚РµРіРѕСЂРёСЋ СЃ РїРѕРґРєР°С‚РµРіРѕСЂРёСЏРјРё')
     }
     if (db.transactions.some((txn) => txn.category_id === id)) {
-      throw new Error('Категория используется в операциях')
+      throw new Error('РљР°С‚РµРіРѕСЂРёСЏ РёСЃРїРѕР»СЊР·СѓРµС‚СЃСЏ РІ РѕРїРµСЂР°С†РёСЏС…')
     }
     db.categories = db.categories.filter((item) => item.id !== id)
     writeDb(db)
@@ -908,10 +908,10 @@ export const mock = {
     const db = readDb()
     const trimmed = name.trim()
     if (trimmed.length === 0) {
-      throw new Error('Название тега не может быть пустым')
+      throw new Error('РќР°Р·РІР°РЅРёРµ С‚РµРіР° РЅРµ РјРѕР¶РµС‚ Р±С‹С‚СЊ РїСѓСЃС‚С‹Рј')
     }
     if (db.tags.some((tag) => normalizeName(tag.name) === normalizeName(trimmed))) {
-      throw new Error('Такой тег уже существует')
+      throw new Error('РўР°РєРѕР№ С‚РµРі СѓР¶Рµ СЃСѓС‰РµСЃС‚РІСѓРµС‚')
     }
     const tag: TagDto = { id: newId(), name: trimmed }
     db.tags.push(tag)
@@ -923,18 +923,18 @@ export const mock = {
     const db = readDb()
     const tag = db.tags.find((item) => item.id === id)
     if (tag === undefined) {
-      throw new Error(`Тег не найден: ${id}`)
+      throw new Error(`РўРµРі РЅРµ РЅР°Р№РґРµРЅ: ${id}`)
     }
     const trimmed = name.trim()
     if (trimmed.length === 0 || trimmed.includes(';')) {
-      throw new Error('Название тега не может быть пустым или содержать «;»')
+      throw new Error('РќР°Р·РІР°РЅРёРµ С‚РµРіР° РЅРµ РјРѕР¶РµС‚ Р±С‹С‚СЊ РїСѓСЃС‚С‹Рј РёР»Рё СЃРѕРґРµСЂР¶Р°С‚СЊ В«;В»')
     }
     if (
       db.tags.some(
         (item) => item.id !== id && normalizeName(item.name) === normalizeName(trimmed),
       )
     ) {
-      throw new Error('Такой тег уже существует')
+      throw new Error('РўР°РєРѕР№ С‚РµРі СѓР¶Рµ СЃСѓС‰РµСЃС‚РІСѓРµС‚')
     }
     const oldName = tag.name
     tag.name = trimmed
@@ -949,7 +949,7 @@ export const mock = {
     const db = readDb()
     const tag = db.tags.find((item) => item.id === id)
     if (tag === undefined) {
-      throw new Error(`Тег не найден: ${id}`)
+      throw new Error(`РўРµРі РЅРµ РЅР°Р№РґРµРЅ: ${id}`)
     }
     db.tags = db.tags.filter((item) => item.id !== id)
     for (const txn of db.transactions) {
@@ -979,7 +979,7 @@ export const mock = {
     const db = readDb()
     const payee = db.payees.find((item) => item.id === input.id)
     if (payee === undefined) {
-      throw new Error(`Получатель не найден: ${input.id}`)
+      throw new Error(`РџРѕР»СѓС‡Р°С‚РµР»СЊ РЅРµ РЅР°Р№РґРµРЅ: ${input.id}`)
     }
     payee.name = input.name
     payee.name_normalized = normalizeName(input.name)
@@ -995,7 +995,7 @@ export const mock = {
   payeeDelete(id: string): void {
     const db = readDb()
     if (!db.payees.some((item) => item.id === id)) {
-      throw new Error(`Получатель не найден: ${id}`)
+      throw new Error(`РџРѕР»СѓС‡Р°С‚РµР»СЊ РЅРµ РЅР°Р№РґРµРЅ: ${id}`)
     }
     db.payees = db.payees.filter((item) => item.id !== id)
     for (const txn of db.transactions) {
@@ -1017,10 +1017,10 @@ export const mock = {
     const db = readDb()
     const account = findAccount(db, input.account_id)
     if (account.is_archived) {
-      throw new Error('Нельзя добавить операцию по архивному счёту')
+      throw new Error('РќРµР»СЊР·СЏ РґРѕР±Р°РІРёС‚СЊ РѕРїРµСЂР°С†РёСЋ РїРѕ Р°СЂС…РёРІРЅРѕРјСѓ СЃС‡С‘С‚Сѓ')
     }
     if (!Number.isFinite(input.amount) || input.amount <= 0) {
-      throw new Error('Сумма операции должна быть положительным конечным числом')
+      throw new Error('РЎСѓРјРјР° РѕРїРµСЂР°С†РёРё РґРѕР»Р¶РЅР° Р±С‹С‚СЊ РїРѕР»РѕР¶РёС‚РµР»СЊРЅС‹Рј РєРѕРЅРµС‡РЅС‹Рј С‡РёСЃР»РѕРј')
     }
     const txn = enrichTxn(db, {
       id: newId(),
@@ -1045,15 +1045,15 @@ export const mock = {
   transferAdd(input: TransferInput): TxnDto[] {
     const db = readDb()
     if (input.from_account_id === input.to_account_id) {
-      throw new Error('Счёт отправителя и получателя должны различаться')
+      throw new Error('РЎС‡С‘С‚ РѕС‚РїСЂР°РІРёС‚РµР»СЏ Рё РїРѕР»СѓС‡Р°С‚РµР»СЏ РґРѕР»Р¶РЅС‹ СЂР°Р·Р»РёС‡Р°С‚СЊСЃСЏ')
     }
     if (!Number.isFinite(input.amount) || input.amount <= 0) {
-      throw new Error('Сумма перевода должна быть положительным конечным числом')
+      throw new Error('РЎСѓРјРјР° РїРµСЂРµРІРѕРґР° РґРѕР»Р¶РЅР° Р±С‹С‚СЊ РїРѕР»РѕР¶РёС‚РµР»СЊРЅС‹Рј РєРѕРЅРµС‡РЅС‹Рј С‡РёСЃР»РѕРј')
     }
     const from = findAccount(db, input.from_account_id)
     const to = findAccount(db, input.to_account_id)
     if (from.is_archived || to.is_archived) {
-      throw new Error('Нельзя перевести на архивный счёт или с него')
+      throw new Error('РќРµР»СЊР·СЏ РїРµСЂРµРІРµСЃС‚Рё РЅР° Р°СЂС…РёРІРЅС‹Р№ СЃС‡С‘С‚ РёР»Рё СЃ РЅРµРіРѕ')
     }
     const base = baseCurrency()
     const x = roundAmount(input.amount, from.currency)
@@ -1099,11 +1099,11 @@ export const mock = {
     const db = readDb()
     const txn = db.transactions.find((item) => item.id === input.id)
     if (txn === undefined) {
-      throw new Error(`Операция не найдена: ${input.id}`)
+      throw new Error(`РћРїРµСЂР°С†РёСЏ РЅРµ РЅР°Р№РґРµРЅР°: ${input.id}`)
     }
     if (txn.kind === 'transfer') {
       if (Math.abs(input.amount - Math.abs(txn.amount)) > 1e-9 || input.date !== txn.date) {
-        throw new Error('У перевода можно изменить только комментарий и теги')
+        throw new Error('РЈ РїРµСЂРµРІРѕРґР° РјРѕР¶РЅРѕ РёР·РјРµРЅРёС‚СЊ С‚РѕР»СЊРєРѕ РєРѕРјРјРµРЅС‚Р°СЂРёР№ Рё С‚РµРіРё')
       }
       const legs = db.transactions.filter(
         (item) => item.transfer_id !== null && item.transfer_id === txn.transfer_id,
@@ -1116,7 +1116,7 @@ export const mock = {
       return
     }
     if (!Number.isFinite(input.amount) || input.amount <= 0) {
-      throw new Error('Сумма операции должна быть положительным конечным числом')
+      throw new Error('РЎСѓРјРјР° РѕРїРµСЂР°С†РёРё РґРѕР»Р¶РЅР° Р±С‹С‚СЊ РїРѕР»РѕР¶РёС‚РµР»СЊРЅС‹Рј РєРѕРЅРµС‡РЅС‹Рј С‡РёСЃР»РѕРј')
     }
     txn.date = input.date
     txn.amount = roundAmount(input.amount, txn.currency)
@@ -1180,7 +1180,7 @@ export const mock = {
   rateSet(input: RateSetInput): void {
     const db = readDb()
     if (!Number.isFinite(input.rate) || input.rate <= 0) {
-      throw new Error('Курс должен быть положительным конечным числом')
+      throw new Error('РљСѓСЂСЃ РґРѕР»Р¶РµРЅ Р±С‹С‚СЊ РїРѕР»РѕР¶РёС‚РµР»СЊРЅС‹Рј РєРѕРЅРµС‡РЅС‹Рј С‡РёСЃР»РѕРј')
     }
     const quote = input.quote.trim().toUpperCase()
     const existing = db.rates.find(
@@ -1286,7 +1286,7 @@ export const mock = {
     const db = readDb()
     validateBudgetInput(db, input)
     if (db.budgets.some((row) => row.period === input.period && row.category_id === input.category_id)) {
-      throw new Error('Бюджет для этой категории и периода уже существует')
+      throw new Error('Р‘СЋРґР¶РµС‚ РґР»СЏ СЌС‚РѕР№ РєР°С‚РµРіРѕСЂРёРё Рё РїРµСЂРёРѕРґР° СѓР¶Рµ СЃСѓС‰РµСЃС‚РІСѓРµС‚')
     }
     const category =
       input.category_id === null ? null : findCategory(db, input.category_id)
@@ -1309,7 +1309,7 @@ export const mock = {
     const db = readDb()
     const row = db.budgets.find((item) => item.id === id)
     if (row === undefined) {
-      throw new Error(`Бюджет не найден: ${id}`)
+      throw new Error(`Р‘СЋРґР¶РµС‚ РЅРµ РЅР°Р№РґРµРЅ: ${id}`)
     }
     validateBudgetInput(db, input)
     if (
@@ -1320,7 +1320,7 @@ export const mock = {
           item.category_id === input.category_id,
       )
     ) {
-      throw new Error('Бюджет для этой категории и периода уже существует')
+      throw new Error('Р‘СЋРґР¶РµС‚ РґР»СЏ СЌС‚РѕР№ РєР°С‚РµРіРѕСЂРёРё Рё РїРµСЂРёРѕРґР° СѓР¶Рµ СЃСѓС‰РµСЃС‚РІСѓРµС‚')
     }
     const category =
       input.category_id === null ? null : findCategory(db, input.category_id)
@@ -1336,7 +1336,7 @@ export const mock = {
   budgetDelete(id: string): void {
     const db = readDb()
     if (!db.budgets.some((row) => row.id === id)) {
-      throw new Error(`Бюджет не найден: ${id}`)
+      throw new Error(`Р‘СЋРґР¶РµС‚ РЅРµ РЅР°Р№РґРµРЅ: ${id}`)
     }
     db.budgets = db.budgets.filter((row) => row.id !== id)
     writeDb(db)
@@ -1348,10 +1348,10 @@ export const mock = {
     const todayValue = today()
     const from = filter.from ?? `${todayValue.slice(0, 7)}-01`
     const to = filter.to ?? todayValue
-    assertIsoDate(from, 'начала периода')
-    assertIsoDate(to, 'окончания периода')
+    assertIsoDate(from, 'РЅР°С‡Р°Р»Р° РїРµСЂРёРѕРґР°')
+    assertIsoDate(to, 'РѕРєРѕРЅС‡Р°РЅРёСЏ РїРµСЂРёРѕРґР°')
     if (to < from) {
-      throw new Error(`Дата начала ${from} позже даты окончания ${to}`)
+      throw new Error(`Р”Р°С‚Р° РЅР°С‡Р°Р»Р° ${from} РїРѕР·Р¶Рµ РґР°С‚С‹ РѕРєРѕРЅС‡Р°РЅРёСЏ ${to}`)
     }
     if (filter.account_id !== null) {
       findAccount(db, filter.account_id)
@@ -1362,7 +1362,7 @@ export const mock = {
     if (filter.tag_id !== null) {
       const tag = db.tags.find((item) => item.id === filter.tag_id)
       if (tag === undefined) {
-        throw new Error(`Тег не найден: ${filter.tag_id}`)
+        throw new Error(`РўРµРі РЅРµ РЅР°Р№РґРµРЅ: ${filter.tag_id}`)
       }
       tagName = tag.name
     }
@@ -1410,7 +1410,7 @@ export const mock = {
       const key = `${txn.category_id ?? ''}|${txn.kind}`
       const category = categoryMap.get(key) ?? {
         category_id: txn.category_id,
-        name: txn.category_name ?? 'Без категории',
+        name: txn.category_name ?? 'Р‘РµР· РєР°С‚РµРіРѕСЂРёРё',
         kind: txn.kind,
         total: 0,
       }
@@ -1461,7 +1461,7 @@ export const mock = {
   },
 
   importRun(): ImportRunDto {
-    throw new Error('Импорт недоступен в demo-режиме: облако не настроено')
+    throw new Error('РРјРїРѕСЂС‚ РЅРµРґРѕСЃС‚СѓРїРµРЅ РІ demo-СЂРµР¶РёРјРµ: РѕР±Р»Р°РєРѕ РЅРµ РЅР°СЃС‚СЂРѕРµРЅРѕ')
   },
 
   ocrAvailable(): boolean {
@@ -1469,7 +1469,7 @@ export const mock = {
   },
 
   ocrRun(): OcrRunDto {
-    throw new Error('OCR недоступен в demo-режиме (Windows-сборка с Python)')
+    throw new Error('OCR РЅРµРґРѕСЃС‚СѓРїРµРЅ РІ demo-СЂРµР¶РёРјРµ (Windows-СЃР±РѕСЂРєР° СЃ Python)')
   },
 
   importFinalize(): BatchReport[] {
@@ -1477,7 +1477,7 @@ export const mock = {
   },
 
   outboxPublish(): OutboxReport {
-    throw new Error('Публикация outbox недоступна в demo-режиме: облако не настроено')
+    throw new Error('РџСѓР±Р»РёРєР°С†РёСЏ outbox РЅРµРґРѕСЃС‚СѓРїРЅР° РІ demo-СЂРµР¶РёРјРµ: РѕР±Р»Р°РєРѕ РЅРµ РЅР°СЃС‚СЂРѕРµРЅРѕ')
   },
 
   cloudList(): CloudConfigRow[] {
@@ -1512,7 +1512,7 @@ export const mock = {
     const row = findCloudRow(id)
     await new Promise<void>((resolve) => setTimeout(resolve, 300))
     if (row.url.trim().length === 0) {
-      throw new Error('провайдер недоступен')
+      throw new Error('РїСЂРѕРІР°Р№РґРµСЂ РЅРµРґРѕСЃС‚СѓРїРµРЅ')
     }
   },
 
@@ -1553,7 +1553,7 @@ export const mock = {
     const db = readDb()
     const receipt = db.receipts.find((item) => item.id === id)
     if (receipt === undefined) {
-      throw new Error(`Чек не найден: ${id}`)
+      throw new Error(`Р§РµРє РЅРµ РЅР°Р№РґРµРЅ: ${id}`)
     }
     return {
       receipt: { ...receipt },
@@ -1571,23 +1571,23 @@ export const mock = {
     const db = readDb()
     const receipt = db.receipts.find((item) => item.id === input.receipt_id)
     if (receipt === undefined) {
-      throw new Error(`Чек не найден: ${input.receipt_id}`)
+      throw new Error(`Р§РµРє РЅРµ РЅР°Р№РґРµРЅ: ${input.receipt_id}`)
     }
     if (!RECEIPT_PENDING.includes(receipt.status)) {
-      throw new Error(`Чек уже обработан: ${receipt.status}`)
+      throw new Error(`Р§РµРє СѓР¶Рµ РѕР±СЂР°Р±РѕС‚Р°РЅ: ${receipt.status}`)
     }
     const kind = input.kind
     const date = input.date ?? receiptDate(receipt)
     const total = input.amount ?? receipt.total
     if (total === null || !Number.isFinite(total) || total <= 0) {
-      throw new Error('Не указана сумма: ручной ввод обязателен (FR-MAT-08)')
+      throw new Error('РќРµ СѓРєР°Р·Р°РЅР° СЃСѓРјРјР°: СЂСѓС‡РЅРѕР№ РІРІРѕРґ РѕР±СЏР·Р°С‚РµР»РµРЅ (FR-MAT-08)')
     }
     let account: AccountDto | null = null
     if (input.account_id !== null) {
       account = findAccount(db, input.account_id)
     }
     if (kind !== 'transfer' && account === null) {
-      throw new Error('Выберите счёт для расхода/дохода')
+      throw new Error('Р’С‹Р±РµСЂРёС‚Рµ СЃС‡С‘С‚ РґР»СЏ СЂР°СЃС…РѕРґР°/РґРѕС…РѕРґР°')
     }
     const currency = receipt.currency ?? account?.currency ?? baseCurrency()
     const payeeId = mockPayeeId(db, input.payee_name ?? receipt.merchant)
@@ -1632,12 +1632,12 @@ export const mock = {
 
     if (kind === 'transfer') {
       if (input.account_id === null || input.to_account_id === null) {
-        throw new Error('Для перевода нужны счёт-источник и счёт-получатель')
+        throw new Error('Р”Р»СЏ РїРµСЂРµРІРѕРґР° РЅСѓР¶РЅС‹ СЃС‡С‘С‚-РёСЃС‚РѕС‡РЅРёРє Рё СЃС‡С‘С‚-РїРѕР»СѓС‡Р°С‚РµР»СЊ')
       }
       const from = findAccount(db, input.account_id)
       const to = findAccount(db, input.to_account_id)
       if (from.id === to.id) {
-        throw new Error('Счета перевода должны различаться')
+        throw new Error('РЎС‡РµС‚Р° РїРµСЂРµРІРѕРґР° РґРѕР»Р¶РЅС‹ СЂР°Р·Р»РёС‡Р°С‚СЊСЃСЏ')
       }
       pushTxn(from.id, -roundAmount(total, from.currency), null, input.comment, null, 'transfer')
       const rateFrom = rateOn(db, from.currency, baseCurrency(), date)
@@ -1662,7 +1662,7 @@ export const mock = {
         sum += split.amount
       }
       if (Math.abs(sum - total) > 0.01 * input.splits.length) {
-        throw new Error(`Сумма сплита ${sum.toFixed(2)} ≠ итог чека ${total.toFixed(2)}`)
+        throw new Error(`РЎСѓРјРјР° СЃРїР»РёС‚Р° ${sum.toFixed(2)} в‰  РёС‚РѕРі С‡РµРєР° ${total.toFixed(2)}`)
       }
     } else {
       const categoryId = mockCategoryId(db, input.category_id, input.new_category_name, kind)
@@ -1694,7 +1694,7 @@ export const mock = {
         input.rule_pattern ??
         (input.payee_name !== null ? normalizeName(input.payee_name) : normalizeName(receipt.merchant ?? ''))
       if (pattern.length === 0) {
-        throw new Error('Нельзя создать правило без шаблона/продавца')
+        throw new Error('РќРµР»СЊР·СЏ СЃРѕР·РґР°С‚СЊ РїСЂР°РІРёР»Рѕ Р±РµР· С€Р°Р±Р»РѕРЅР°/РїСЂРѕРґР°РІС†Р°')
       }
       const rule: RuleDto = {
         id: newId(),
@@ -1728,7 +1728,7 @@ export const mock = {
     const db = readDb()
     const receipt = db.receipts.find((item) => item.id === id)
     if (receipt === undefined) {
-      throw new Error(`Чек не найден: ${id}`)
+      throw new Error(`Р§РµРє РЅРµ РЅР°Р№РґРµРЅ: ${id}`)
     }
     receipt.status = 'rejected'
     receipt.match_json = JSON.stringify({ reason: 'rejected' })
@@ -1755,14 +1755,14 @@ export const mock = {
     const db = readDb()
     const receipt = db.receipts.find((item) => item.id === id)
     if (receipt === undefined) {
-      throw new Error(`Чек не найден: ${id}`)
+      throw new Error(`Р§РµРє РЅРµ РЅР°Р№РґРµРЅ: ${id}`)
     }
     const transaction = db.transactions.find((item) => item.id === transactionId)
     if (transaction === undefined) {
-      throw new Error(`Операция не найдена: ${transactionId}`)
+      throw new Error(`РћРїРµСЂР°С†РёСЏ РЅРµ РЅР°Р№РґРµРЅР°: ${transactionId}`)
     }
     if (transaction.kind !== 'expense') {
-      throw new Error('Связать чек можно только с расходом')
+      throw new Error('РЎРІСЏР·Р°С‚СЊ С‡РµРє РјРѕР¶РЅРѕ С‚РѕР»СЊРєРѕ СЃ СЂР°СЃС…РѕРґРѕРј')
     }
     receipt.status = 'committed'
     receipt.transaction_id = transaction.id
@@ -1793,7 +1793,7 @@ export const mock = {
   ruleAdd(input: NewRuleInput): RuleDto {
     const db = readDb()
     if (input.pattern.trim().length === 0) {
-      throw new Error('Шаблон правила пуст')
+      throw new Error('РЁР°Р±Р»РѕРЅ РїСЂР°РІРёР»Р° РїСѓСЃС‚')
     }
     const rule: RuleDto = {
       id: newId(),
@@ -1816,7 +1816,11 @@ export const mock = {
     writeDb(db)
   },
 
-  // --- Спринт 8: обновления, диагностика, бэкапы (demo) ---
+  // --- РЎРїСЂРёРЅС‚ 8: РѕР±РЅРѕРІР»РµРЅРёСЏ, РґРёР°РіРЅРѕСЃС‚РёРєР°, Р±СЌРєР°РїС‹ (demo) ---
+
+  appVersion(): string {
+    return DEMO_VERSION
+  },
 
   updateCheck(fromFile: string | null): UpdateInfo {
     const manual = fromFile !== null && fromFile.trim().length > 0
@@ -1826,7 +1830,7 @@ export const mock = {
       manifest: {
         version: DEMO_VERSION,
         pub_date: new Date().toISOString(),
-        notes: 'demo: обновлений нет, установка в браузере недоступна',
+        notes: 'demo: РѕР±РЅРѕРІР»РµРЅРёР№ РЅРµС‚, СѓСЃС‚Р°РЅРѕРІРєР° РІ Р±СЂР°СѓР·РµСЂРµ РЅРµРґРѕСЃС‚СѓРїРЅР°',
         platforms: {
           'windows-x86_64': {
             url: 'https://example.invalid/finance-setup.exe',
@@ -1841,11 +1845,11 @@ export const mock = {
   },
 
   updateApply(_fromFile: string | null): string {
-    return 'demo: установщик не запускался (браузерный режим)'
+    return 'demo: СѓСЃС‚Р°РЅРѕРІС‰РёРє РЅРµ Р·Р°РїСѓСЃРєР°Р»СЃСЏ (Р±СЂР°СѓР·РµСЂРЅС‹Р№ СЂРµР¶РёРј)'
   },
 
   updateSetSource(_name: UpdateSourceName): void {
-    // demo: конфиг хранится в localStorage, порядок источников не важен
+    // demo: РєРѕРЅС„РёРі С…СЂР°РЅРёС‚СЃСЏ РІ localStorage, РїРѕСЂСЏРґРѕРє РёСЃС‚РѕС‡РЅРёРєРѕРІ РЅРµ РІР°Р¶РµРЅ
   },
 
   doctorRun(): DoctorReport {
@@ -1853,15 +1857,15 @@ export const mock = {
       ok: true,
       checks: [
         { name: 'database', status: 'ok', details: 'integrity_check: ok (demo)' },
-        { name: 'data_dir', status: 'ok', details: 'demo: localStorage вместо файловой БД' },
+        { name: 'data_dir', status: 'ok', details: 'demo: localStorage РІРјРµСЃС‚Рѕ С„Р°Р№Р»РѕРІРѕР№ Р‘Р”' },
         { name: 'config', status: 'ok', details: `base_currency=${baseCurrency()}` },
         { name: 'cloud', status: 'ok', details: '0 config(s)' },
         { name: 'ocr_enabled', status: 'ok', details: 'demo: feature=false' },
-        { name: 'tesseract', status: 'ok', details: 'demo: OCR недоступен в браузере' },
-        { name: 'ocr_package', status: 'ok', details: 'demo: finance_ocr не требуется' },
+        { name: 'tesseract', status: 'ok', details: 'demo: OCR РЅРµРґРѕСЃС‚СѓРїРµРЅ РІ Р±СЂР°СѓР·РµСЂРµ' },
+        { name: 'ocr_package', status: 'ok', details: 'demo: finance_ocr РЅРµ С‚СЂРµР±СѓРµС‚СЃСЏ' },
         { name: 'rates', status: 'ok', details: `demo: 3 cached rate(s), latest ${today()}` },
         { name: 'update', status: 'ok', details: 'sources=github,vps,manual auto=false' },
-        { name: 'backups', status: 'ok', details: 'demo: бэкапы недоступны в браузере' },
+        { name: 'backups', status: 'ok', details: 'demo: Р±СЌРєР°РїС‹ РЅРµРґРѕСЃС‚СѓРїРЅС‹ РІ Р±СЂР°СѓР·РµСЂРµ' },
       ],
     }
   },
@@ -1874,11 +1878,11 @@ export const mock = {
   backupRestore(path: string): string {
     const trimmed = path.trim()
     if (trimmed.length === 0) {
-      throw new Error('Укажите путь к файлу бэкапа')
+      throw new Error('РЈРєР°Р¶РёС‚Рµ РїСѓС‚СЊ Рє С„Р°Р№Р»Сѓ Р±СЌРєР°РїР°')
     }
     return (
-      `Бэкап ${trimmed} подготовлен к восстановлению (demo). ` +
-      'Восстановление применится при следующем запуске — перезапустите приложение.'
+      `Р‘СЌРєР°Рї ${trimmed} РїРѕРґРіРѕС‚РѕРІР»РµРЅ Рє РІРѕСЃСЃС‚Р°РЅРѕРІР»РµРЅРёСЋ (demo). ` +
+      'Р’РѕСЃСЃС‚Р°РЅРѕРІР»РµРЅРёРµ РїСЂРёРјРµРЅРёС‚СЃСЏ РїСЂРё СЃР»РµРґСѓСЋС‰РµРј Р·Р°РїСѓСЃРєРµ вЂ” РїРµСЂРµР·Р°РїСѓСЃС‚РёС‚Рµ РїСЂРёР»РѕР¶РµРЅРёРµ.'
     )
   },
 }
@@ -1975,7 +1979,7 @@ function mockCategoryId(
     return null
   }
   if (kind === 'transfer') {
-    throw new Error('Перевод не может иметь категорию')
+    throw new Error('РџРµСЂРµРІРѕРґ РЅРµ РјРѕР¶РµС‚ РёРјРµС‚СЊ РєР°С‚РµРіРѕСЂРёСЋ')
   }
   const name = newCategoryName.trim()
   const existing = db.categories.find(

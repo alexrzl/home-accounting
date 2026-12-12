@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import Button from 'primevue/button'
 import Column from 'primevue/column'
 import ConfirmDialog from 'primevue/confirmdialog'
@@ -11,6 +11,7 @@ import Tag from 'primevue/tag'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
 import {
+  appVersion,
   backupCreate,
   backupRestore,
   doctorRun,
@@ -46,6 +47,7 @@ const sourceLabels: Record<UpdateSourceName, string> = {
 }
 
 const updateInfo = ref<UpdateInfo | null>(null)
+const currentVersion = ref('')
 const checking = ref(false)
 const checkingFile = ref(false)
 const applying = ref(false)
@@ -64,7 +66,18 @@ const restoreMessage = ref<string | null>(null)
 
 const versionTag = computed(() => {
   const info = updateInfo.value
-  return info === null ? 'версия не проверена' : `v${info.current_version}`
+  if (info !== null) {
+    return `v${info.current_version}`
+  }
+  return currentVersion.value.length > 0 ? `v${currentVersion.value}` : 'версия неизвестна'
+})
+
+onMounted(async () => {
+  try {
+    currentVersion.value = await appVersion()
+  } catch {
+    // версия — вспомогательная информация, без тоста
+  }
 })
 
 const canApply = computed(() => updateInfo.value !== null && updateInfo.value.available)
@@ -356,6 +369,21 @@ function confirmRestore(): void {
         Выбранный источник становится первым в <code>update.sources</code> и сохраняется в конфиг
         приложения.
       </Message>
+
+      <div class="settings-grid">
+        <div class="settings-stat">
+          <span class="settings-stat-label">Текущая версия</span>
+          <span class="settings-stat-value">
+            {{ currentVersion.length > 0 ? `v${currentVersion}` : '—' }}
+          </span>
+        </div>
+        <div class="settings-stat">
+          <span class="settings-stat-label">Проверка обновлений</span>
+          <span class="settings-stat-value">
+            {{ updateInfo === null ? 'не выполнялась' : 'выполнена' }}
+          </span>
+        </div>
+      </div>
 
       <div v-if="updateInfo !== null" class="settings-grid">
         <div class="settings-stat">

@@ -401,6 +401,11 @@ export async function outboxPublish(): Promise<OutboxReport> {
 
 // --- Спринт 8: обновления, диагностика, бэкапы ---
 
+/** Текущая версия приложения без сетевых запросов (Настройки/футер). */
+export async function appVersion(): Promise<string> {
+  return isTauri() ? invoke<string>('app_version') : mock.appVersion()
+}
+
 export async function updateCheck(fromFile: string | null = null): Promise<UpdateInfo> {
   return isTauri()
     ? invoke<UpdateInfo>('update_check', { fromFile })

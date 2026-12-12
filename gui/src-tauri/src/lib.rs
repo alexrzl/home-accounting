@@ -914,6 +914,14 @@ fn update_set_source(name: String, state: State<'_, AppState>) -> Result<(), Str
     Ok(())
 }
 
+// --- Спринт 8: обновления, диагностика, бэкапы ---
+
+/// Текущая версия приложения (без сети) — для «Настройки → Обновления» и футера.
+#[tauri::command]
+fn app_version() -> String {
+    update::current_version().to_string()
+}
+
 #[tauri::command]
 async fn doctor_run(state: State<'_, AppState>) -> Result<doctor::DoctorReport, String> {
     let prefs = current_prefs(&state)?;
@@ -1078,6 +1086,7 @@ pub fn run() {
             update_check,
             update_apply,
             update_set_source,
+            app_version,
             doctor_run,
             backup_create,
             backup_restore
