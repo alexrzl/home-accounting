@@ -46,3 +46,6 @@ gui/src-tauri/resources/ocr/
 gui/src-tauri/resources/*.dll
 gui/src-tauri/webview2/
 dist/android/gradle/gradle-daemon-jvm.properties
+
+# Release artifacts produced by xtask (not committed)
+/dist/

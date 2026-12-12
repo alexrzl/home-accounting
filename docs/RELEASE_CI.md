@@ -107,7 +107,16 @@ production-подпись).
   `https://github.com/<repo>/releases/latest/download/manifest.json` отдаёт
   опубликованную версию (с ретраями: GitHub отдаёт новую `latest` не мгновенно).
 
-## Проверка (2026-12-11)
+## Проверка (2026-12-12, публикация)
+
+- **Run [`49008859149`](https://github.com/alexrzl/home-accounting/actions/runs/49008859149)** — **5/5 success** (windows, linux, android, manifest, **publish**): релиз `v0.8.5` создан с `--latest`, 13 assets: `Finance_0.8.5_x64-setup.exe` 399.7 MB, `Finance_0.8.5_amd64.AppImage` 91.4 MB, `Finance_0.8.5_amd64.deb` 8.5 MB, `app-release.apk` 39.2 MB (debug-подпись), `manifest.json` + `.sig`/`.sha256` каждого артефакта.
+- `https://github.com/alexrzl/home-accounting/releases/latest/download/manifest.json` отдаёт `version: 0.8.5`; `gh api .../releases/latest` → `v0.8.5`.
+- **Установка из релиза:** установщик скачан обычным HTTPS (curl), sha256 совпал с манифестом (`5692125e…`), тихая установка `/S` → GUI/CLI `0.8.5`, БД открылась, `doctor` — `ok: true`.
+- **Обновление с 0.8.3:** после `config set update.github.repo alexrzl/home-accounting` команда `update check` на 0.8.3 вернула `available: true`, `source: github`, URL-ы пинованы к `v0.8.4`; `--verify` на 0.8.3 **упал на 30-секундном таймауте** скачивания 388 MB — именно этот дефект закрыт в 0.8.4+ (download-клиент на 30 минут).
+- **Скачивание+проверка на 0.8.5:** `update check --verify` против локальной HTTP-копии релиза — `verified: true`, sha256 и Ed25519 сошлись. С GitHub на этой машине большие файлы рвутся провайдером (`error sending request` после ~10 с, curl тоже потребовал 8 ретраев) — это сеть, не код; в 0.8.5 ретраев скачивания нет (кандидаты только меняют URL), см. «Ограничения».
+- **Инцидент:** Windows-сборка `v0.8.4` вшивала CRLF-миграции (autocrlf) и не открывала существующую БД — релиз удалён, публикуется `v0.8.5` с `.gitattributes`; детали — `DECISIONS.md` §32. Перед этим run `49005126065` (0.8.4) собрал и **опубликовал** релиз, но упал на verify-шаге: `gh release view --json isLatest` — несуществующее поле в gh раннера (заменено на `gh api .../releases/latest`).
+
+## Проверка (2026-12-11, без публикации)
 
 Первый прогон [`48828665202`](https://github.com/alexrzl/home-accounting/actions/runs/48828665202) — все 4 job'а success **без** `FINANCE_UPDATE_KEY` (artifacts `release-unsigned`, 525.6 MB).
 
@@ -139,4 +148,9 @@ Android SDK: `android-actions/setup-android@v3` больше не работае
 - APK уровня production: пока не задан `ANDROID_KEYSTORE_BASE64`, CI-APK
   подписан debug-ключом (file-level Ed25519-подпись при этом валидна).
 - Ограничение GitHub на файл — 2 GB; текущий установщик 388 MiB, лимит не близко.
+- **Нет ретраев/докачки при скачивании обновления:** `update check --verify`/`apply`
+  качают артефакт одним запросом (таймаут 30 мин), кандидаты меняют только URL.
+  На нестабильном канале 388 MB может не докачаться — тогда установщик нужно
+  забрать из релиза вручную (ссылка в notes). Кандидат на улучшение: retry +
+  `Range`-докачка.
 
