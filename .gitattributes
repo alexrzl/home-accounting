@@ -1,0 +1,5 @@
+# Миграции вшиваются в бинарник и хешируются sha384 (sqlx): переводы строк
+# должны совпадать на любой ОС и при любом core.autocrlf, иначе сборка из
+# другого чекаута не откроет существующую БД («migration N was previously
+# applied but has been modified»).
+core/migrations/*.sql text eol=lf

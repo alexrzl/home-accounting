@@ -1,5 +1,14 @@
 # CHANGELOG — Finance
 
+## [0.8.5] — 2026-12-12 — переводы строк миграций: одна БД для всех сборок
+
+### Fixed
+- **Сборка не открывала существующую БД** («migration 1 was previously applied but has been modified»), если `finance.db` создана сборкой из чекаута с другими переводами строк: sqlx хеширует sha384 от байтов файла миграции, и Windows-CI (`core.autocrlf=true`) вшивал CRLF, а локальные сборки — LF. Теперь `.gitattributes` фиксирует `core/migrations/*.sql text eol=lf`, а в `core/src/db.rs` добавлен тест `embedded_migrations_are_lf_only`, который валит сборку, если миграция вшита с `\r`.
+- При `VersionMismatch` ошибка открытия БД теперь содержит подсказку (`DbError::MigrateChanged`): БД цела, расходится только текст миграции, причина — CRLF/LF, лечение — сборка из того же чекаута или бэкап из `backups/`.
+
+### Changed
+- Версия 0.8.5: `Cargo.toml` (workspace), `tauri.conf.json`, Android `versionCode = 13` / `versionName = 0.8.5`, demo-версия mock. Релиз `v0.8.4` удалён (Windows-артефакт той сборки вшивал CRLF-миграции), вместо него публикуется `v0.8.5`.
+
 ## [0.8.4] — 2026-12-12 — канал обновлений: GitHub Releases
 
 ### Added

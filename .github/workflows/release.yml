@@ -341,8 +341,11 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          gh release view "$TAG" --repo "$REPO" --json tagName,isLatest,assets \
-            --jq '{tag: .tagName, latest: .isLatest, assets: [.assets[].name]}'
+          gh release view "$TAG" --repo "$REPO" --json tagName,isDraft,isPrerelease,assets \
+            --jq '{tag: .tagName, draft: .isDraft, prerelease: .isPrerelease, assets: [.assets[].name]}'
+          latest=$(gh api "repos/$REPO/releases/latest" --jq .tag_name)
+          echo "latest release: $latest"
+          test "$latest" = "$TAG"
           url="https://github.com/$REPO/releases/latest/download/manifest.json"
           for attempt in 1 2 3 4 5 6; do
             if curl -fsSL "$url" -o published-manifest.json; then break; fi

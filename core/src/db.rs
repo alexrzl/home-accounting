@@ -13,7 +13,18 @@ pub enum DbError {
     Sqlx(#[from] sqlx::Error),
     #[error("migration error: {0}")]
     Migrate(#[from] sqlx::migrate::MigrateError),
+    /// Чек-сумма миграции в БД не совпала с вшитой (sqlx хранит sha384).
+    #[error("migration error: {error}\nhint: {hint}")]
+    MigrateChanged {
+        error: sqlx::migrate::MigrateError,
+        hint: &'static str,
+    },
 }
+
+/// Подсказка при `VersionMismatch`: БД цела, расходится только вшитый текст миграции.
+pub const MIGRATION_MISMATCH_HINT: &str = "содержимое миграции не совпало с записанным в БД. Основная причина — \
+     сборка вшила миграции с другими переводами строк (CRLF/LF для одного и того же коммита). \
+     БД не повреждена: запустите сборку, сделанную из того же чекаута (или восстановите бэкап из backups/).";
 
 pub fn db_path(data_dir: &Path) -> PathBuf {
     data_dir.join("finance.db")
@@ -46,7 +57,16 @@ pub async fn open(data_dir: &Path) -> Result<SqlitePool, DbError> {
     if existed && has_pending {
         backup_now(&pool, data_dir).await?;
     }
-    MIGRATOR.run(&pool).await?;
+    MIGRATOR.run(&pool).await.map_err(|error| {
+        if matches!(error, sqlx::migrate::MigrateError::VersionMismatch(_)) {
+            DbError::MigrateChanged {
+                error,
+                hint: MIGRATION_MISMATCH_HINT,
+            }
+        } else {
+            DbError::Migrate(error)
+        }
+    })?;
     Ok(pool)
 }
 
@@ -113,6 +133,32 @@ mod tests {
         pool.close().await;
         let backups = dir.path().join("backups");
         assert!(!backups.exists() || std::fs::read_dir(&backups).unwrap().count() == 0);
+    }
+
+    #[test]
+    fn embedded_migrations_are_lf_only() {
+        // sqlx считает sha384 от байтов файла миграции: если сборка сделана из
+        // рабочего дерева с CRLF (autocrlf), у той же версии будет другой
+        // checksum, и открытие существующей БД упадёт с VersionMismatch.
+        for migration in MIGRATOR.iter() {
+            assert!(
+                !migration.sql.contains('\r'),
+                "migration {} embedded with CRLF; add `*.sql text eol=lf` to .gitattributes",
+                migration.version
+            );
+        }
+    }
+
+    #[test]
+    fn migration_mismatch_reports_hint() {
+        let error = sqlx::migrate::MigrateError::VersionMismatch(1);
+        let db_error = DbError::MigrateChanged {
+            error,
+            hint: MIGRATION_MISMATCH_HINT,
+        };
+        let text = db_error.to_string();
+        assert!(text.contains("hint:"), "{text}");
+        assert!(text.contains("CRLF/LF"), "{text}");
     }
 
     #[tokio::test]

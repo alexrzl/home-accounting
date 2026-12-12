@@ -23,8 +23,8 @@ android {
         applicationId = "com.finance.capture"
         minSdk = 26
         targetSdk = 37
-        versionCode = 12
-        versionName = "0.8.4"
+        versionCode = 13
+        versionName = "0.8.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // FR-AND-07: in-app обновление APK. Источник манифеста и Ed25519-pubkey
