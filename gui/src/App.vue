@@ -7,6 +7,7 @@ import Toast from 'primevue/toast'
 import AppHeader from './components/AppHeader.vue'
 import AppSidebar from './components/AppSidebar.vue'
 import AppBottomNav from './components/AppBottomNav.vue'
+import AppSprite from './components/AppSprite.vue'
 import { isTauri } from './services/backend'
 import { useUiStore } from './stores/ui'
 
@@ -24,6 +25,7 @@ watch(
 
 <template>
   <div class="app-shell">
+    <AppSprite />
     <Toast />
     <AppHeader />
     <div class="app-body">

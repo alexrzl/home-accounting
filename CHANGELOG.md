@@ -1,5 +1,17 @@
 # CHANGELOG — Finance
 
+## [0.8.3] — 2026-12-12 — иконки интерфейса (line 1.5)
+
+### Added
+- `branding/ui-icons/` — набор иконок интерфейса: `sprite-line.svg` (20 иконок, `fi-*`), `sprite-duotone.svg` (те же 20, `fd-*`), `preview.html`, `README.md`. Сетка 24×24, обводка 1.5, `currentColor`, торцы/углы round.
+- `gui/src/components/AppIcon.vue` — `<AppIcon name="receipt" :size="20" />` (ссылка на `#fi-…`), `AppSprite.vue` — спрайт инлайном в `App.vue` (Tauri/CSP-safe, без внешних запросов).
+
+### Changed
+- Меню и шапка переведены с юникод-глифов на иконки: `navigation.ts` — поле `symbol` → `icon`; `AppSidebar` (20 px), `AppBottomNav` (18 px), `AppHeader` — гамбургер `fi-menu`, сворачивание сайдбара `fi-sidebar`, тема `fi-sun`/`fi-moon`.
+- Активный пункт — line-иконка на подложке `--p-primary-color` (по согласованию: 1.5, без duotone). Размеры: 20 px — сайдбар/шапка, 18 px — bottom-nav и мелкие действия.
+- Версия 0.8.3: `Cargo.toml` (workspace), `tauri.conf.json`, Android `versionCode = 11` / `versionName = 0.8.3`, demo-версия mock.
+- `branding/ui-icons/README.md` — статус «утверждено и подставлено», зафиксированы решения по стилю и размерам.
+
 ## [0.8.2] — 2026-12-12 — иконки: утверждён вариант B (скан чека)
 
 ### Added

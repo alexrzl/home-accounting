@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
+import AppIcon from './AppIcon.vue'
 import { navItems } from '../navigation'
 import { useUiStore } from '../stores/ui'
 
@@ -20,7 +21,7 @@ function onNavigate(): void {
       active-class="app-nav-link-active"
       @click="onNavigate"
     >
-      <span class="app-nav-symbol" aria-hidden="true">{{ item.symbol }}</span>
+      <AppIcon class="app-nav-icon" :name="item.icon" :size="20" />
       <span>{{ item.label }}</span>
     </RouterLink>
   </nav>

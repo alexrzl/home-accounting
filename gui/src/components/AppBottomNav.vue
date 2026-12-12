@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
+import AppIcon from './AppIcon.vue'
 import { bottomNavItems } from '../navigation'
 import { useUiStore } from '../stores/ui'
 
@@ -15,11 +16,11 @@ const ui = useUiStore()
       class="bottom-nav-link"
       active-class="bottom-nav-link-active"
     >
-      <span class="bottom-nav-symbol" aria-hidden="true">{{ item.symbol }}</span>
+      <AppIcon class="bottom-nav-icon" :name="item.icon" :size="18" />
       <span>{{ item.shortLabel }}</span>
     </RouterLink>
     <button type="button" class="bottom-nav-link" @click="ui.drawerVisible = true">
-      <span class="bottom-nav-symbol" aria-hidden="true">☰</span>
+      <AppIcon class="bottom-nav-icon" name="menu" :size="18" />
       <span>Меню</span>
     </button>
   </nav>

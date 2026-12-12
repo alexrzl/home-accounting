@@ -53,7 +53,7 @@ import { roundAmount, roundRate } from '../utils/money'
 const DB_KEY = 'finance.mock.db'
 const CONFIG_KEY = 'finance.config'
 // Версия демо-сборки: update_check в браузере всегда «обновлений нет».
-const DEMO_VERSION = '0.8.2'
+const DEMO_VERSION = '0.8.3'
 
 interface MockDb {
   accounts: AccountDto[]
