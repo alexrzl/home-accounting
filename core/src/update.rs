@@ -19,6 +19,10 @@ pub const UPDATE_PUBKEY_HEX: &str =
 
 pub const UPDATE_MANIFEST_FILE: &str = "manifest.json";
 const MAX_ARTIFACT_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+/// Попыток докачки артефакта на один URL (обрывы соединения на больших файлах).
+const DOWNLOAD_ATTEMPTS: u32 = 5;
+/// Базовая пауза между попытками; растёт линейно (0.5 s, 1 s, 1.5 s, 2 s).
+const DOWNLOAD_RETRY_DELAY: Duration = Duration::from_millis(500);
 
 /// Тег GitHub Release для версии (политика проекта: `vX.Y.Z`).
 pub fn github_tag(version: &str) -> String {
@@ -70,6 +74,9 @@ pub enum UpdateError {
     Json(#[from] serde_json::Error),
     #[error("network error: {0}")]
     Network(String),
+    /// HTTP-ответ хоста с ошибкой: повторять бессмысленно (404/403/5xx от CDN).
+    #[error("HTTP error: {0}")]
+    Http(u16),
     #[error("update config error: {0}")]
     Config(String),
     #[error("no update source succeeded: {0}")]
@@ -101,6 +108,8 @@ pub struct DownloadedUpdate {
     pub version: String,
     pub path: PathBuf,
     pub sha256: String,
+    /// Сколько HTTP-попыток потребовалось (докачка после обрывов).
+    pub attempts: u32,
 }
 
 pub fn platform() -> &'static str {
@@ -352,8 +361,8 @@ impl UpdateClient {
         let candidates = artifact_candidates(artifact, &manifest.mirrors);
         let mut errors = Vec::new();
         for url in candidates {
-            let bytes = match self.download_bytes(&url).await {
-                Ok(bytes) => bytes,
+            let (bytes, attempts) = match self.download_bytes(&url).await {
+                Ok(result) => result,
                 Err(error) => {
                     errors.push(format!("{url}: {error}"));
                     continue;
@@ -376,44 +385,73 @@ impl UpdateClient {
                 version: manifest.version.clone(),
                 path,
                 sha256: artifact.sha256.clone(),
+                attempts,
             });
         }
         Err(UpdateError::NoSources(errors.join("; ")))
     }
 
-    async fn download_bytes(&self, url: &str) -> Result<Vec<u8>, UpdateError> {
-        let mut response = self
-            .download_client
-            .get(url)
+    /// Скачивает артефакт с докачкой: при обрыве повторяет запрос с `Range` и
+    /// продолжает с уже принятых байт (на медленном/нестабильном канале 388 MiB
+    /// не докачивались одним запросом). Ошибки HTTP не повторяются.
+    async fn download_bytes(&self, url: &str) -> Result<(Vec<u8>, u32), UpdateError> {
+        let mut bytes: Vec<u8> = Vec::new();
+        let mut last_error: Option<UpdateError> = None;
+        for attempt in 1..=DOWNLOAD_ATTEMPTS {
+            match self.download_attempt(url, &mut bytes).await {
+                Ok(()) => return Ok((bytes, attempt)),
+                Err(error) => {
+                    let retryable = matches!(error, UpdateError::Network(_));
+                    last_error = Some(error);
+                    if !retryable || attempt == DOWNLOAD_ATTEMPTS {
+                        break;
+                    }
+                    tokio::time::sleep(DOWNLOAD_RETRY_DELAY * attempt).await;
+                }
+            }
+        }
+        Err(last_error.unwrap_or_else(|| UpdateError::Network(format!("{url}: download failed"))))
+    }
+
+    /// Одна попытка скачивания; `bytes` накапливаются между попытками.
+    /// 206 — продолжаем с места обрыва; 200 — сервер не умеет Range, начинаем заново;
+    /// 416 — сервер считает диапазон уже покрытым (полноту проверит sha256).
+    async fn download_attempt(&self, url: &str, bytes: &mut Vec<u8>) -> Result<(), UpdateError> {
+        let mut request = self.download_client.get(url);
+        if !bytes.is_empty() {
+            request = request.header(reqwest::header::RANGE, format!("bytes={}-", bytes.len()));
+        }
+        let mut response = request
             .send()
             .await
             .map_err(|error| UpdateError::Network(format!("{url}: {error}")))?;
-        if !response.status().is_success() {
-            return Err(UpdateError::Network(format!(
-                "{url}: HTTP {}",
-                response.status()
-            )));
-        }
-        if let Some(length) = response.content_length() {
-            if length > MAX_ARTIFACT_BYTES {
-                return Err(UpdateError::TooLarge);
+        match response.status() {
+            reqwest::StatusCode::PARTIAL_CONTENT => {}
+            reqwest::StatusCode::RANGE_NOT_SATISFIABLE => return Ok(()),
+            status if status.is_success() => {
+                bytes.clear();
+                if let Some(length) = response.content_length() {
+                    if length > MAX_ARTIFACT_BYTES {
+                        return Err(UpdateError::TooLarge);
+                    }
+                }
             }
+            status => return Err(UpdateError::Http(status.as_u16())),
         }
-        let mut out = Vec::new();
         while let Some(chunk) = response
             .chunk()
             .await
             .map_err(|error| UpdateError::Network(format!("{url}: {error}")))?
         {
-            if out.len() as u64 + chunk.len() as u64 > MAX_ARTIFACT_BYTES {
+            if bytes.len() as u64 + chunk.len() as u64 > MAX_ARTIFACT_BYTES {
                 return Err(UpdateError::TooLarge);
             }
-            out.extend_from_slice(&chunk);
+            bytes.extend_from_slice(&chunk);
         }
-        if out.is_empty() {
+        if bytes.is_empty() {
             return Err(UpdateError::Network(format!("{url}: empty response")));
         }
-        Ok(out)
+        Ok(())
     }
 }
 
@@ -564,6 +602,9 @@ pub fn launch_installer(path: &Path) -> Result<(), UpdateError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{Read, Write};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::Arc;
 
     const SAMPLE: &str = r#"{
       "version": "1.2.0",
@@ -575,6 +616,179 @@ mod tests {
       },
       "mirrors": ["https://github.com/o/r/releases/download/v1.2.0/manifest.json", "https://vps.invalid/finance/manifest.json"]
     }"#;
+
+    /// Ответ тестового HTTP-сервера.
+    enum Reply {
+        /// 200 с полным Content-Length, но обрывом после `cut` байт.
+        Cut { body: Vec<u8>, cut: usize },
+        /// 206 с остатком, начиная с offset из заголовка `Range`.
+        Resume { body: Vec<u8> },
+        /// Ответ с кодом ошибки и пустым телом.
+        Status(u16),
+    }
+
+    /// Мини-HTTP-сервер на std: проверяет докачку, не требуя tokio "net".
+    struct TestServer {
+        addr: std::net::SocketAddr,
+        stop: Arc<AtomicBool>,
+        requests: Arc<AtomicUsize>,
+        handle: Option<std::thread::JoinHandle<()>>,
+    }
+
+    impl TestServer {
+        fn spawn(replies: Vec<Reply>) -> Self {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            listener.set_nonblocking(true).unwrap();
+            let addr = listener.local_addr().unwrap();
+            let stop = Arc::new(AtomicBool::new(false));
+            let requests = Arc::new(AtomicUsize::new(0));
+            let thread_stop = stop.clone();
+            let thread_requests = requests.clone();
+            let handle = std::thread::spawn(move || {
+                let mut replies = replies.into_iter();
+                while !thread_stop.load(Ordering::SeqCst) {
+                    match listener.accept() {
+                        Ok((mut stream, _)) => {
+                            thread_requests.fetch_add(1, Ordering::SeqCst);
+                            stream
+                                .set_read_timeout(Some(Duration::from_secs(2)))
+                                .unwrap();
+                            let mut buffer = [0u8; 4096];
+                            let mut received = Vec::new();
+                            while !received.windows(4).any(|w| w == b"\r\n\r\n") {
+                                match stream.read(&mut buffer) {
+                                    Ok(0) | Err(_) => break,
+                                    Ok(read) => received.extend_from_slice(&buffer[..read]),
+                                }
+                            }
+                            let Some(reply) = replies.next() else { break };
+                            let head = |status_line: &str, length: usize| {
+                                format!(
+                                    "HTTP/1.1 {status_line}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n"
+                                )
+                            };
+                            match reply {
+                                Reply::Cut { body, cut } => {
+                                    let _ = stream.write_all(head("200 OK", body.len()).as_bytes());
+                                    let _ = stream.write_all(&body[..cut.min(body.len())]);
+                                }
+                                Reply::Resume { body } => {
+                                    let request = String::from_utf8_lossy(&received);
+                                    let start = request
+                                        .lines()
+                                        .find_map(|line| {
+                                            line.to_ascii_lowercase()
+                                                .strip_prefix("range: bytes=")
+                                                .map(|value| value.trim().to_string())
+                                        })
+                                        .and_then(|value| {
+                                            value.split('-').next()?.parse::<usize>().ok()
+                                        })
+                                        .unwrap_or(0);
+                                    let rest = &body[start.min(body.len())..];
+                                    let _ = stream.write_all(
+                                        head("206 Partial Content", rest.len()).as_bytes(),
+                                    );
+                                    let _ = stream.write_all(rest);
+                                }
+                                Reply::Status(code) => {
+                                    let _ = stream
+                                        .write_all(head(&format!("{code} Error"), 0).as_bytes());
+                                }
+                            }
+                            let _ = stream.flush();
+                        }
+                        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                            std::thread::sleep(Duration::from_millis(5));
+                        }
+                        Err(_) => break,
+                    }
+                }
+            });
+            Self {
+                addr,
+                stop,
+                requests,
+                handle: Some(handle),
+            }
+        }
+
+        fn url(&self, file: &str) -> String {
+            format!("http://{}{file}", self.addr)
+        }
+
+        fn request_count(&self) -> usize {
+            self.requests.load(Ordering::SeqCst)
+        }
+    }
+
+    impl Drop for TestServer {
+        fn drop(&mut self) {
+            self.stop.store(true, Ordering::SeqCst);
+            if let Some(handle) = self.handle.take() {
+                let _ = handle.join();
+            }
+        }
+    }
+
+    fn client() -> UpdateClient {
+        UpdateClient::new(&UpdateConfig::default()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn download_resumes_after_connection_drop() {
+        let payload: Vec<u8> = (0..64 * 1024).map(|index| (index % 251) as u8).collect();
+        let server = TestServer::spawn(vec![
+            Reply::Cut {
+                body: payload.clone(),
+                cut: 16 * 1024,
+            },
+            Reply::Resume {
+                body: payload.clone(),
+            },
+        ]);
+        let (bytes, attempts) = client()
+            .download_bytes(&server.url("/f.exe"))
+            .await
+            .unwrap();
+        assert_eq!(bytes, payload, "докачка должна собрать полный файл");
+        assert_eq!(attempts, 2);
+        assert_eq!(server.request_count(), 2);
+    }
+
+    #[tokio::test]
+    async fn download_does_not_retry_http_errors() {
+        let server = TestServer::spawn(vec![Reply::Status(404), Reply::Status(404)]);
+        let error = client()
+            .download_bytes(&server.url("/missing.exe"))
+            .await
+            .unwrap_err();
+        assert!(matches!(error, UpdateError::Http(404)), "{error}");
+        assert_eq!(server.request_count(), 1, "404 повторять бессмысленно");
+    }
+
+    #[tokio::test]
+    async fn download_without_range_support_restarts_cleanly() {
+        let payload: Vec<u8> = (0..32 * 1024).map(|index| (index % 97) as u8).collect();
+        // Первый ответ обрывается, второй сервер отдаёт всё тело с 200 (без Range).
+        let server = TestServer::spawn(vec![
+            Reply::Cut {
+                body: payload.clone(),
+                cut: 4096,
+            },
+            Reply::Cut {
+                body: payload.clone(),
+                cut: payload.len(),
+            },
+        ]);
+        let (bytes, attempts) = client()
+            .download_bytes(&server.url("/f.exe"))
+            .await
+            .unwrap();
+        assert_eq!(bytes, payload, "ответ 200 должен перезаписывать буфер");
+        assert_eq!(attempts, 2);
+        assert_eq!(server.request_count(), 2);
+    }
 
     #[tokio::test]
     async fn local_file_parses_contract_7_6() {

@@ -1366,6 +1366,7 @@ async fn run(
                         "version": downloaded.version,
                         "path": downloaded.path,
                         "sha256": downloaded.sha256,
+                        "attempts": downloaded.attempts,
                     }))?;
                 }
             }

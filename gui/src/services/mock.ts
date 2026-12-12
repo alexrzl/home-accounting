@@ -52,8 +52,8 @@ import { roundAmount, roundRate } from '../utils/money'
 
 const DB_KEY = 'finance.mock.db'
 const CONFIG_KEY = 'finance.config'
-// Р’РµСЂСЃРёСЏ РґРµРјРѕ-СЃР±РѕСЂРєРё: update_check РІ Р±СЂР°СѓР·РµСЂРµ РІСЃРµРіРґР° В«РѕР±РЅРѕРІР»РµРЅРёР№ РЅРµС‚В».
-const DEMO_VERSION = '0.8.6'
+// Р вЂ™Р ВµРЎР‚РЎРѓР С‘РЎРЏ Р Т‘Р ВµР СР С•-РЎРѓР В±Р С•РЎР‚Р С”Р С‘: update_check Р Р† Р В±РЎР‚Р В°РЎС“Р В·Р ВµРЎР‚Р Вµ Р Р†РЎРѓР ВµР С–Р Т‘Р В° Р’В«Р С•Р В±Р Р…Р С•Р Р†Р В»Р ВµР Р…Р С‘Р в„– Р Р…Р ВµРЎвЂљР’В».
+const DEMO_VERSION = '0.8.7'
 
 interface MockDb {
   accounts: AccountDto[]
@@ -95,7 +95,7 @@ interface PeriodBounds {
 function periodBounds(period: string): PeriodBounds {
   const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(period)
   if (match === null) {
-    throw new Error(`РќРµРєРѕСЂСЂРµРєС‚РЅС‹Р№ РїРµСЂРёРѕРґ: ${period} (РѕР¶РёРґР°РµС‚СЃСЏ YYYY-MM)`)
+    throw new Error(`Р СњР ВµР С”Р С•РЎР‚РЎР‚Р ВµР С”РЎвЂљР Р…РЎвЂ№Р в„– Р С—Р ВµРЎР‚Р С‘Р С•Р Т‘: ${period} (Р С•Р В¶Р С‘Р Т‘Р В°Р ВµРЎвЂљРЎРѓРЎРЏ YYYY-MM)`)
   }
   const year = Number(match[1])
   const month = Number(match[2])
@@ -111,7 +111,7 @@ function seedBudgets(db: MockDb): BudgetRow[] {
   const period = currentPeriod()
   const now = new Date().toISOString()
   const groceries = db.categories.find(
-    (category) => category.kind === 'expense' && normalizeName(category.name) === 'РїСЂРѕРґСѓРєС‚С‹',
+    (category) => category.kind === 'expense' && normalizeName(category.name) === 'Р С—РЎР‚Р С•Р Т‘РЎС“Р С”РЎвЂљРЎвЂ№',
   )
   const rows: BudgetRow[] = []
   if (groceries !== undefined) {
@@ -140,7 +140,7 @@ function seedBudgets(db: MockDb): BudgetRow[] {
 function seedDb(): MockDb {
   const cash: AccountDto = {
     id: newId(),
-    name: 'РќР°Р»РёС‡РЅС‹Рµ',
+    name: 'Р СњР В°Р В»Р С‘РЎвЂЎР Р…РЎвЂ№Р Вµ',
     kind: 'cash',
     currency: 'RUB',
     initial_balance: 5000,
@@ -149,7 +149,7 @@ function seedDb(): MockDb {
   }
   const card: AccountDto = {
     id: newId(),
-    name: 'РљР°СЂС‚Р° Р±Р°РЅРєР°',
+    name: 'Р С™Р В°РЎР‚РЎвЂљР В° Р В±Р В°Р Р…Р С”Р В°',
     kind: 'card',
     currency: 'RUB',
     initial_balance: 42000,
@@ -158,7 +158,7 @@ function seedDb(): MockDb {
   }
   const usd: AccountDto = {
     id: newId(),
-    name: 'Р’Р°Р»СЋС‚РЅС‹Р№ СЃС‡С‘С‚ (demo)',
+    name: 'Р вЂ™Р В°Р В»РЎР‹РЎвЂљР Р…РЎвЂ№Р в„– РЎРѓРЎвЂЎРЎвЂРЎвЂљ (demo)',
     kind: 'bank',
     currency: 'USD',
     initial_balance: 300,
@@ -167,38 +167,38 @@ function seedDb(): MockDb {
   }
   const salary: CategoryDto = {
     id: newId(),
-    name: 'Р—Р°СЂРїР»Р°С‚Р°',
+    name: 'Р вЂ”Р В°РЎР‚Р С—Р В»Р В°РЎвЂљР В°',
     kind: 'income',
     parent_id: null,
     color: '#22c55e',
   }
   const food: CategoryDto = {
     id: newId(),
-    name: 'Р•РґР°',
+    name: 'Р вЂўР Т‘Р В°',
     kind: 'expense',
     parent_id: null,
     color: '#f97316',
   }
   const groceries: CategoryDto = {
     id: newId(),
-    name: 'РџСЂРѕРґСѓРєС‚С‹',
+    name: 'Р СџРЎР‚Р С•Р Т‘РЎС“Р С”РЎвЂљРЎвЂ№',
     kind: 'expense',
     parent_id: food.id,
     color: null,
   }
   const transport: CategoryDto = {
     id: newId(),
-    name: 'РўСЂР°РЅСЃРїРѕСЂС‚',
+    name: 'Р СћРЎР‚Р В°Р Р…РЎРѓР С—Р С•РЎР‚РЎвЂљ',
     kind: 'expense',
     parent_id: null,
     color: '#3b82f6',
   }
-  const tagFood: TagDto = { id: newId(), name: 'РµРґР°' }
-  const tagRegular: TagDto = { id: newId(), name: 'СЂРµРіСѓР»СЏСЂРЅС‹Рµ' }
+  const tagFood: TagDto = { id: newId(), name: 'Р ВµР Т‘Р В°' }
+  const tagRegular: TagDto = { id: newId(), name: 'РЎР‚Р ВµР С–РЎС“Р В»РЎРЏРЎР‚Р Р…РЎвЂ№Р Вµ' }
   const payeeShop: PayeeDto = {
     id: newId(),
-    name: 'РћРћРћ В«Р РѕРјР°С€РєР°В»',
-    name_normalized: normalizeName('РћРћРћ В«Р РѕРјР°С€РєР°В»'),
+    name: 'Р С›Р С›Р С› Р’В«Р В Р С•Р СР В°РЎв‚¬Р С”Р В°Р’В»',
+    name_normalized: normalizeName('Р С›Р С›Р С› Р’В«Р В Р С•Р СР В°РЎв‚¬Р С”Р В°Р’В»'),
     inn: '7701234567',
   }
   const date = today()
@@ -217,7 +217,7 @@ function seedDb(): MockDb {
       currency: 'RUB',
       fx_rate: null,
       date,
-      comment: 'demo: Р°РІР°РЅСЃ',
+      comment: 'demo: Р В°Р Р†Р В°Р Р…РЎРѓ',
       transfer_id: null,
       tags: [tagRegular.name],
     },
@@ -234,7 +234,7 @@ function seedDb(): MockDb {
       currency: 'RUB',
       fx_rate: null,
       date,
-      comment: 'demo: РїСЂРѕРґСѓРєС‚С‹ РЅР° РЅРµРґРµР»СЋ',
+      comment: 'demo: Р С—РЎР‚Р С•Р Т‘РЎС“Р С”РЎвЂљРЎвЂ№ Р Р…Р В° Р Р…Р ВµР Т‘Р ВµР В»РЎР‹',
       transfer_id: null,
       tags: [tagFood.name],
     },
@@ -251,7 +251,7 @@ function seedDb(): MockDb {
       currency: 'RUB',
       fx_rate: null,
       date,
-      comment: 'demo: РјРµС‚СЂРѕ',
+      comment: 'demo: Р СР ВµРЎвЂљРЎР‚Р С•',
       transfer_id: null,
       tags: [],
     },
@@ -268,7 +268,7 @@ function seedDb(): MockDb {
       currency: 'RUB',
       fx_rate: null,
       date,
-      comment: 'demo: СЃРЅСЏС‚РёРµ РЅР°Р»РёС‡РЅС‹С…',
+      comment: 'demo: РЎРѓР Р…РЎРЏРЎвЂљР С‘Р Вµ Р Р…Р В°Р В»Р С‘РЎвЂЎР Р…РЎвЂ№РЎвЂ¦',
       transfer_id: transferId,
       tags: [],
     },
@@ -285,7 +285,7 @@ function seedDb(): MockDb {
       currency: 'RUB',
       fx_rate: null,
       date,
-      comment: 'demo: СЃРЅСЏС‚РёРµ РЅР°Р»РёС‡РЅС‹С…',
+      comment: 'demo: РЎРѓР Р…РЎРЏРЎвЂљР С‘Р Вµ Р Р…Р В°Р В»Р С‘РЎвЂЎР Р…РЎвЂ№РЎвЂ¦',
       transfer_id: transferId,
       tags: [],
     },
@@ -303,7 +303,7 @@ function seedDb(): MockDb {
       qr_fn: '9289000100123456',
       qr_i: '12345',
       qr_fp: '1234567890',
-      merchant: 'РћРћРћ В«РњР°РіРЅРёС‚В»',
+      merchant: 'Р С›Р С›Р С› Р’В«Р СљР В°Р С–Р Р…Р С‘РЎвЂљР’В»',
       inn: '7700000000',
       purchased_at: `${date}T18:20:00`,
       total: 250.5,
@@ -331,7 +331,7 @@ function seedDb(): MockDb {
       qr_fn: null,
       qr_i: null,
       qr_fp: null,
-      merchant: 'РџСЏС‚С‘СЂРѕС‡РєР°',
+      merchant: 'Р СџРЎРЏРЎвЂљРЎвЂРЎР‚Р С•РЎвЂЎР С”Р В°',
       inn: null,
       purchased_at: `${date}T12:05:00`,
       total: 89.9,
@@ -357,8 +357,8 @@ function seedDb(): MockDb {
     {
       id: newId(),
       receipt_id: receipts[0].id,
-      name_raw: 'РњРѕР»РѕРєРѕ 2.5%',
-      name_normalized: 'РјРѕР»РѕРєРѕ 2.5%',
+      name_raw: 'Р СљР С•Р В»Р С•Р С”Р С• 2.5%',
+      name_normalized: 'Р СР С•Р В»Р С•Р С”Р С• 2.5%',
       qty: 1,
       price: 120.5,
       sum: 120.5,
@@ -369,8 +369,8 @@ function seedDb(): MockDb {
     {
       id: newId(),
       receipt_id: receipts[0].id,
-      name_raw: 'РҐР»РµР± Р±РѕСЂРѕРґРёРЅСЃРєРёР№',
-      name_normalized: 'С…Р»РµР± Р±РѕСЂРѕРґРёРЅСЃРєРёР№',
+      name_raw: 'Р ТђР В»Р ВµР В± Р В±Р С•РЎР‚Р С•Р Т‘Р С‘Р Р…РЎРѓР С”Р С‘Р в„–',
+      name_normalized: 'РЎвЂ¦Р В»Р ВµР В± Р В±Р С•РЎР‚Р С•Р Т‘Р С‘Р Р…РЎРѓР С”Р С‘Р в„–',
       qty: 1,
       price: 130,
       sum: 130,
@@ -381,8 +381,8 @@ function seedDb(): MockDb {
     {
       id: newId(),
       receipt_id: receipts[1].id,
-      name_raw: 'РЎС‹СЂ',
-      name_normalized: 'СЃС‹СЂ',
+      name_raw: 'Р РЋРЎвЂ№РЎР‚',
+      name_normalized: 'РЎРѓРЎвЂ№РЎР‚',
       qty: 1,
       price: 89.9,
       sum: 89.9,
@@ -394,7 +394,7 @@ function seedDb(): MockDb {
   const rules: RuleDto[] = [
     {
       id: newId(),
-      pattern: 'РїСЏС‚С‘СЂРѕС‡РєР°',
+      pattern: 'Р С—РЎРЏРЎвЂљРЎвЂРЎР‚Р С•РЎвЂЎР С”Р В°',
       match_type: 'fuzzy',
       category_id: groceries.id,
       account_id: cash.id,
@@ -446,7 +446,7 @@ function readDb(): MockDb {
   if (needsBudgetSeed) {
     db.budgets = seedBudgets(db)
   }
-  // РЎС‚Р°СЂС‹Рµ РІРµСЂСЃРёРё mock-Р‘Р” С…СЂР°РЅРёР»Рё expense РѕС‚СЂРёС†Р°С‚РµР»СЊРЅС‹Рј; core вЂ” РїРѕР»РѕР¶РёС‚РµР»СЊРЅС‹Рј.
+  // Р РЋРЎвЂљР В°РЎР‚РЎвЂ№Р Вµ Р Р†Р ВµРЎР‚РЎРѓР С‘Р С‘ mock-Р вЂР вЂќ РЎвЂ¦РЎР‚Р В°Р Р…Р С‘Р В»Р С‘ expense Р С•РЎвЂљРЎР‚Р С‘РЎвЂ Р В°РЎвЂљР ВµР В»РЎРЉР Р…РЎвЂ№Р С; core РІР‚вЂќ Р С—Р С•Р В»Р С•Р В¶Р С‘РЎвЂљР ВµР В»РЎРЉР Р…РЎвЂ№Р С.
   for (const txn of db.transactions) {
     if (txn.kind === 'expense') {
       txn.amount = Math.abs(txn.amount)
@@ -491,7 +491,7 @@ function recalcBalances(db: MockDb): void {
 function findAccount(db: MockDb, id: string): AccountDto {
   const account = db.accounts.find((item) => item.id === id)
   if (account === undefined) {
-    throw new Error(`РЎС‡С‘С‚ РЅРµ РЅР°Р№РґРµРЅ: ${id}`)
+    throw new Error(`Р РЋРЎвЂЎРЎвЂРЎвЂљ Р Р…Р Вµ Р Р…Р В°Р в„–Р Т‘Р ВµР Р…: ${id}`)
   }
   return account
 }
@@ -499,7 +499,7 @@ function findAccount(db: MockDb, id: string): AccountDto {
 function findCategory(db: MockDb, id: string): CategoryDto {
   const category = db.categories.find((item) => item.id === id)
   if (category === undefined) {
-    throw new Error(`РљР°С‚РµРіРѕСЂРёСЏ РЅРµ РЅР°Р№РґРµРЅР°: ${id}`)
+    throw new Error(`Р С™Р В°РЎвЂљР ВµР С–Р С•РЎР‚Р С‘РЎРЏ Р Р…Р Вµ Р Р…Р В°Р в„–Р Т‘Р ВµР Р…Р В°: ${id}`)
   }
   return category
 }
@@ -608,7 +608,7 @@ function categorySubtree(db: MockDb, rootId: string): Set<string> {
   return ids
 }
 
-// Core С…СЂР°РЅРёС‚ expense РїРѕР»РѕР¶РёС‚РµР»СЊРЅС‹Рј; Р·РЅР°Рє РїРѕСЏРІР»СЏРµС‚СЃСЏ С‚РѕР»СЊРєРѕ РІ РїРѕС‚РѕРєРµ Р±Р°Р»Р°РЅСЃР°.
+// Core РЎвЂ¦РЎР‚Р В°Р Р…Р С‘РЎвЂљ expense Р С—Р С•Р В»Р С•Р В¶Р С‘РЎвЂљР ВµР В»РЎРЉР Р…РЎвЂ№Р С; Р В·Р Р…Р В°Р С” Р С—Р С•РЎРЏР Р†Р В»РЎРЏР ВµРЎвЂљРЎРѓРЎРЏ РЎвЂљР С•Р В»РЎРЉР С”Р С• Р Р† Р С—Р С•РЎвЂљР С•Р С”Р Вµ Р В±Р В°Р В»Р В°Р Р…РЎРѓР В°.
 function txnBaseSigned(db: MockDb, txn: TxnDto, base: string): number {
   const rate = txn.fx_rate ?? demoFx(db, txn.currency, base, txn.date)
   const signed = txn.kind === 'expense' ? -Math.abs(txn.amount) : txn.amount
@@ -665,12 +665,12 @@ function budgetSpent(
 function validateBudgetInput(db: MockDb, input: BudgetInput): void {
   periodBounds(input.period)
   if (!Number.isFinite(input.limit_amount) || input.limit_amount <= 0) {
-    throw new Error('Р›РёРјРёС‚ Р±СЋРґР¶РµС‚Р° РґРѕР»Р¶РµРЅ Р±С‹С‚СЊ РїРѕР»РѕР¶РёС‚РµР»СЊРЅС‹Рј РєРѕРЅРµС‡РЅС‹Рј С‡РёСЃР»РѕРј')
+    throw new Error('Р вЂєР С‘Р СР С‘РЎвЂљ Р В±РЎР‹Р Т‘Р В¶Р ВµРЎвЂљР В° Р Т‘Р С•Р В»Р В¶Р ВµР Р… Р В±РЎвЂ№РЎвЂљРЎРЉ Р С—Р С•Р В»Р С•Р В¶Р С‘РЎвЂљР ВµР В»РЎРЉР Р…РЎвЂ№Р С Р С”Р С•Р Р…Р ВµРЎвЂЎР Р…РЎвЂ№Р С РЎвЂЎР С‘РЎРѓР В»Р С•Р С')
   }
   if (input.category_id !== null) {
     const category = findCategory(db, input.category_id)
     if (category.kind !== 'expense') {
-      throw new Error('Р‘СЋРґР¶РµС‚ РјРѕР¶РЅРѕ Р·Р°РґР°С‚СЊ С‚РѕР»СЊРєРѕ РґР»СЏ РєР°С‚РµРіРѕСЂРёРё СЂР°СЃС…РѕРґРѕРІ')
+      throw new Error('Р вЂРЎР‹Р Т‘Р В¶Р ВµРЎвЂљ Р СР С•Р В¶Р Р…Р С• Р В·Р В°Р Т‘Р В°РЎвЂљРЎРЉ РЎвЂљР С•Р В»РЎРЉР С”Р С• Р Т‘Р В»РЎРЏ Р С”Р В°РЎвЂљР ВµР С–Р С•РЎР‚Р С‘Р С‘ РЎР‚Р В°РЎРѓРЎвЂ¦Р С•Р Т‘Р С•Р Р†')
     }
   }
 }
@@ -683,12 +683,12 @@ function addDay(date: string): string {
 
 function assertIsoDate(value: string, label: string): void {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    throw new Error(`РќРµРєРѕСЂСЂРµРєС‚РЅР°СЏ РґР°С‚Р° ${label}: ${value} (РѕР¶РёРґР°РµС‚СЃСЏ YYYY-MM-DD)`)
+    throw new Error(`Р СњР ВµР С”Р С•РЎР‚РЎР‚Р ВµР С”РЎвЂљР Р…Р В°РЎРЏ Р Т‘Р В°РЎвЂљР В° ${label}: ${value} (Р С•Р В¶Р С‘Р Т‘Р В°Р ВµРЎвЂљРЎРѓРЎРЏ YYYY-MM-DD)`)
   }
 }
 
-/// Р”РёРЅР°РјРёРєР° Р±Р°Р»Р°РЅСЃР° РєР°Рє РІ core: РЅР°С‡Р°Р»СЊРЅС‹Р№ РѕСЃС‚Р°С‚РѕРє РЅР° `from` + РѕРїРµСЂР°С†РёРё РґРѕ `from`,
-/// Р·Р°С‚РµРј РµР¶РµРґРЅРµРІРЅС‹Р№ РєСѓРјСѓР»СЏС‚РёРІ (РєР°С‚РµРіРѕСЂРёСЏ/С‚РµРі РЅР° Р±Р°Р»Р°РЅСЃ РЅРµ РІР»РёСЏСЋС‚).
+/// Р вЂќР С‘Р Р…Р В°Р СР С‘Р С”Р В° Р В±Р В°Р В»Р В°Р Р…РЎРѓР В° Р С”Р В°Р С” Р Р† core: Р Р…Р В°РЎвЂЎР В°Р В»РЎРЉР Р…РЎвЂ№Р в„– Р С•РЎРѓРЎвЂљР В°РЎвЂљР С•Р С” Р Р…Р В° `from` + Р С•Р С—Р ВµРЎР‚Р В°РЎвЂ Р С‘Р С‘ Р Т‘Р С• `from`,
+/// Р В·Р В°РЎвЂљР ВµР С Р ВµР В¶Р ВµР Т‘Р Р…Р ВµР Р†Р Р…РЎвЂ№Р в„– Р С”РЎС“Р СРЎС“Р В»РЎРЏРЎвЂљР С‘Р Р† (Р С”Р В°РЎвЂљР ВµР С–Р С•РЎР‚Р С‘РЎРЏ/РЎвЂљР ВµР С– Р Р…Р В° Р В±Р В°Р В»Р В°Р Р…РЎРѓ Р Р…Р Вµ Р Р†Р В»Р С‘РЎРЏРЎР‹РЎвЂљ).
 function dailySeries(
   db: MockDb,
   base: string,
@@ -759,7 +759,7 @@ function dailySeries(
   return points
 }
 
-// --- РћР±Р»Р°РєРѕ (РЎРїСЂРёРЅС‚ 2): РєРѕРЅС„РёРіРё С‚РѕР»СЊРєРѕ РІ РїР°РјСЏС‚Рё, С‚РѕРєРµРЅС‹ РЅРµ РІ localStorage ---
+// --- Р С›Р В±Р В»Р В°Р С”Р С• (Р РЋР С—РЎР‚Р С‘Р Р…РЎвЂљ 2): Р С”Р С•Р Р…РЎвЂћР С‘Р С–Р С‘ РЎвЂљР С•Р В»РЎРЉР С”Р С• Р Р† Р С—Р В°Р СРЎРЏРЎвЂљР С‘, РЎвЂљР С•Р С”Р ВµР Р…РЎвЂ№ Р Р…Р Вµ Р Р† localStorage ---
 
 interface MockPairingPayload {
   schema_version: number
@@ -770,7 +770,7 @@ interface MockPairingPayload {
   family_key_b64: string
 }
 
-// 64 hex-СЃРёРјРІРѕР»Р° вЂ” Р·Р°РіР»СѓС€РєР° СЃРµРјРµР№РЅРѕРіРѕ РєР»СЋС‡Р° (РІ core СЌС‚Рѕ base64 32B)
+// 64 hex-РЎРѓР С‘Р СР Р†Р С•Р В»Р В° РІР‚вЂќ Р В·Р В°Р С–Р В»РЎС“РЎв‚¬Р С”Р В° РЎРѓР ВµР СР ВµР в„–Р Р…Р С•Р С–Р С• Р С”Р В»РЎР‹РЎвЂЎР В° (Р Р† core РЎРЊРЎвЂљР С• base64 32B)
 const DEMO_FAMILY_KEY = '0123456789abcdef'.repeat(4)
 
 const mockCloud: { seq: number; rows: CloudConfigRow[]; tokens: Map<string, string> } = {
@@ -782,12 +782,12 @@ const mockCloud: { seq: number; rows: CloudConfigRow[]; tokens: Map<string, stri
 function findCloudRow(id: string): CloudConfigRow {
   const row = mockCloud.rows.find((item) => item.id === id)
   if (row === undefined) {
-    throw new Error(`РћР±Р»Р°С‡РЅС‹Р№ РєРѕРЅС„РёРі РЅРµ РЅР°Р№РґРµРЅ: ${id}`)
+    throw new Error(`Р С›Р В±Р В»Р В°РЎвЂЎР Р…РЎвЂ№Р в„– Р С”Р С•Р Р…РЎвЂћР С‘Р С– Р Р…Р Вµ Р Р…Р В°Р в„–Р Т‘Р ВµР Р…: ${id}`)
   }
   return row
 }
 
-// РљСѓСЂСЃ РќРђ Р”РђРўРЈ РёР· РєСЌС€Р° mock (РєР°Рє cache_get РІ core); Р±РµР· РєСѓСЂСЃР° вЂ” РїРѕРЅСЏС‚РЅР°СЏ РѕС€РёР±РєР°.
+// Р С™РЎС“РЎР‚РЎРѓ Р СњР С’ Р вЂќР С’Р СћР Р€ Р С‘Р В· Р С”РЎРЊРЎв‚¬Р В° mock (Р С”Р В°Р С” cache_get Р Р† core); Р В±Р ВµР В· Р С”РЎС“РЎР‚РЎРѓР В° РІР‚вЂќ Р С—Р С•Р Р…РЎРЏРЎвЂљР Р…Р В°РЎРЏ Р С•РЎв‚¬Р С‘Р В±Р С”Р В°.
 function rateOn(db: MockDb, quote: string, base: string, date: string): number {
   if (quote === base) {
     return 1
@@ -797,7 +797,7 @@ function rateOn(db: MockDb, quote: string, base: string, date: string): number {
   )
   if (row === undefined) {
     throw new Error(
-      `РќРµС‚ РєСѓСЂСЃР° ${quote} Рє ${base} РЅР° ${date}: Р·Р°РіСЂСѓР·РёС‚Рµ РєСѓСЂСЃС‹ РёР»Рё РІРІРµРґРёС‚Рµ РєСѓСЂСЃ РІСЂСѓС‡РЅСѓСЋ`,
+      `Р СњР ВµРЎвЂљ Р С”РЎС“РЎР‚РЎРѓР В° ${quote} Р С” ${base} Р Р…Р В° ${date}: Р В·Р В°Р С–РЎР‚РЎС“Р В·Р С‘РЎвЂљР Вµ Р С”РЎС“РЎР‚РЎРѓРЎвЂ№ Р С‘Р В»Р С‘ Р Р†Р Р†Р ВµР Т‘Р С‘РЎвЂљР Вµ Р С”РЎС“РЎР‚РЎРѓ Р Р†РЎР‚РЎС“РЎвЂЎР Р…РЎС“РЎР‹`,
     )
   }
   return row.rate
@@ -848,7 +848,7 @@ export const mock = {
     if (input.parent_id !== null) {
       const parent = findCategory(db, input.parent_id)
       if (parent.kind !== input.kind) {
-        throw new Error('Р РѕРґРёС‚РµР»СЊСЃРєР°СЏ РєР°С‚РµРіРѕСЂРёСЏ РґРѕР»Р¶РЅР° Р±С‹С‚СЊ С‚РѕРіРѕ Р¶Рµ С‚РёРїР°')
+        throw new Error('Р В Р С•Р Т‘Р С‘РЎвЂљР ВµР В»РЎРЉРЎРѓР С”Р В°РЎРЏ Р С”Р В°РЎвЂљР ВµР С–Р С•РЎР‚Р С‘РЎРЏ Р Т‘Р С•Р В»Р В¶Р Р…Р В° Р В±РЎвЂ№РЎвЂљРЎРЉ РЎвЂљР С•Р С–Р С• Р В¶Р Вµ РЎвЂљР С‘Р С—Р В°')
       }
     }
     const category: CategoryDto = {
@@ -867,12 +867,12 @@ export const mock = {
     const db = readDb()
     const category = findCategory(db, input.id)
     if (input.parent_id === input.id) {
-      throw new Error('РљР°С‚РµРіРѕСЂРёСЏ РЅРµ РјРѕР¶РµС‚ Р±С‹С‚СЊ СЂРѕРґРёС‚РµР»РµРј СЃР°РјРѕР№ СЃРµР±СЏ')
+      throw new Error('Р С™Р В°РЎвЂљР ВµР С–Р С•РЎР‚Р С‘РЎРЏ Р Р…Р Вµ Р СР С•Р В¶Р ВµРЎвЂљ Р В±РЎвЂ№РЎвЂљРЎРЉ РЎР‚Р С•Р Т‘Р С‘РЎвЂљР ВµР В»Р ВµР С РЎРѓР В°Р СР С•Р в„– РЎРѓР ВµР В±РЎРЏ')
     }
     if (input.parent_id !== null) {
       const parent = findCategory(db, input.parent_id)
       if (parent.kind !== input.kind) {
-        throw new Error('Р РѕРґРёС‚РµР»СЊСЃРєР°СЏ РєР°С‚РµРіРѕСЂРёСЏ РґРѕР»Р¶РЅР° Р±С‹С‚СЊ С‚РѕРіРѕ Р¶Рµ С‚РёРїР°')
+        throw new Error('Р В Р С•Р Т‘Р С‘РЎвЂљР ВµР В»РЎРЉРЎРѓР С”Р В°РЎРЏ Р С”Р В°РЎвЂљР ВµР С–Р С•РЎР‚Р С‘РЎРЏ Р Т‘Р С•Р В»Р В¶Р Р…Р В° Р В±РЎвЂ№РЎвЂљРЎРЉ РЎвЂљР С•Р С–Р С• Р В¶Р Вµ РЎвЂљР С‘Р С—Р В°')
       }
     }
     category.name = input.name
@@ -891,10 +891,10 @@ export const mock = {
     const db = readDb()
     findCategory(db, id)
     if (db.categories.some((item) => item.parent_id === id)) {
-      throw new Error('РќРµР»СЊР·СЏ СѓРґР°Р»РёС‚СЊ РєР°С‚РµРіРѕСЂРёСЋ СЃ РїРѕРґРєР°С‚РµРіРѕСЂРёСЏРјРё')
+      throw new Error('Р СњР ВµР В»РЎРЉР В·РЎРЏ РЎС“Р Т‘Р В°Р В»Р С‘РЎвЂљРЎРЉ Р С”Р В°РЎвЂљР ВµР С–Р С•РЎР‚Р С‘РЎР‹ РЎРѓ Р С—Р С•Р Т‘Р С”Р В°РЎвЂљР ВµР С–Р С•РЎР‚Р С‘РЎРЏР СР С‘')
     }
     if (db.transactions.some((txn) => txn.category_id === id)) {
-      throw new Error('РљР°С‚РµРіРѕСЂРёСЏ РёСЃРїРѕР»СЊР·СѓРµС‚СЃСЏ РІ РѕРїРµСЂР°С†РёСЏС…')
+      throw new Error('Р С™Р В°РЎвЂљР ВµР С–Р С•РЎР‚Р С‘РЎРЏ Р С‘РЎРѓР С—Р С•Р В»РЎРЉР В·РЎС“Р ВµРЎвЂљРЎРѓРЎРЏ Р Р† Р С•Р С—Р ВµРЎР‚Р В°РЎвЂ Р С‘РЎРЏРЎвЂ¦')
     }
     db.categories = db.categories.filter((item) => item.id !== id)
     writeDb(db)
@@ -908,10 +908,10 @@ export const mock = {
     const db = readDb()
     const trimmed = name.trim()
     if (trimmed.length === 0) {
-      throw new Error('РќР°Р·РІР°РЅРёРµ С‚РµРіР° РЅРµ РјРѕР¶РµС‚ Р±С‹С‚СЊ РїСѓСЃС‚С‹Рј')
+      throw new Error('Р СњР В°Р В·Р Р†Р В°Р Р…Р С‘Р Вµ РЎвЂљР ВµР С–Р В° Р Р…Р Вµ Р СР С•Р В¶Р ВµРЎвЂљ Р В±РЎвЂ№РЎвЂљРЎРЉ Р С—РЎС“РЎРѓРЎвЂљРЎвЂ№Р С')
     }
     if (db.tags.some((tag) => normalizeName(tag.name) === normalizeName(trimmed))) {
-      throw new Error('РўР°РєРѕР№ С‚РµРі СѓР¶Рµ СЃСѓС‰РµСЃС‚РІСѓРµС‚')
+      throw new Error('Р СћР В°Р С”Р С•Р в„– РЎвЂљР ВµР С– РЎС“Р В¶Р Вµ РЎРѓРЎС“РЎвЂ°Р ВµРЎРѓРЎвЂљР Р†РЎС“Р ВµРЎвЂљ')
     }
     const tag: TagDto = { id: newId(), name: trimmed }
     db.tags.push(tag)
@@ -923,18 +923,18 @@ export const mock = {
     const db = readDb()
     const tag = db.tags.find((item) => item.id === id)
     if (tag === undefined) {
-      throw new Error(`РўРµРі РЅРµ РЅР°Р№РґРµРЅ: ${id}`)
+      throw new Error(`Р СћР ВµР С– Р Р…Р Вµ Р Р…Р В°Р в„–Р Т‘Р ВµР Р…: ${id}`)
     }
     const trimmed = name.trim()
     if (trimmed.length === 0 || trimmed.includes(';')) {
-      throw new Error('РќР°Р·РІР°РЅРёРµ С‚РµРіР° РЅРµ РјРѕР¶РµС‚ Р±С‹С‚СЊ РїСѓСЃС‚С‹Рј РёР»Рё СЃРѕРґРµСЂР¶Р°С‚СЊ В«;В»')
+      throw new Error('Р СњР В°Р В·Р Р†Р В°Р Р…Р С‘Р Вµ РЎвЂљР ВµР С–Р В° Р Р…Р Вµ Р СР С•Р В¶Р ВµРЎвЂљ Р В±РЎвЂ№РЎвЂљРЎРЉ Р С—РЎС“РЎРѓРЎвЂљРЎвЂ№Р С Р С‘Р В»Р С‘ РЎРѓР С•Р Т‘Р ВµРЎР‚Р В¶Р В°РЎвЂљРЎРЉ Р’В«;Р’В»')
     }
     if (
       db.tags.some(
         (item) => item.id !== id && normalizeName(item.name) === normalizeName(trimmed),
       )
     ) {
-      throw new Error('РўР°РєРѕР№ С‚РµРі СѓР¶Рµ СЃСѓС‰РµСЃС‚РІСѓРµС‚')
+      throw new Error('Р СћР В°Р С”Р С•Р в„– РЎвЂљР ВµР С– РЎС“Р В¶Р Вµ РЎРѓРЎС“РЎвЂ°Р ВµРЎРѓРЎвЂљР Р†РЎС“Р ВµРЎвЂљ')
     }
     const oldName = tag.name
     tag.name = trimmed
@@ -949,7 +949,7 @@ export const mock = {
     const db = readDb()
     const tag = db.tags.find((item) => item.id === id)
     if (tag === undefined) {
-      throw new Error(`РўРµРі РЅРµ РЅР°Р№РґРµРЅ: ${id}`)
+      throw new Error(`Р СћР ВµР С– Р Р…Р Вµ Р Р…Р В°Р в„–Р Т‘Р ВµР Р…: ${id}`)
     }
     db.tags = db.tags.filter((item) => item.id !== id)
     for (const txn of db.transactions) {
@@ -979,7 +979,7 @@ export const mock = {
     const db = readDb()
     const payee = db.payees.find((item) => item.id === input.id)
     if (payee === undefined) {
-      throw new Error(`РџРѕР»СѓС‡Р°С‚РµР»СЊ РЅРµ РЅР°Р№РґРµРЅ: ${input.id}`)
+      throw new Error(`Р СџР С•Р В»РЎС“РЎвЂЎР В°РЎвЂљР ВµР В»РЎРЉ Р Р…Р Вµ Р Р…Р В°Р в„–Р Т‘Р ВµР Р…: ${input.id}`)
     }
     payee.name = input.name
     payee.name_normalized = normalizeName(input.name)
@@ -995,7 +995,7 @@ export const mock = {
   payeeDelete(id: string): void {
     const db = readDb()
     if (!db.payees.some((item) => item.id === id)) {
-      throw new Error(`РџРѕР»СѓС‡Р°С‚РµР»СЊ РЅРµ РЅР°Р№РґРµРЅ: ${id}`)
+      throw new Error(`Р СџР С•Р В»РЎС“РЎвЂЎР В°РЎвЂљР ВµР В»РЎРЉ Р Р…Р Вµ Р Р…Р В°Р в„–Р Т‘Р ВµР Р…: ${id}`)
     }
     db.payees = db.payees.filter((item) => item.id !== id)
     for (const txn of db.transactions) {
@@ -1017,10 +1017,10 @@ export const mock = {
     const db = readDb()
     const account = findAccount(db, input.account_id)
     if (account.is_archived) {
-      throw new Error('РќРµР»СЊР·СЏ РґРѕР±Р°РІРёС‚СЊ РѕРїРµСЂР°С†РёСЋ РїРѕ Р°СЂС…РёРІРЅРѕРјСѓ СЃС‡С‘С‚Сѓ')
+      throw new Error('Р СњР ВµР В»РЎРЉР В·РЎРЏ Р Т‘Р С•Р В±Р В°Р Р†Р С‘РЎвЂљРЎРЉ Р С•Р С—Р ВµРЎР‚Р В°РЎвЂ Р С‘РЎР‹ Р С—Р С• Р В°РЎР‚РЎвЂ¦Р С‘Р Р†Р Р…Р С•Р СРЎС“ РЎРѓРЎвЂЎРЎвЂРЎвЂљРЎС“')
     }
     if (!Number.isFinite(input.amount) || input.amount <= 0) {
-      throw new Error('РЎСѓРјРјР° РѕРїРµСЂР°С†РёРё РґРѕР»Р¶РЅР° Р±С‹С‚СЊ РїРѕР»РѕР¶РёС‚РµР»СЊРЅС‹Рј РєРѕРЅРµС‡РЅС‹Рј С‡РёСЃР»РѕРј')
+      throw new Error('Р РЋРЎС“Р СР СР В° Р С•Р С—Р ВµРЎР‚Р В°РЎвЂ Р С‘Р С‘ Р Т‘Р С•Р В»Р В¶Р Р…Р В° Р В±РЎвЂ№РЎвЂљРЎРЉ Р С—Р С•Р В»Р С•Р В¶Р С‘РЎвЂљР ВµР В»РЎРЉР Р…РЎвЂ№Р С Р С”Р С•Р Р…Р ВµРЎвЂЎР Р…РЎвЂ№Р С РЎвЂЎР С‘РЎРѓР В»Р С•Р С')
     }
     const txn = enrichTxn(db, {
       id: newId(),
@@ -1045,15 +1045,15 @@ export const mock = {
   transferAdd(input: TransferInput): TxnDto[] {
     const db = readDb()
     if (input.from_account_id === input.to_account_id) {
-      throw new Error('РЎС‡С‘С‚ РѕС‚РїСЂР°РІРёС‚РµР»СЏ Рё РїРѕР»СѓС‡Р°С‚РµР»СЏ РґРѕР»Р¶РЅС‹ СЂР°Р·Р»РёС‡Р°С‚СЊСЃСЏ')
+      throw new Error('Р РЋРЎвЂЎРЎвЂРЎвЂљ Р С•РЎвЂљР С—РЎР‚Р В°Р Р†Р С‘РЎвЂљР ВµР В»РЎРЏ Р С‘ Р С—Р С•Р В»РЎС“РЎвЂЎР В°РЎвЂљР ВµР В»РЎРЏ Р Т‘Р С•Р В»Р В¶Р Р…РЎвЂ№ РЎР‚Р В°Р В·Р В»Р С‘РЎвЂЎР В°РЎвЂљРЎРЉРЎРѓРЎРЏ')
     }
     if (!Number.isFinite(input.amount) || input.amount <= 0) {
-      throw new Error('РЎСѓРјРјР° РїРµСЂРµРІРѕРґР° РґРѕР»Р¶РЅР° Р±С‹С‚СЊ РїРѕР»РѕР¶РёС‚РµР»СЊРЅС‹Рј РєРѕРЅРµС‡РЅС‹Рј С‡РёСЃР»РѕРј')
+      throw new Error('Р РЋРЎС“Р СР СР В° Р С—Р ВµРЎР‚Р ВµР Р†Р С•Р Т‘Р В° Р Т‘Р С•Р В»Р В¶Р Р…Р В° Р В±РЎвЂ№РЎвЂљРЎРЉ Р С—Р С•Р В»Р С•Р В¶Р С‘РЎвЂљР ВµР В»РЎРЉР Р…РЎвЂ№Р С Р С”Р С•Р Р…Р ВµРЎвЂЎР Р…РЎвЂ№Р С РЎвЂЎР С‘РЎРѓР В»Р С•Р С')
     }
     const from = findAccount(db, input.from_account_id)
     const to = findAccount(db, input.to_account_id)
     if (from.is_archived || to.is_archived) {
-      throw new Error('РќРµР»СЊР·СЏ РїРµСЂРµРІРµСЃС‚Рё РЅР° Р°СЂС…РёРІРЅС‹Р№ СЃС‡С‘С‚ РёР»Рё СЃ РЅРµРіРѕ')
+      throw new Error('Р СњР ВµР В»РЎРЉР В·РЎРЏ Р С—Р ВµРЎР‚Р ВµР Р†Р ВµРЎРѓРЎвЂљР С‘ Р Р…Р В° Р В°РЎР‚РЎвЂ¦Р С‘Р Р†Р Р…РЎвЂ№Р в„– РЎРѓРЎвЂЎРЎвЂРЎвЂљ Р С‘Р В»Р С‘ РЎРѓ Р Р…Р ВµР С–Р С•')
     }
     const base = baseCurrency()
     const x = roundAmount(input.amount, from.currency)
@@ -1099,11 +1099,11 @@ export const mock = {
     const db = readDb()
     const txn = db.transactions.find((item) => item.id === input.id)
     if (txn === undefined) {
-      throw new Error(`РћРїРµСЂР°С†РёСЏ РЅРµ РЅР°Р№РґРµРЅР°: ${input.id}`)
+      throw new Error(`Р С›Р С—Р ВµРЎР‚Р В°РЎвЂ Р С‘РЎРЏ Р Р…Р Вµ Р Р…Р В°Р в„–Р Т‘Р ВµР Р…Р В°: ${input.id}`)
     }
     if (txn.kind === 'transfer') {
       if (Math.abs(input.amount - Math.abs(txn.amount)) > 1e-9 || input.date !== txn.date) {
-        throw new Error('РЈ РїРµСЂРµРІРѕРґР° РјРѕР¶РЅРѕ РёР·РјРµРЅРёС‚СЊ С‚РѕР»СЊРєРѕ РєРѕРјРјРµРЅС‚Р°СЂРёР№ Рё С‚РµРіРё')
+        throw new Error('Р Р€ Р С—Р ВµРЎР‚Р ВµР Р†Р С•Р Т‘Р В° Р СР С•Р В¶Р Р…Р С• Р С‘Р В·Р СР ВµР Р…Р С‘РЎвЂљРЎРЉ РЎвЂљР С•Р В»РЎРЉР С”Р С• Р С”Р С•Р СР СР ВµР Р…РЎвЂљР В°РЎР‚Р С‘Р в„– Р С‘ РЎвЂљР ВµР С–Р С‘')
       }
       const legs = db.transactions.filter(
         (item) => item.transfer_id !== null && item.transfer_id === txn.transfer_id,
@@ -1116,7 +1116,7 @@ export const mock = {
       return
     }
     if (!Number.isFinite(input.amount) || input.amount <= 0) {
-      throw new Error('РЎСѓРјРјР° РѕРїРµСЂР°С†РёРё РґРѕР»Р¶РЅР° Р±С‹С‚СЊ РїРѕР»РѕР¶РёС‚РµР»СЊРЅС‹Рј РєРѕРЅРµС‡РЅС‹Рј С‡РёСЃР»РѕРј')
+      throw new Error('Р РЋРЎС“Р СР СР В° Р С•Р С—Р ВµРЎР‚Р В°РЎвЂ Р С‘Р С‘ Р Т‘Р С•Р В»Р В¶Р Р…Р В° Р В±РЎвЂ№РЎвЂљРЎРЉ Р С—Р С•Р В»Р С•Р В¶Р С‘РЎвЂљР ВµР В»РЎРЉР Р…РЎвЂ№Р С Р С”Р С•Р Р…Р ВµРЎвЂЎР Р…РЎвЂ№Р С РЎвЂЎР С‘РЎРѓР В»Р С•Р С')
     }
     txn.date = input.date
     txn.amount = roundAmount(input.amount, txn.currency)
@@ -1180,7 +1180,7 @@ export const mock = {
   rateSet(input: RateSetInput): void {
     const db = readDb()
     if (!Number.isFinite(input.rate) || input.rate <= 0) {
-      throw new Error('РљСѓСЂСЃ РґРѕР»Р¶РµРЅ Р±С‹С‚СЊ РїРѕР»РѕР¶РёС‚РµР»СЊРЅС‹Рј РєРѕРЅРµС‡РЅС‹Рј С‡РёСЃР»РѕРј')
+      throw new Error('Р С™РЎС“РЎР‚РЎРѓ Р Т‘Р С•Р В»Р В¶Р ВµР Р… Р В±РЎвЂ№РЎвЂљРЎРЉ Р С—Р С•Р В»Р С•Р В¶Р С‘РЎвЂљР ВµР В»РЎРЉР Р…РЎвЂ№Р С Р С”Р С•Р Р…Р ВµРЎвЂЎР Р…РЎвЂ№Р С РЎвЂЎР С‘РЎРѓР В»Р С•Р С')
     }
     const quote = input.quote.trim().toUpperCase()
     const existing = db.rates.find(
@@ -1286,7 +1286,7 @@ export const mock = {
     const db = readDb()
     validateBudgetInput(db, input)
     if (db.budgets.some((row) => row.period === input.period && row.category_id === input.category_id)) {
-      throw new Error('Р‘СЋРґР¶РµС‚ РґР»СЏ СЌС‚РѕР№ РєР°С‚РµРіРѕСЂРёРё Рё РїРµСЂРёРѕРґР° СѓР¶Рµ СЃСѓС‰РµСЃС‚РІСѓРµС‚')
+      throw new Error('Р вЂРЎР‹Р Т‘Р В¶Р ВµРЎвЂљ Р Т‘Р В»РЎРЏ РЎРЊРЎвЂљР С•Р в„– Р С”Р В°РЎвЂљР ВµР С–Р С•РЎР‚Р С‘Р С‘ Р С‘ Р С—Р ВµРЎР‚Р С‘Р С•Р Т‘Р В° РЎС“Р В¶Р Вµ РЎРѓРЎС“РЎвЂ°Р ВµРЎРѓРЎвЂљР Р†РЎС“Р ВµРЎвЂљ')
     }
     const category =
       input.category_id === null ? null : findCategory(db, input.category_id)
@@ -1309,7 +1309,7 @@ export const mock = {
     const db = readDb()
     const row = db.budgets.find((item) => item.id === id)
     if (row === undefined) {
-      throw new Error(`Р‘СЋРґР¶РµС‚ РЅРµ РЅР°Р№РґРµРЅ: ${id}`)
+      throw new Error(`Р вЂРЎР‹Р Т‘Р В¶Р ВµРЎвЂљ Р Р…Р Вµ Р Р…Р В°Р в„–Р Т‘Р ВµР Р…: ${id}`)
     }
     validateBudgetInput(db, input)
     if (
@@ -1320,7 +1320,7 @@ export const mock = {
           item.category_id === input.category_id,
       )
     ) {
-      throw new Error('Р‘СЋРґР¶РµС‚ РґР»СЏ СЌС‚РѕР№ РєР°С‚РµРіРѕСЂРёРё Рё РїРµСЂРёРѕРґР° СѓР¶Рµ СЃСѓС‰РµСЃС‚РІСѓРµС‚')
+      throw new Error('Р вЂРЎР‹Р Т‘Р В¶Р ВµРЎвЂљ Р Т‘Р В»РЎРЏ РЎРЊРЎвЂљР С•Р в„– Р С”Р В°РЎвЂљР ВµР С–Р С•РЎР‚Р С‘Р С‘ Р С‘ Р С—Р ВµРЎР‚Р С‘Р С•Р Т‘Р В° РЎС“Р В¶Р Вµ РЎРѓРЎС“РЎвЂ°Р ВµРЎРѓРЎвЂљР Р†РЎС“Р ВµРЎвЂљ')
     }
     const category =
       input.category_id === null ? null : findCategory(db, input.category_id)
@@ -1336,7 +1336,7 @@ export const mock = {
   budgetDelete(id: string): void {
     const db = readDb()
     if (!db.budgets.some((row) => row.id === id)) {
-      throw new Error(`Р‘СЋРґР¶РµС‚ РЅРµ РЅР°Р№РґРµРЅ: ${id}`)
+      throw new Error(`Р вЂРЎР‹Р Т‘Р В¶Р ВµРЎвЂљ Р Р…Р Вµ Р Р…Р В°Р в„–Р Т‘Р ВµР Р…: ${id}`)
     }
     db.budgets = db.budgets.filter((row) => row.id !== id)
     writeDb(db)
@@ -1348,10 +1348,10 @@ export const mock = {
     const todayValue = today()
     const from = filter.from ?? `${todayValue.slice(0, 7)}-01`
     const to = filter.to ?? todayValue
-    assertIsoDate(from, 'РЅР°С‡Р°Р»Р° РїРµСЂРёРѕРґР°')
-    assertIsoDate(to, 'РѕРєРѕРЅС‡Р°РЅРёСЏ РїРµСЂРёРѕРґР°')
+    assertIsoDate(from, 'Р Р…Р В°РЎвЂЎР В°Р В»Р В° Р С—Р ВµРЎР‚Р С‘Р С•Р Т‘Р В°')
+    assertIsoDate(to, 'Р С•Р С”Р С•Р Р…РЎвЂЎР В°Р Р…Р С‘РЎРЏ Р С—Р ВµРЎР‚Р С‘Р С•Р Т‘Р В°')
     if (to < from) {
-      throw new Error(`Р”Р°С‚Р° РЅР°С‡Р°Р»Р° ${from} РїРѕР·Р¶Рµ РґР°С‚С‹ РѕРєРѕРЅС‡Р°РЅРёСЏ ${to}`)
+      throw new Error(`Р вЂќР В°РЎвЂљР В° Р Р…Р В°РЎвЂЎР В°Р В»Р В° ${from} Р С—Р С•Р В·Р В¶Р Вµ Р Т‘Р В°РЎвЂљРЎвЂ№ Р С•Р С”Р С•Р Р…РЎвЂЎР В°Р Р…Р С‘РЎРЏ ${to}`)
     }
     if (filter.account_id !== null) {
       findAccount(db, filter.account_id)
@@ -1362,7 +1362,7 @@ export const mock = {
     if (filter.tag_id !== null) {
       const tag = db.tags.find((item) => item.id === filter.tag_id)
       if (tag === undefined) {
-        throw new Error(`РўРµРі РЅРµ РЅР°Р№РґРµРЅ: ${filter.tag_id}`)
+        throw new Error(`Р СћР ВµР С– Р Р…Р Вµ Р Р…Р В°Р в„–Р Т‘Р ВµР Р…: ${filter.tag_id}`)
       }
       tagName = tag.name
     }
@@ -1410,7 +1410,7 @@ export const mock = {
       const key = `${txn.category_id ?? ''}|${txn.kind}`
       const category = categoryMap.get(key) ?? {
         category_id: txn.category_id,
-        name: txn.category_name ?? 'Р‘РµР· РєР°С‚РµРіРѕСЂРёРё',
+        name: txn.category_name ?? 'Р вЂР ВµР В· Р С”Р В°РЎвЂљР ВµР С–Р С•РЎР‚Р С‘Р С‘',
         kind: txn.kind,
         total: 0,
       }
@@ -1461,7 +1461,7 @@ export const mock = {
   },
 
   importRun(): ImportRunDto {
-    throw new Error('РРјРїРѕСЂС‚ РЅРµРґРѕСЃС‚СѓРїРµРЅ РІ demo-СЂРµР¶РёРјРµ: РѕР±Р»Р°РєРѕ РЅРµ РЅР°СЃС‚СЂРѕРµРЅРѕ')
+    throw new Error('Р ВР СР С—Р С•РЎР‚РЎвЂљ Р Р…Р ВµР Т‘Р С•РЎРѓРЎвЂљРЎС“Р С—Р ВµР Р… Р Р† demo-РЎР‚Р ВµР В¶Р С‘Р СР Вµ: Р С•Р В±Р В»Р В°Р С”Р С• Р Р…Р Вµ Р Р…Р В°РЎРѓРЎвЂљРЎР‚Р С•Р ВµР Р…Р С•')
   },
 
   ocrAvailable(): boolean {
@@ -1469,7 +1469,7 @@ export const mock = {
   },
 
   ocrRun(): OcrRunDto {
-    throw new Error('OCR РЅРµРґРѕСЃС‚СѓРїРµРЅ РІ demo-СЂРµР¶РёРјРµ (Windows-СЃР±РѕСЂРєР° СЃ Python)')
+    throw new Error('OCR Р Р…Р ВµР Т‘Р С•РЎРѓРЎвЂљРЎС“Р С—Р ВµР Р… Р Р† demo-РЎР‚Р ВµР В¶Р С‘Р СР Вµ (Windows-РЎРѓР В±Р С•РЎР‚Р С”Р В° РЎРѓ Python)')
   },
 
   importFinalize(): BatchReport[] {
@@ -1477,7 +1477,7 @@ export const mock = {
   },
 
   outboxPublish(): OutboxReport {
-    throw new Error('РџСѓР±Р»РёРєР°С†РёСЏ outbox РЅРµРґРѕСЃС‚СѓРїРЅР° РІ demo-СЂРµР¶РёРјРµ: РѕР±Р»Р°РєРѕ РЅРµ РЅР°СЃС‚СЂРѕРµРЅРѕ')
+    throw new Error('Р СџРЎС“Р В±Р В»Р С‘Р С”Р В°РЎвЂ Р С‘РЎРЏ outbox Р Р…Р ВµР Т‘Р С•РЎРѓРЎвЂљРЎС“Р С—Р Р…Р В° Р Р† demo-РЎР‚Р ВµР В¶Р С‘Р СР Вµ: Р С•Р В±Р В»Р В°Р С”Р С• Р Р…Р Вµ Р Р…Р В°РЎРѓРЎвЂљРЎР‚Р С•Р ВµР Р…Р С•')
   },
 
   cloudList(): CloudConfigRow[] {
@@ -1512,7 +1512,7 @@ export const mock = {
     const row = findCloudRow(id)
     await new Promise<void>((resolve) => setTimeout(resolve, 300))
     if (row.url.trim().length === 0) {
-      throw new Error('РїСЂРѕРІР°Р№РґРµСЂ РЅРµРґРѕСЃС‚СѓРїРµРЅ')
+      throw new Error('Р С—РЎР‚Р С•Р Р†Р В°Р в„–Р Т‘Р ВµРЎР‚ Р Р…Р ВµР Т‘Р С•РЎРѓРЎвЂљРЎС“Р С—Р ВµР Р…')
     }
   },
 
@@ -1553,7 +1553,7 @@ export const mock = {
     const db = readDb()
     const receipt = db.receipts.find((item) => item.id === id)
     if (receipt === undefined) {
-      throw new Error(`Р§РµРє РЅРµ РЅР°Р№РґРµРЅ: ${id}`)
+      throw new Error(`Р В§Р ВµР С” Р Р…Р Вµ Р Р…Р В°Р в„–Р Т‘Р ВµР Р…: ${id}`)
     }
     return {
       receipt: { ...receipt },
@@ -1571,23 +1571,23 @@ export const mock = {
     const db = readDb()
     const receipt = db.receipts.find((item) => item.id === input.receipt_id)
     if (receipt === undefined) {
-      throw new Error(`Р§РµРє РЅРµ РЅР°Р№РґРµРЅ: ${input.receipt_id}`)
+      throw new Error(`Р В§Р ВµР С” Р Р…Р Вµ Р Р…Р В°Р в„–Р Т‘Р ВµР Р…: ${input.receipt_id}`)
     }
     if (!RECEIPT_PENDING.includes(receipt.status)) {
-      throw new Error(`Р§РµРє СѓР¶Рµ РѕР±СЂР°Р±РѕС‚Р°РЅ: ${receipt.status}`)
+      throw new Error(`Р В§Р ВµР С” РЎС“Р В¶Р Вµ Р С•Р В±РЎР‚Р В°Р В±Р С•РЎвЂљР В°Р Р…: ${receipt.status}`)
     }
     const kind = input.kind
     const date = input.date ?? receiptDate(receipt)
     const total = input.amount ?? receipt.total
     if (total === null || !Number.isFinite(total) || total <= 0) {
-      throw new Error('РќРµ СѓРєР°Р·Р°РЅР° СЃСѓРјРјР°: СЂСѓС‡РЅРѕР№ РІРІРѕРґ РѕР±СЏР·Р°С‚РµР»РµРЅ (FR-MAT-08)')
+      throw new Error('Р СњР Вµ РЎС“Р С”Р В°Р В·Р В°Р Р…Р В° РЎРѓРЎС“Р СР СР В°: РЎР‚РЎС“РЎвЂЎР Р…Р С•Р в„– Р Р†Р Р†Р С•Р Т‘ Р С•Р В±РЎРЏР В·Р В°РЎвЂљР ВµР В»Р ВµР Р… (FR-MAT-08)')
     }
     let account: AccountDto | null = null
     if (input.account_id !== null) {
       account = findAccount(db, input.account_id)
     }
     if (kind !== 'transfer' && account === null) {
-      throw new Error('Р’С‹Р±РµСЂРёС‚Рµ СЃС‡С‘С‚ РґР»СЏ СЂР°СЃС…РѕРґР°/РґРѕС…РѕРґР°')
+      throw new Error('Р вЂ™РЎвЂ№Р В±Р ВµРЎР‚Р С‘РЎвЂљР Вµ РЎРѓРЎвЂЎРЎвЂРЎвЂљ Р Т‘Р В»РЎРЏ РЎР‚Р В°РЎРѓРЎвЂ¦Р С•Р Т‘Р В°/Р Т‘Р С•РЎвЂ¦Р С•Р Т‘Р В°')
     }
     const currency = receipt.currency ?? account?.currency ?? baseCurrency()
     const payeeId = mockPayeeId(db, input.payee_name ?? receipt.merchant)
@@ -1632,12 +1632,12 @@ export const mock = {
 
     if (kind === 'transfer') {
       if (input.account_id === null || input.to_account_id === null) {
-        throw new Error('Р”Р»СЏ РїРµСЂРµРІРѕРґР° РЅСѓР¶РЅС‹ СЃС‡С‘С‚-РёСЃС‚РѕС‡РЅРёРє Рё СЃС‡С‘С‚-РїРѕР»СѓС‡Р°С‚РµР»СЊ')
+        throw new Error('Р вЂќР В»РЎРЏ Р С—Р ВµРЎР‚Р ВµР Р†Р С•Р Т‘Р В° Р Р…РЎС“Р В¶Р Р…РЎвЂ№ РЎРѓРЎвЂЎРЎвЂРЎвЂљ-Р С‘РЎРѓРЎвЂљР С•РЎвЂЎР Р…Р С‘Р С” Р С‘ РЎРѓРЎвЂЎРЎвЂРЎвЂљ-Р С—Р С•Р В»РЎС“РЎвЂЎР В°РЎвЂљР ВµР В»РЎРЉ')
       }
       const from = findAccount(db, input.account_id)
       const to = findAccount(db, input.to_account_id)
       if (from.id === to.id) {
-        throw new Error('РЎС‡РµС‚Р° РїРµСЂРµРІРѕРґР° РґРѕР»Р¶РЅС‹ СЂР°Р·Р»РёС‡Р°С‚СЊСЃСЏ')
+        throw new Error('Р РЋРЎвЂЎР ВµРЎвЂљР В° Р С—Р ВµРЎР‚Р ВµР Р†Р С•Р Т‘Р В° Р Т‘Р С•Р В»Р В¶Р Р…РЎвЂ№ РЎР‚Р В°Р В·Р В»Р С‘РЎвЂЎР В°РЎвЂљРЎРЉРЎРѓРЎРЏ')
       }
       pushTxn(from.id, -roundAmount(total, from.currency), null, input.comment, null, 'transfer')
       const rateFrom = rateOn(db, from.currency, baseCurrency(), date)
@@ -1662,7 +1662,7 @@ export const mock = {
         sum += split.amount
       }
       if (Math.abs(sum - total) > 0.01 * input.splits.length) {
-        throw new Error(`РЎСѓРјРјР° СЃРїР»РёС‚Р° ${sum.toFixed(2)} в‰  РёС‚РѕРі С‡РµРєР° ${total.toFixed(2)}`)
+        throw new Error(`Р РЋРЎС“Р СР СР В° РЎРѓР С—Р В»Р С‘РЎвЂљР В° ${sum.toFixed(2)} РІвЂ°В  Р С‘РЎвЂљР С•Р С– РЎвЂЎР ВµР С”Р В° ${total.toFixed(2)}`)
       }
     } else {
       const categoryId = mockCategoryId(db, input.category_id, input.new_category_name, kind)
@@ -1694,7 +1694,7 @@ export const mock = {
         input.rule_pattern ??
         (input.payee_name !== null ? normalizeName(input.payee_name) : normalizeName(receipt.merchant ?? ''))
       if (pattern.length === 0) {
-        throw new Error('РќРµР»СЊР·СЏ СЃРѕР·РґР°С‚СЊ РїСЂР°РІРёР»Рѕ Р±РµР· С€Р°Р±Р»РѕРЅР°/РїСЂРѕРґР°РІС†Р°')
+        throw new Error('Р СњР ВµР В»РЎРЉР В·РЎРЏ РЎРѓР С•Р В·Р Т‘Р В°РЎвЂљРЎРЉ Р С—РЎР‚Р В°Р Р†Р С‘Р В»Р С• Р В±Р ВµР В· РЎв‚¬Р В°Р В±Р В»Р С•Р Р…Р В°/Р С—РЎР‚Р С•Р Т‘Р В°Р Р†РЎвЂ Р В°')
       }
       const rule: RuleDto = {
         id: newId(),
@@ -1728,7 +1728,7 @@ export const mock = {
     const db = readDb()
     const receipt = db.receipts.find((item) => item.id === id)
     if (receipt === undefined) {
-      throw new Error(`Р§РµРє РЅРµ РЅР°Р№РґРµРЅ: ${id}`)
+      throw new Error(`Р В§Р ВµР С” Р Р…Р Вµ Р Р…Р В°Р в„–Р Т‘Р ВµР Р…: ${id}`)
     }
     receipt.status = 'rejected'
     receipt.match_json = JSON.stringify({ reason: 'rejected' })
@@ -1755,14 +1755,14 @@ export const mock = {
     const db = readDb()
     const receipt = db.receipts.find((item) => item.id === id)
     if (receipt === undefined) {
-      throw new Error(`Р§РµРє РЅРµ РЅР°Р№РґРµРЅ: ${id}`)
+      throw new Error(`Р В§Р ВµР С” Р Р…Р Вµ Р Р…Р В°Р в„–Р Т‘Р ВµР Р…: ${id}`)
     }
     const transaction = db.transactions.find((item) => item.id === transactionId)
     if (transaction === undefined) {
-      throw new Error(`РћРїРµСЂР°С†РёСЏ РЅРµ РЅР°Р№РґРµРЅР°: ${transactionId}`)
+      throw new Error(`Р С›Р С—Р ВµРЎР‚Р В°РЎвЂ Р С‘РЎРЏ Р Р…Р Вµ Р Р…Р В°Р в„–Р Т‘Р ВµР Р…Р В°: ${transactionId}`)
     }
     if (transaction.kind !== 'expense') {
-      throw new Error('РЎРІСЏР·Р°С‚СЊ С‡РµРє РјРѕР¶РЅРѕ С‚РѕР»СЊРєРѕ СЃ СЂР°СЃС…РѕРґРѕРј')
+      throw new Error('Р РЋР Р†РЎРЏР В·Р В°РЎвЂљРЎРЉ РЎвЂЎР ВµР С” Р СР С•Р В¶Р Р…Р С• РЎвЂљР С•Р В»РЎРЉР С”Р С• РЎРѓ РЎР‚Р В°РЎРѓРЎвЂ¦Р С•Р Т‘Р С•Р С')
     }
     receipt.status = 'committed'
     receipt.transaction_id = transaction.id
@@ -1793,7 +1793,7 @@ export const mock = {
   ruleAdd(input: NewRuleInput): RuleDto {
     const db = readDb()
     if (input.pattern.trim().length === 0) {
-      throw new Error('РЁР°Р±Р»РѕРЅ РїСЂР°РІРёР»Р° РїСѓСЃС‚')
+      throw new Error('Р РЃР В°Р В±Р В»Р С•Р Р… Р С—РЎР‚Р В°Р Р†Р С‘Р В»Р В° Р С—РЎС“РЎРѓРЎвЂљ')
     }
     const rule: RuleDto = {
       id: newId(),
@@ -1816,7 +1816,7 @@ export const mock = {
     writeDb(db)
   },
 
-  // --- РЎРїСЂРёРЅС‚ 8: РѕР±РЅРѕРІР»РµРЅРёСЏ, РґРёР°РіРЅРѕСЃС‚РёРєР°, Р±СЌРєР°РїС‹ (demo) ---
+  // --- Р РЋР С—РЎР‚Р С‘Р Р…РЎвЂљ 8: Р С•Р В±Р Р…Р С•Р Р†Р В»Р ВµР Р…Р С‘РЎРЏ, Р Т‘Р С‘Р В°Р С–Р Р…Р С•РЎРѓРЎвЂљР С‘Р С”Р В°, Р В±РЎРЊР С”Р В°Р С—РЎвЂ№ (demo) ---
 
   appVersion(): string {
     return DEMO_VERSION
@@ -1830,7 +1830,7 @@ export const mock = {
       manifest: {
         version: DEMO_VERSION,
         pub_date: new Date().toISOString(),
-        notes: 'demo: РѕР±РЅРѕРІР»РµРЅРёР№ РЅРµС‚, СѓСЃС‚Р°РЅРѕРІРєР° РІ Р±СЂР°СѓР·РµСЂРµ РЅРµРґРѕСЃС‚СѓРїРЅР°',
+        notes: 'demo: Р С•Р В±Р Р…Р С•Р Р†Р В»Р ВµР Р…Р С‘Р в„– Р Р…Р ВµРЎвЂљ, РЎС“РЎРѓРЎвЂљР В°Р Р…Р С•Р Р†Р С”Р В° Р Р† Р В±РЎР‚Р В°РЎС“Р В·Р ВµРЎР‚Р Вµ Р Р…Р ВµР Т‘Р С•РЎРѓРЎвЂљРЎС“Р С—Р Р…Р В°',
         platforms: {
           'windows-x86_64': {
             url: 'https://example.invalid/finance-setup.exe',
@@ -1845,11 +1845,11 @@ export const mock = {
   },
 
   updateApply(_fromFile: string | null): string {
-    return 'demo: СѓСЃС‚Р°РЅРѕРІС‰РёРє РЅРµ Р·Р°РїСѓСЃРєР°Р»СЃСЏ (Р±СЂР°СѓР·РµСЂРЅС‹Р№ СЂРµР¶РёРј)'
+    return 'demo: РЎС“РЎРѓРЎвЂљР В°Р Р…Р С•Р Р†РЎвЂ°Р С‘Р С” Р Р…Р Вµ Р В·Р В°Р С—РЎС“РЎРѓР С”Р В°Р В»РЎРѓРЎРЏ (Р В±РЎР‚Р В°РЎС“Р В·Р ВµРЎР‚Р Р…РЎвЂ№Р в„– РЎР‚Р ВµР В¶Р С‘Р С)'
   },
 
   updateSetSource(_name: UpdateSourceName): void {
-    // demo: РєРѕРЅС„РёРі С…СЂР°РЅРёС‚СЃСЏ РІ localStorage, РїРѕСЂСЏРґРѕРє РёСЃС‚РѕС‡РЅРёРєРѕРІ РЅРµ РІР°Р¶РµРЅ
+    // demo: Р С”Р С•Р Р…РЎвЂћР С‘Р С– РЎвЂ¦РЎР‚Р В°Р Р…Р С‘РЎвЂљРЎРѓРЎРЏ Р Р† localStorage, Р С—Р С•РЎР‚РЎРЏР Т‘Р С•Р С” Р С‘РЎРѓРЎвЂљР С•РЎвЂЎР Р…Р С‘Р С”Р С•Р Р† Р Р…Р Вµ Р Р†Р В°Р В¶Р ВµР Р…
   },
 
   doctorRun(): DoctorReport {
@@ -1857,15 +1857,15 @@ export const mock = {
       ok: true,
       checks: [
         { name: 'database', status: 'ok', details: 'integrity_check: ok (demo)' },
-        { name: 'data_dir', status: 'ok', details: 'demo: localStorage РІРјРµСЃС‚Рѕ С„Р°Р№Р»РѕРІРѕР№ Р‘Р”' },
+        { name: 'data_dir', status: 'ok', details: 'demo: localStorage Р Р†Р СР ВµРЎРѓРЎвЂљР С• РЎвЂћР В°Р в„–Р В»Р С•Р Р†Р С•Р в„– Р вЂР вЂќ' },
         { name: 'config', status: 'ok', details: `base_currency=${baseCurrency()}` },
         { name: 'cloud', status: 'ok', details: '0 config(s)' },
         { name: 'ocr_enabled', status: 'ok', details: 'demo: feature=false' },
-        { name: 'tesseract', status: 'ok', details: 'demo: OCR РЅРµРґРѕСЃС‚СѓРїРµРЅ РІ Р±СЂР°СѓР·РµСЂРµ' },
-        { name: 'ocr_package', status: 'ok', details: 'demo: finance_ocr РЅРµ С‚СЂРµР±СѓРµС‚СЃСЏ' },
+        { name: 'tesseract', status: 'ok', details: 'demo: OCR Р Р…Р ВµР Т‘Р С•РЎРѓРЎвЂљРЎС“Р С—Р ВµР Р… Р Р† Р В±РЎР‚Р В°РЎС“Р В·Р ВµРЎР‚Р Вµ' },
+        { name: 'ocr_package', status: 'ok', details: 'demo: finance_ocr Р Р…Р Вµ РЎвЂљРЎР‚Р ВµР В±РЎС“Р ВµРЎвЂљРЎРѓРЎРЏ' },
         { name: 'rates', status: 'ok', details: `demo: 3 cached rate(s), latest ${today()}` },
         { name: 'update', status: 'ok', details: 'sources=github,vps,manual auto=false' },
-        { name: 'backups', status: 'ok', details: 'demo: Р±СЌРєР°РїС‹ РЅРµРґРѕСЃС‚СѓРїРЅС‹ РІ Р±СЂР°СѓР·РµСЂРµ' },
+        { name: 'backups', status: 'ok', details: 'demo: Р В±РЎРЊР С”Р В°Р С—РЎвЂ№ Р Р…Р ВµР Т‘Р С•РЎРѓРЎвЂљРЎС“Р С—Р Р…РЎвЂ№ Р Р† Р В±РЎР‚Р В°РЎС“Р В·Р ВµРЎР‚Р Вµ' },
       ],
     }
   },
@@ -1878,11 +1878,11 @@ export const mock = {
   backupRestore(path: string): string {
     const trimmed = path.trim()
     if (trimmed.length === 0) {
-      throw new Error('РЈРєР°Р¶РёС‚Рµ РїСѓС‚СЊ Рє С„Р°Р№Р»Сѓ Р±СЌРєР°РїР°')
+      throw new Error('Р Р€Р С”Р В°Р В¶Р С‘РЎвЂљР Вµ Р С—РЎС“РЎвЂљРЎРЉ Р С” РЎвЂћР В°Р в„–Р В»РЎС“ Р В±РЎРЊР С”Р В°Р С—Р В°')
     }
     return (
-      `Р‘СЌРєР°Рї ${trimmed} РїРѕРґРіРѕС‚РѕРІР»РµРЅ Рє РІРѕСЃСЃС‚Р°РЅРѕРІР»РµРЅРёСЋ (demo). ` +
-      'Р’РѕСЃСЃС‚Р°РЅРѕРІР»РµРЅРёРµ РїСЂРёРјРµРЅРёС‚СЃСЏ РїСЂРё СЃР»РµРґСѓСЋС‰РµРј Р·Р°РїСѓСЃРєРµ вЂ” РїРµСЂРµР·Р°РїСѓСЃС‚РёС‚Рµ РїСЂРёР»РѕР¶РµРЅРёРµ.'
+      `Р вЂРЎРЊР С”Р В°Р С— ${trimmed} Р С—Р С•Р Т‘Р С–Р С•РЎвЂљР С•Р Р†Р В»Р ВµР Р… Р С” Р Р†Р С•РЎРѓРЎРѓРЎвЂљР В°Р Р…Р С•Р Р†Р В»Р ВµР Р…Р С‘РЎР‹ (demo). ` +
+      'Р вЂ™Р С•РЎРѓРЎРѓРЎвЂљР В°Р Р…Р С•Р Р†Р В»Р ВµР Р…Р С‘Р Вµ Р С—РЎР‚Р С‘Р СР ВµР Р…Р С‘РЎвЂљРЎРѓРЎРЏ Р С—РЎР‚Р С‘ РЎРѓР В»Р ВµР Т‘РЎС“РЎР‹РЎвЂ°Р ВµР С Р В·Р В°Р С—РЎС“РЎРѓР С”Р Вµ РІР‚вЂќ Р С—Р ВµРЎР‚Р ВµР В·Р В°Р С—РЎС“РЎРѓРЎвЂљР С‘РЎвЂљР Вµ Р С—РЎР‚Р С‘Р В»Р С•Р В¶Р ВµР Р…Р С‘Р Вµ.'
     )
   },
 }
@@ -1979,7 +1979,7 @@ function mockCategoryId(
     return null
   }
   if (kind === 'transfer') {
-    throw new Error('РџРµСЂРµРІРѕРґ РЅРµ РјРѕР¶РµС‚ РёРјРµС‚СЊ РєР°С‚РµРіРѕСЂРёСЋ')
+    throw new Error('Р СџР ВµРЎР‚Р ВµР Р†Р С•Р Т‘ Р Р…Р Вµ Р СР С•Р В¶Р ВµРЎвЂљ Р С‘Р СР ВµРЎвЂљРЎРЉ Р С”Р В°РЎвЂљР ВµР С–Р С•РЎР‚Р С‘РЎР‹')
   }
   const name = newCategoryName.trim()
   const existing = db.categories.find(
