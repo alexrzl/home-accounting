@@ -21,10 +21,22 @@ impl Default for GeneralConfig {
     }
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+/// Репозиторий GitHub Releases, откуда приложение берёт обновления по умолчанию
+/// (FR-UPD-01: источник `github` работает без ручной настройки).
+pub const DEFAULT_GITHUB_REPO: &str = "alexrzl/home-accounting";
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct GitHubConfig {
     pub repo: String,
+}
+
+impl Default for GitHubConfig {
+    fn default() -> Self {
+        Self {
+            repo: DEFAULT_GITHUB_REPO.to_string(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -220,12 +232,19 @@ pub fn config_path(data_dir: &Path) -> PathBuf {
 impl Config {
     pub fn load(data_dir: &Path) -> Result<Self, ConfigError> {
         let path = config_path(data_dir);
-        if path.exists() {
+        let mut config = if path.exists() {
             let raw = std::fs::read_to_string(&path)?;
-            Ok(toml::from_str(&raw)?)
+            toml::from_str::<Self>(&raw)?
         } else {
-            Ok(Self::default())
+            Self::default()
+        };
+        // Миграция: config.toml прежних версий хранит пустой `update.github.repo`
+        // (поле было заведено без значения) — берём репозиторий проекта, иначе
+        // источник обновлений `github` молча не работает.
+        if config.update.github.repo.trim().is_empty() {
+            config.update.github.repo = DEFAULT_GITHUB_REPO.to_string();
         }
+        Ok(config)
     }
 
     pub fn save(&self, data_dir: &Path) -> Result<(), ConfigError> {
@@ -781,6 +800,36 @@ mod tests {
         assert_eq!(loaded.get("general.theme").unwrap(), "dark");
         assert_eq!(loaded.get("matching.amount_tolerance").unwrap(), "0.05");
         assert_eq!(loaded.get("first_run_done").unwrap(), "true");
+    }
+
+    #[test]
+    fn default_update_source_is_github_repo() {
+        let cfg = Config::default();
+        assert_eq!(cfg.update.github.repo, DEFAULT_GITHUB_REPO);
+        assert_eq!(
+            cfg.update.sources.first().map(String::as_str),
+            Some("github")
+        );
+        assert_eq!(cfg.get("update.github.repo").unwrap(), DEFAULT_GITHUB_REPO);
+        // Старый config.toml без update.github.repo получает дефолт из serde(default).
+        let parsed: Config = toml::from_str("").unwrap();
+        assert_eq!(parsed.update.github.repo, DEFAULT_GITHUB_REPO);
+    }
+
+    #[test]
+    fn load_migrates_empty_github_repo() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(config_path(dir.path()), "[update.github]\nrepo = \"\"\n").unwrap();
+        let loaded = Config::load(dir.path()).unwrap();
+        assert_eq!(loaded.update.github.repo, DEFAULT_GITHUB_REPO);
+
+        std::fs::write(
+            config_path(dir.path()),
+            "[update.github]\nrepo = \"other/project\"\n",
+        )
+        .unwrap();
+        let loaded = Config::load(dir.path()).unwrap();
+        assert_eq!(loaded.update.github.repo, "other/project");
     }
 
     #[test]

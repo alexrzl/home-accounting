@@ -117,32 +117,52 @@ fn sign_file(file: &Path, version: &str) {
 }
 
 fn release(args: &[String]) {
-    let mut base_url = std::env::var("FINANCE_RELEASE_BASE_URL")
-        .unwrap_or_else(|_| "https://example.invalid/finance".to_string());
+    let mut base_url = String::new();
+    let mut repo = std::env::var("FINANCE_GITHUB_REPO")
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    let mut tag = String::new();
     let mut notes = std::env::var("FINANCE_RELEASE_NOTES").unwrap_or_default();
+    let mut version = env!("CARGO_PKG_VERSION").to_string();
     let mut index = 0;
     while index < args.len() {
-        match args[index].as_str() {
+        let flag = args[index].as_str();
+        let Some(value) = args.get(index + 1) else {
+            fail(&format!(
+                "unknown release argument (or missing value): {flag}"
+            ));
+        };
+        match flag {
             "--base-url" => {
-                if let Some(value) = args.get(index + 1) {
-                    base_url = value.clone();
-                    index += 2;
-                } else {
-                    fail("--base-url requires a value");
-                }
+                base_url = value.clone();
+                index += 2;
+            }
+            "--repo" => {
+                repo = value.trim().to_string();
+                index += 2;
+            }
+            "--tag" => {
+                tag = value.clone();
+                index += 2;
             }
             "--notes" => {
-                if let Some(value) = args.get(index + 1) {
-                    notes = value.clone();
-                    index += 2;
-                } else {
-                    fail("--notes requires a value");
-                }
+                notes = value.clone();
+                index += 2;
+            }
+            // Разрешает локальный прогон на уже собранных артефактах прошлой версии.
+            "--version" => {
+                version = value.trim().to_string();
+                index += 2;
             }
             other => fail(&format!("unknown release argument: {other}")),
         }
     }
-    let version = env!("CARGO_PKG_VERSION");
+    if let Ok(from_env) = std::env::var("FINANCE_RELEASE_BASE_URL") {
+        if base_url.trim().is_empty() && !from_env.trim().is_empty() {
+            base_url = from_env;
+        }
+    }
     if version.split('.').count() != 3
         || !version
             .split('.')
@@ -150,8 +170,24 @@ fn release(args: &[String]) {
     {
         fail("version must be stable x.y.z (no prerelease/build suffix)");
     }
-    let base_url = base_url.trim_end_matches('/').to_string();
-    let release_dir = PathBuf::from("dist").join("release").join(version);
+    let github = match_github_repo(&repo);
+    if github.is_none() {
+        eprintln!("skip github mirrors: FINANCE_GITHUB_REPO/--repo is empty or malformed");
+    }
+    if tag.trim().is_empty() {
+        tag = format!("v{version}");
+    }
+    // Источник по умолчанию — GitHub Releases (FR-UPD-01): артефакты пинятся к
+    // тегу, а манифест клиент берёт из `releases/latest/download/manifest.json`.
+    let base_url = if base_url.trim().is_empty() {
+        let Some(repo) = github.as_deref() else {
+            fail("--base-url is required when GitHub repo is not configured");
+        };
+        github_release_base(repo, &tag)
+    } else {
+        base_url.trim().trim_end_matches('/').to_string()
+    };
+    let release_dir = PathBuf::from("dist").join("release").join(&version);
     std::fs::create_dir_all(&release_dir).expect("create release dir");
 
     let mut platforms = serde_json::Map::new();
@@ -188,14 +224,14 @@ fn release(args: &[String]) {
             .file_name()
             .map(|name| name.to_string_lossy().to_string())
             .unwrap_or_else(|| format!("finance-{version}.{extension}"));
-        if extension != "apk" && !file_name.contains(version) {
+        if extension != "apk" && !file_name.contains(&version) {
             eprintln!("skip {platform}: {file_name} is not version {version}");
             continue;
         }
         let target = release_dir.join(&file_name);
         std::fs::copy(&source, &target).expect("copy artifact");
         let bytes = std::fs::read(&target).expect("read artifact");
-        let signature = sign_bytes(version, &bytes);
+        let signature = sign_bytes(&version, &bytes);
         let sig_path = PathBuf::from(format!("{}.sig", target.display()));
         std::fs::write(&sig_path, format!("{signature}\n")).expect("write signature");
         let sha = sha256_hex(&bytes);
@@ -223,14 +259,22 @@ fn release(args: &[String]) {
     if platforms.is_empty() {
         fail("no artifacts found; build installers first");
     }
-    let mut mirrors = vec![format!("{base_url}/manifest.json")];
-    if let Ok(repo) = std::env::var("FINANCE_GITHUB_REPO") {
-        if !repo.trim().is_empty() {
-            mirrors.push(format!(
-                "https://github.com/{}/releases/download/v{version}/manifest.json",
-                repo.trim()
-            ));
+    // Зеркала: GitHub — вторичный источник для манифеста и артефактов, чтобы
+    // пин-тег и `latest` подстраховывали друг друга, а VPS/S3 оставались опцией.
+    let mut mirrors: Vec<String> = Vec::new();
+    let manifest_url = format!("{base_url}/manifest.json");
+    if let Some(repo) = github.as_deref() {
+        for mirror in [
+            github_release_manifest(repo, &tag),
+            github_latest_manifest(repo),
+        ] {
+            if mirror != manifest_url && !mirrors.contains(&mirror) {
+                mirrors.push(mirror);
+            }
         }
+    }
+    if !manifest_url.starts_with("https://github.com/") {
+        mirrors.insert(0, manifest_url);
     }
     let manifest = serde_json::json!({
         "version": version,
@@ -248,6 +292,41 @@ fn release(args: &[String]) {
     println!("manifest: {}", path.display());
     println!("base_url={base_url}");
     println!("version={version}");
+    println!("tag={tag}");
+    if let Some(repo) = github.as_deref() {
+        println!("github={repo}");
+    }
+}
+
+/// `owner/name` из аргумента/переменной окружения; `None`, если пусто/некорректно.
+fn match_github_repo(raw: &str) -> Option<String> {
+    let trimmed = raw.trim().trim_matches('/');
+    let mut parts = trimmed.split('/');
+    let owner = parts.next().unwrap_or_default();
+    let name = parts.next().unwrap_or_default();
+    if parts.next().is_some() || owner.is_empty() || name.is_empty() {
+        return None;
+    }
+    let valid = |part: &str| {
+        part.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    };
+    if !valid(owner) || !valid(name) {
+        return None;
+    }
+    Some(format!("{owner}/{name}"))
+}
+
+fn github_release_base(repo: &str, tag: &str) -> String {
+    format!("https://github.com/{repo}/releases/download/{tag}")
+}
+
+fn github_release_manifest(repo: &str, tag: &str) -> String {
+    format!("{}/manifest.json", github_release_base(repo, tag))
+}
+
+fn github_latest_manifest(repo: &str) -> String {
+    format!("https://github.com/{repo}/releases/latest/download/manifest.json")
 }
 
 fn newest_artifact(directory: &Path, extension: &str) -> Option<PathBuf> {

@@ -1,5 +1,21 @@
 # CHANGELOG — Finance
 
+## [0.8.4] — 2026-12-12 — канал обновлений: GitHub Releases
+
+### Added
+- `cargo xtask release` по умолчанию целится в GitHub Releases: артефакты пинятся к тегу (`https://github.com/<repo>/releases/download/v<version>/<file>`), а клиент берёт манифест из `https://github.com/<repo>/releases/latest/download/manifest.json`. Зеркала манифеста — пин-тег и `latest` (взаимный fallback), URL-ы артефактов подставляются из зеркал автоматически.
+- Аргументы `xtask release`: `--repo <owner/name>`, `--tag <vX.Y.Z>`, `--version <X.Y.Z>` (локальный прогон на уже собранных артефактах прошлой версии). `--base-url`/`FINANCE_RELEASE_BASE_URL` остались для VPS/S3. Если репозиторий не задан и `--base-url` пуст — ошибка вместо заглушки `example.invalid`.
+- Workflow `release.yml`, job `publish` (`permissions: contents: write`): создаёт или обновляет GitHub Release `v<version>`, загружает exe/AppImage/deb/APK + `manifest.json` и `.sig`/`.sha256`, notes берёт из секции CHANGELOG, затем проверяет, что `releases/latest/download/manifest.json` отдаёт опубликованную версию.
+- Вход `publish` (boolean, по умолчанию `true`) — сборка без публикации, если нужно только проверить артефакты.
+
+### Changed
+- Источник обновлений по умолчанию: `update.github.repo = alexrzl/home-accounting` (`DEFAULT_GITHUB_REPO` в `core/src/config.rs`); `Config::load` подставляет его, если в `config.toml` поле пустое (миграция конфигов прежних версий).
+- Android: `UPDATE_MANIFEST_URL` по умолчанию — GitHub latest manifest проекта (переопределяется `FINANCE_UPDATE_URL`); `versionCode = 12`, `versionName = 0.8.4`.
+- Версия 0.8.4: `Cargo.toml` (workspace), `tauri.conf.json`, Android, demo-версия mock.
+
+### Fixed
+- «Проверить обновления» (CLI `update check`, GUI «Настройки») работает без ручной настройки источника: пустой `update.github.repo` больше не ломает источник `github` молча.
+
 ## [0.8.3] — 2026-12-12 — иконки интерфейса (line 1.5)
 
 ### Added

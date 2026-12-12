@@ -1,12 +1,13 @@
-# CI release-workflow (без публикации)
+# CI release-workflow: сборка и публикация в GitHub Releases
 
 Workflow: [`.github/workflows/release.yml`](../.github/workflows/release.yml).
 
 ## Что делает
 
-Собирает **релизные артефакты** в artifacts текущего запуска GitHub Actions и
-**ничего не публикует**: нет `gh release create`, нет upload на VPS/S3/GitHub
-Releases, права workflow — `contents: read`.
+Собирает релизные артефакты для Windows/Linux/Android, подписывает
+`manifest.json` ключом Ed25519 и **публикует их в GitHub Releases** — это
+основной канал обновлений приложения (FR-UPD-01). Тег — `v<version>` из
+workspace `Cargo.toml`, релиз помечается `latest`.
 
 | Job | Результат |
 |---|---|
@@ -14,20 +15,42 @@ Releases, права workflow — `contents: read`.
 | `linux` | `Finance_<version>_amd64.AppImage`, `Finance_<version>_amd64.deb` |
 | `android` | `app-release.apk` (release-подпись, если задан keystore; иначе debug) |
 | `manifest` | `release-signed` — `manifest.json` + `.sig`/`.sha256` (Ed25519); при отсутствии ключа — `release-unsigned` |
+| `publish` | GitHub Release `v<version>` с assets + проверка `releases/latest/download/manifest.json` |
 
-Артефакты хранятся 7 дней. Скачивать: Actions → run → Artifacts.
+Права: все job'ы читают репозиторий (`contents: read`), пишет только `publish`
+(`contents: write`). Artifacts запуска дополнительно хранятся 7 дней
+(Actions → run → Artifacts).
+
+## Откуда приложение берёт обновления
+
+- Манифест: `https://github.com/alexrzl/home-accounting/releases/latest/download/manifest.json`
+  (это же значение по умолчанию в Android `UPDATE_MANIFEST_URL` и в
+  `update.github.repo` десктопа).
+- Артефакты: `https://github.com/<repo>/releases/download/v<version>/<file>` —
+  пин на тег, а не `latest`, чтобы содержимое манифеста и файлы не разъезжались
+  при выпуске следующей версии.
+- `mirrors` в манифесте: пин-тег и `latest` друг друга подстраховывают.
 
 ## Запуск
 
 ```bash
-gh workflow run release.yml -f base_url=https://example.invalid/finance
+# полный релиз: сборка + подпись + публикация в GitHub Releases
+gh workflow run release.yml -f publish=true
+
+# только сборка и artifacts, без релиза
+gh workflow run release.yml -f publish=false
+
 gh run list --workflow release.yml --limit 1
 gh run watch <run-id>
 ```
 
-`base_url` попадает только в `manifest.json` (URL-ы артефактов); загрузки по
-нему workflow не делает. Для реального релиза позже нужно вручную загрузить
-`dist/release/<version>/` на хост и пересобрать manifest с боевым URL.
+Публикацию можно перенаправить на свой хост (VPS/S3), не меняя сборку:
+`-f base_url=https://example.org/finance` — тогда URL-ы артефактов в манифесте
+будут указывать туда, а GitHub останется зеркалом. Загрузки на VPS workflow в
+этом случае не делает (её нужно сделать вручную из `dist/release/<version>/`).
+
+`.sig`/`.sha256` публикуются рядом с артефактами: ими можно проверить скачанный
+файл вручную, приложение проверяет sha256 и Ed25519 само.
 
 ## Секреты
 
@@ -72,6 +95,9 @@ production-подпись).
 - Android: SDK 37.1/build-tools 37, `assembleRelease`.
 - Manifest: `xtask release` подписывает version-bound Ed25519, проверяет
   наличие `windows-x86_64`/`linux-x86_64`/`android` в `manifest.json`.
+- Publish: релиз помечен `latest`, assets на месте, а
+  `https://github.com/<repo>/releases/latest/download/manifest.json` отдаёт
+  опубликованную версию (с ретраями: GitHub отдаёт новую `latest` не мгновенно).
 
 ## Проверка (2026-12-11)
 
@@ -98,5 +124,11 @@ Android SDK: `android-actions/setup-android@v3` больше не работае
 - Windows-сборка использует CI Python 3.13 и pip-пакеты, а не локальный
   `C:\Python313`; версия Tesseract — из choco (может отличаться от локальной 5.4).
 - Версия берётся из workspace `Cargo.toml`; при выпуске нужно поднять версию
-  и пересобрать (workflow не бампает).
-- Публикация намеренно отсутствует; это следующий шаг после проверки artifacts.
+  и пересобрать (workflow не бампает). Повторный запуск на ту же версию
+  перезаливает assets в существующий релиз (`--clobber`), новых тегов не плодит.
+- GitHub отдаёт `releases/latest` с задержкой в несколько секунд после создания
+  релиза — шаг `Verify published assets and latest manifest` делает до 6 попыток.
+- APK уровня production: пока не задан `ANDROID_KEYSTORE_BASE64`, CI-APK
+  подписан debug-ключом (file-level Ed25519-подпись при этом валидна).
+- Ограничение GitHub на файл — 2 GB; текущий установщик 388 MiB, лимит не близко.
+

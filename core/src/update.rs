@@ -20,6 +20,28 @@ pub const UPDATE_PUBKEY_HEX: &str =
 pub const UPDATE_MANIFEST_FILE: &str = "manifest.json";
 const MAX_ARTIFACT_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
+/// Тег GitHub Release для версии (политика проекта: `vX.Y.Z`).
+pub fn github_tag(version: &str) -> String {
+    format!("v{}", version.trim())
+}
+
+/// URL манифеста в последнем GitHub Release: `releases/latest/download/manifest.json`.
+pub fn github_manifest_url(repo: &str) -> String {
+    format!(
+        "https://github.com/{}/releases/latest/download/{UPDATE_MANIFEST_FILE}",
+        repo.trim().trim_matches('/')
+    )
+}
+
+/// Базовый URL артефактов конкретного GitHub Release (пин на тег, не `latest`).
+pub fn github_release_base_url(repo: &str, version: &str) -> String {
+    format!(
+        "https://github.com/{}/releases/download/{}",
+        repo.trim().trim_matches('/'),
+        github_tag(version)
+    )
+}
+
 /// Контракт 7.6 ТЗ (update manifest).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct PlatformArtifact {
@@ -136,10 +158,7 @@ impl UpdateProvider for GitHubReleases {
                 "update.github.repo is not configured".to_string(),
             ));
         }
-        let url = format!(
-            "https://github.com/{}/releases/latest/download/{UPDATE_MANIFEST_FILE}",
-            self.repo.trim()
-        );
+        let url = github_manifest_url(&self.repo);
         fetch_json(&self.client, &url).await
     }
 }
@@ -615,6 +634,39 @@ mod tests {
             .is_err(),
             "version must be bound to the artifact signature"
         );
+    }
+
+    #[test]
+    fn github_urls_pin_tag_and_latest() {
+        assert_eq!(github_tag("0.8.4"), "v0.8.4");
+        assert_eq!(
+            github_manifest_url("alexrzl/home-accounting"),
+            "https://github.com/alexrzl/home-accounting/releases/latest/download/manifest.json"
+        );
+        assert_eq!(
+            github_release_base_url("alexrzl/home-accounting/", "0.8.4"),
+            "https://github.com/alexrzl/home-accounting/releases/download/v0.8.4"
+        );
+        // Манифест из последнего релиза + пин-URL артефакта дают рабочие кандидаты.
+        let artifact = PlatformArtifact {
+            url: format!(
+                "{}/Finance_0.8.4_x64-setup.exe",
+                github_release_base_url("alexrzl/home-accounting", "0.8.4")
+            ),
+            signature: "sig".to_string(),
+            sha256: "aa".to_string(),
+        };
+        let candidates =
+            artifact_candidates(&artifact, &[github_manifest_url("alexrzl/home-accounting")]);
+        assert_eq!(candidates.len(), 2);
+        assert_eq!(
+            candidates[1],
+            candidate_for_latest("Finance_0.8.4_x64-setup.exe")
+        );
+    }
+
+    fn candidate_for_latest(file: &str) -> String {
+        format!("https://github.com/alexrzl/home-accounting/releases/latest/download/{file}")
     }
 
     #[test]

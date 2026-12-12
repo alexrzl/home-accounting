@@ -23,13 +23,15 @@ android {
         applicationId = "com.finance.capture"
         minSdk = 26
         targetSdk = 37
-        versionCode = 11
-        versionName = "0.8.3"
+        versionCode = 12
+        versionName = "0.8.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // FR-AND-07: in-app обновление APK. Источник манифеста и Ed25519-pubkey
-        // переопределяются env FINANCE_UPDATE_URL / FINANCE_UPDATE_PUBKEY (default — пусто/вшитый ключ).
-        val updateUrl = System.getenv("FINANCE_UPDATE_URL") ?: ""
+        // переопределяются env FINANCE_UPDATE_URL / FINANCE_UPDATE_PUBKEY.
+        // Default — GitHub Releases проекта (канал обновлений = источник правды).
+        val updateUrl = System.getenv("FINANCE_UPDATE_URL")?.takeIf { it.isNotBlank() }
+            ?: "https://github.com/alexrzl/home-accounting/releases/latest/download/manifest.json"
         val updatePubkey = System.getenv("FINANCE_UPDATE_PUBKEY")
             ?: "59573ff4caf30c7af0fffc1ac933b34ffa03298cdd3c04684426b1fdf0e57e89"
         buildConfigField("String", "UPDATE_MANIFEST_URL", "\"${updateUrl.escapeForBuildConfig()}\"")

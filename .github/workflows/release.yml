@@ -1,14 +1,19 @@
 name: release
 
-# Сборка релизных артефактов БЕЗ публикации: файлы складываются в
-# artifacts текущего запуска. Никаких GitHub Releases / VPS / S3.
+# Сборка релизных артефактов и публикация в GitHub Releases (основной канал
+# обновлений): тег vX.Y.Z, assets — установщики + подписанный manifest.json.
+# `publish: false` оставляет артефакты только в artifacts запуска.
 on:
   workflow_dispatch:
     inputs:
+      publish:
+        description: "Создать/обновить GitHub Release v<version> и загрузить артефакты"
+        type: boolean
+        default: true
       base_url:
-        description: "Публичный base URL для manifest (только ссылки в JSON; загрузки на хост нет)"
+        description: "Переопределить base URL артефактов (по умолчанию — GitHub Release этого тега)"
         required: false
-        default: "https://example.invalid/finance"
+        default: ""
 
 permissions:
   contents: read
@@ -259,3 +264,86 @@ jobs:
             android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 7
+
+  # Публикация в GitHub Releases — основной канал обновлений приложения.
+  # Требует секрет FINANCE_UPDATE_KEY (Ed25519-подпись манифеста).
+  publish:
+    needs: [manifest]
+    if: ${{ inputs.publish }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Require signing key
+        env:
+          FINANCE_UPDATE_KEY: ${{ secrets.FINANCE_UPDATE_KEY }}
+        run: |
+          if [ -z "$FINANCE_UPDATE_KEY" ]; then
+            echo "::error::FINANCE_UPDATE_KEY не задан — неподписанный манифест публиковать нельзя."
+            exit 1
+          fi
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-signed
+          path: dist/release
+
+      - name: Resolve version and tag
+        run: |
+          set -euo pipefail
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="finance-core") | .version')
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "TAG=v$version" >> "$GITHUB_ENV"
+          test -f "dist/release/$version/manifest.json"
+          jq -e '.platforms["windows-x86_64"] and .platforms["linux-x86_64"] and .platforms["android"]' \
+            "dist/release/$version/manifest.json" >/dev/null
+          jq -r '.platforms["windows-x86_64"].url' "dist/release/$version/manifest.json"
+
+      - name: Publish GitHub Release
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mapfile -t assets < <(find "dist/release/$VERSION" -maxdepth 1 -type f -print)
+          printf 'asset: %s\n' "${assets[@]}"
+          notes=$(awk -v ver="$VERSION" '
+            $0 ~ "^## \\[" ver "\\]" {capture=1; next}
+            capture && /^## \[/ {exit}
+            capture {print}
+          ' CHANGELOG.md)
+          {
+            printf '%s\n\n' "${notes:-Сборка $VERSION}"
+            printf -- '---\n\n'
+            printf 'Источник обновлений: `https://github.com/%s/releases/latest/download/manifest.json`\n\n' "$REPO"
+            printf 'Манифест подписан Ed25519; артефакты привязаны к версии %s.\n\n' "$VERSION"
+            printf 'CI: %s\n' "$RUN_URL"
+          } > release-notes.md
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            echo "release $TAG exists — uploading assets with --clobber"
+            gh release upload "$TAG" --repo "$REPO" --clobber "${assets[@]}"
+            gh release edit "$TAG" --repo "$REPO" --title "Finance $VERSION" \
+              --notes-file release-notes.md --latest
+          else
+            gh release create "$TAG" --repo "$REPO" --title "Finance $VERSION" \
+              --notes-file release-notes.md --latest "${assets[@]}"
+          fi
+
+      - name: Verify published assets and latest manifest
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --repo "$REPO" --json tagName,isLatest,assets \
+            --jq '{tag: .tagName, latest: .isLatest, assets: [.assets[].name]}'
+          url="https://github.com/$REPO/releases/latest/download/manifest.json"
+          for attempt in 1 2 3 4 5 6; do
+            if curl -fsSL "$url" -o published-manifest.json; then break; fi
+            echo "attempt $attempt: $url not ready yet"; sleep 10
+          done
+          jq -e --arg v "$VERSION" '.version == $v' published-manifest.json
+          jq -r '.platforms | keys[]' published-manifest.json
