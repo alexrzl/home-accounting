@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Finance — чек с рублём, круг">
+  <defs>
+    <linearGradient id="circleBg" x1="0" y1="0" x2="0.42" y2="1">
+      <stop offset="0" stop-color="#6366F1"/>
+      <stop offset="1" stop-color="#4338CA"/>
+    </linearGradient>
+  </defs>
+  <circle cx="256" cy="256" r="256" fill="url(#circleBg)"/>
+  <g transform="translate(256 256) scale(1.12) translate(-256 -262)">
+    <path fill="#FFFFFF" d="M151 158A28 28 0 0 1 179 130H333A28 28 0 0 1 361 158V372L326 394 291 372 256 394 221 372 186 394 151 372Z"/>
+    <g fill="none" stroke="#4338CA" stroke-width="26" stroke-linecap="round">
+      <path d="M238 172V348"/>
+      <path d="M238 172H264A40 40 0 0 1 264 252H238"/>
+      <path d="M212 290H292"/>
+    </g>
+  </g>
+</svg>

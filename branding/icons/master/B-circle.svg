@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Finance — скан чека, круг">
+  <defs>
+    <linearGradient id="circleBgB" x1="0" y1="0" x2="0.42" y2="1">
+      <stop offset="0" stop-color="#6366F1"/>
+      <stop offset="1" stop-color="#4338CA"/>
+    </linearGradient>
+  </defs>
+  <circle cx="256" cy="256" r="256" fill="url(#circleBgB)"/>
+  <g transform="translate(256 256) scale(.88) translate(-256 -256)">
+    <g fill="none" stroke="#FFFFFF" stroke-width="30" stroke-linecap="round">
+      <path d="M96 168V136A40 40 0 0 1 136 96H168"/>
+      <path d="M344 96H376A40 40 0 0 1 416 136V168"/>
+      <path d="M416 344V376A40 40 0 0 1 376 416H344"/>
+      <path d="M168 416H136A40 40 0 0 1 96 376V344"/>
+    </g>
+    <path fill="#FFFFFF" d="M172 170A20 20 0 0 1 192 150H320A20 20 0 0 1 340 170V350L312 370 284 350 256 370 228 350 200 370 172 350Z"/>
+    <g fill="none" stroke="#4338CA" stroke-width="16" stroke-linecap="round" opacity=".85">
+      <path d="M198 188H314"/>
+      <path d="M198 218H266"/>
+    </g>
+    <path fill="none" stroke="#4338CA" stroke-width="22" stroke-linecap="round" d="M198 296H314"/>
+    <path fill="none" stroke="#34D399" stroke-width="24" stroke-linecap="round" d="M152 252H360"/>
+  </g>
+</svg>

@@ -1,5 +1,17 @@
 # CHANGELOG — Finance
 
+## [0.8.2] — 2026-12-12 — иконки: утверждён вариант B (скан чека)
+
+### Added
+- `branding/icons/` — набор иконок (мастера SVG, PNG 16…1024, ICO, `preview.html`, `README.md`): вариант A (чек с ₽) и утверждённый B (чек в рамке видоискателя + линия скана).
+- Desktop: `gui/src-tauri/icons/` пересобраны через `npx tauri icon` из `png/B/tile/1024.png` — иконка окна, EXE, NSIS-установщика, deb/AppImage (32/128/128@2x/icon.png/icns/ico).
+- Web: favicon `gui/index.html` — B-tile в data-URI вместо изумрудной литеры «F».
+- Android: launcher-иконки `mipmap-*` (tile → `ic_launcher`, circle → `ic_launcher_round`) и adaptive icon (`mipmap-anydpi-v26` + `drawable/ic_launcher_background.xml` — индиго-градиент, foreground — белый B-mono с безопасной зоной); в `AndroidManifest.xml` добавлены `android:icon`/`android:roundIcon` (раньше иконки не было вовсе).
+
+### Changed
+- Версия 0.8.2: `Cargo.toml` (workspace), `tauri.conf.json`, Android `versionCode = 10` / `versionName = 0.8.2`, demo-версия mock.
+- `branding/icons/README.md` — статус «утверждён B», отмечено, куда иконки подставлены.
+
 ## [0.8.1] — 2026-12-12 — визард: валюта и счета, полная тёмная тема
 
 ### Added
