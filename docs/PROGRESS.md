@@ -1,11 +1,11 @@
 # PROGRESS — Finance
 
-Обновлено: 2026-12-11 (Спринты 0–8 + пост-С8 GUI-OCR/slim; release-workflow с Ed25519 собран и подписан; публикация отложена пользователем).
+Обновлено: 2026-12-12 (0.8.1: визард — «Валюта» и «Счета», базовая валюта в «Настройках», добиты остатки `--p-surface-*` в разделах; инсталлятор пересобран).
 Источники истины: `docs/AI_SPEC.md` v2.1 (требования), `docs/DECISIONS.md` (согласованные решения и disposition ревью), `CHANGELOG.md` (история версий).
 
 ## Текущий статус (2026-12-11)
 
-**Фокус:** релизная сборка полностью автоматизирована в GitHub Actions (Windows NSIS / Linux deb+AppImage / Android APK / signed manifest), артефакты лежат в artifacts запусков; **публикация на хост и боевой `base_url` отложены**. Версия 0.8.0; следующим инкрементом может быть production-подпись Android или закрытие живых облачных unverified.
+**Фокус:** релизная сборка полностью автоматизирована в GitHub Actions (Windows NSIS / Linux deb+AppImage / Android APK / signed manifest), артефакты лежат в artifacts запусков; **публикация на хост и боевой `base_url` отложены**. Версия 0.8.1 — исправленный инсталлятор (тёмная тема + шаги визарда «Валюта»/«Счета»); прошлый установленный билд был от 10.12 и не содержал фикса темы. Следующим инкрементом может быть production-подпись Android, i18n или закрытие живых облачных unverified.
 
 | Область | Статус |
 |---------|--------|
@@ -50,6 +50,7 @@
 - **Packaging/updater (Спринт 8):** `core/src/update.rs` (GitHub/VPS/S3/LocalFile, semver, sha256+Ed25519, версия в подписи, mirrors, launch installer), `doctor.rs`, `backup.rs`; CLI `update check|apply|set-source` (`--from-file/--verify`), `doctor`, `backup create|restore`; GUI Settings (обновления/диагностика/бэкапы) + Tauri-команды; `xtask keygen|sign|release`; версия 0.8.0; NSIS per-user + WebView2 offline + resources `python/tesseract/ocr/bin` + runtime DLL, `scripts/{prepare-resources,build-windows,test-install}.ps1`; Android `update/{UpdateChecker,UpdateCrypto,UpdateInstaller}.kt` + UI и 17 JVM-тестов, release APK подписан отдельным ключом.
 - **GUI-OCR (пост-С8):** `ocr::available()`, Tauri `ocr_available`/`ocr_run`; `import_run` автоматически распознаёт чеки до матчинга, ошибка OCR не срывает импорт; ImportView — кнопка «Распознать чеки», счётчики и outcomes; standalone OCR публикует outbox. Slim Python: allowlist `cv2/numpy/numpy.libs/PIL/pytesseract/pyzbar/qrcode` + `packaging/typing_extensions`, без PyQt6/openai/litellm/mypy/pytest; NSIS 387.8 MiB.
 - **CI release-workflow:** `.github/workflows/release.yml` — 4 job'а: Windows (pip-target Python + choco Tesseract + NSIS), Linux (deb/AppImage), Android (SDK 37.1, release APK), manifest (`xtask release` с Ed25519). Права `contents: read`, никакой публикации; artifacts 7 дней. `xtask` принимает inline base64 `FINANCE_UPDATE_KEY`. Проверено run `48828665202` (все job success; без секрета — `release-unsigned`, signed manifest проверен локально). Документация `docs/RELEASE_CI.md`.
+- **Версия 0.8.1 — визард и остатки темы (2026-12-12):** первый запуск: «Валюта» сохраняет `config.base_currency`, «Счета» создаёт счёт через `account_add` и показывает список с балансами; «Настройки» → «Основные» с базовой валютой; общий список валют `gui/src/utils/currencies.ts`. Шаги язык/облако/pairing/демо больше не рисуют скелетоны — сообщение «появится в следующих версиях». Добиты остатки `--p-surface-50/100/200/300` в scoped-стилях 6 разделов (16 мест) → `--p-content-*`. Версия 0.8.1: `Cargo.toml`, `tauri.conf.json`, Android `9/0.8.1`, demo-версия mock. Проверка: `npm run build` (vue-tsc strict + vite), Playwright по `dist` (тёмная тема `#18181b` в визарде, USD сохраняется, счёт создаётся, «Настройки» тёмные), `cargo test -p finance-core` **150/150**.
 - **UI-полировка (пост-С8):** тёмная тема переведена на семантические PrimeVue-токены (`--p-content-background/border/hover`) — body/header/sidebar/карточки реально тёмные; гамбургер скрыт на desktop (`.app-header .header-menu-button`, специфичность против `.p-button`), на мобильном остаётся drawer. Проверено в headless Edge (CDP): dark `#18181b`, `menu:none` при 1200px, `menu:flex`/`sidebar:none` при 600px.
 - **CLI:** `cli/src/main.rs` — init, config, accounts, categories, tags, payees, transactions, rates, export, balances, cloud, import, ocr, receipts, rules, budgets, reports, outbox, update, doctor, backup; exit codes 0/1/2.
 - **GUI shell:** `gui/src-tauri/src/lib.rs` (42 Tauri-команды контракта), `tauri.conf.json`, `capabilities/default.json`, `icons/`.
@@ -68,6 +69,8 @@
 ## В работе / открытые хвосты
 
 - Спринты 0–8 закрыты. Ветка `main`, origin `alexrzl/home-accounting`.
+- **Визард первого запуска (0.8.1):** реализованы «Тема», «Валюта» (базовая валюта в конфиг) и «Счета» (создание счёта + список); **остаются заглушками** «Язык» (i18n не подключён — интерфейс ru-only), «Облако», «Pairing», «Демо-импорт» — они показывают честное сообщение «появится в следующих версиях»; реальные разделы («Облако», «Импорт») доступны из меню. Если закрывать FR-DEP-02 полностью — нужен i18n и перенос настройки облака/pairing в шаги.
+- **Тёмная тема:** `main.css` и `wizard`-стили переведены на семантические токены в 5cb9fea, остатки в scoped-стилях 6 разделов — в 0.8.1; **отдельно важно:** инсталлятор до 0.8.1 собирался раньше фикса, поэтому переустановка возвращала светлый UI.
 - **Спринт 2/4/5/6 unverified:** живые WebDAV (Яндекс.Диск/Nextcloud/Mail.ru) и S3/MinIO — нет endpoint'ов; Linux keyring; `finance import` на реальном WebDAV/S3, watch под нагрузкой; реальные фото чеков и качество Tesseract rus+eng; Linux runtime PyO3 (CI-job `ocr-python` добавлен, локально не запускался); GUI-операции в Tauri-режиме и визуальный smoke экрана «Чеки» (проверены сборка и mock-логика).
 - **OCR-обработанные фото:** батчи после OCR — `recognized`/`needs_review`; после матчинга/ручного коммита/отклонения терминальный батч уходит `committed→cloud_deleted` через `import::finalize_committed`. Если облако недоступно — батч остаётся `committed` и дочищается следующим `finance import`.
 - **Матчинг-хвосты:** GUI-матчинг запускается вручную через `finance import`/`receipts match` (фоновый watcher в GUI — С7); outbox `status/<batch_id>.json`/`rules.json` для Android — С7; phash-дубликаты проверены на синтетике (реальная повторная съёмка — unverified); правила не пересчитываются ретроспективно (чек, уже ставший `new_item`, нужно провести вручную).
@@ -85,6 +88,7 @@
 
 ## Следующие шаги
 
+0. **Переустановить 0.8.1** из свежего `target/release/bundle/nsis/Finance_0.8.1_x64-setup.exe` (или пересобрать `scripts/build-windows.ps1`), проверить `%LOCALAPPDATA%\Finance\finance-gui.exe` — дата/версия 0.8.1, тёмная тема в шапке/wizard/«Настройках»; старый 0.8.0-installer содержит UI до фикса темы.
 1. **Публикация релиза — отложена пользователем:** залить artifacts `release-signed` на VPS/S3/GitHub, пересобрать manifest с реальным `base_url`, задать Android `FINANCE_UPDATE_URL`; бэкап/ротация ключей. До этого updater/APK-канал остаются с заглушкой `example.invalid`.
 2. **Android production-подпись:** задать `ANDROID_KEYSTORE_BASE64`/пароли — сейчас CI APK debug-подписан (file-level Ed25519 валиден, APK-подпись нет).
 3. Живые endpoint'ы WebDAV/S3 от пользователя → снять unverified С2/С4/С5/С6/С7/С8 (включая outbox/Android GET и ключ обновлений на реальном хосте).

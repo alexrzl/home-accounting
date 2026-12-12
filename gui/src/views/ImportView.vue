@@ -529,7 +529,7 @@ onMounted(async () => {
   flex-direction: column;
   gap: 0.75rem;
   padding: 1rem;
-  border: 1px solid var(--p-surface-200);
+  border: 1px solid var(--p-content-border-color);
   border-radius: 0.75rem;
 }
 
@@ -549,7 +549,7 @@ onMounted(async () => {
   flex-direction: column;
   gap: 0.125rem;
   padding: 0.625rem 0.75rem;
-  border: 1px solid var(--p-surface-200);
+  border: 1px solid var(--p-content-border-color);
   border-radius: 0.5rem;
 }
 
@@ -586,7 +586,7 @@ onMounted(async () => {
 code {
   padding: 0 0.25rem;
   border-radius: 0.25rem;
-  background: var(--p-surface-100);
+  background: var(--p-content-hover-background);
   font-family: ui-monospace, monospace;
   font-size: 0.8125rem;
 }

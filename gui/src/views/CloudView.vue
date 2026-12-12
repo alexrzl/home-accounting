@@ -304,7 +304,7 @@ async function openPair(row: CloudConfigRow): Promise<void> {
   font-size: 0.75rem;
   white-space: pre-wrap;
   word-break: break-all;
-  background: var(--p-surface-100, #f4f4f5);
+  background: var(--p-content-hover-background);
   border-radius: 8px;
 }
 </style>

@@ -1406,7 +1406,7 @@ onMounted(async () => {
   flex-direction: column;
   gap: 0.75rem;
   padding: 1rem;
-  border: 1px solid var(--p-surface-200);
+  border: 1px solid var(--p-content-border-color);
   border-radius: 0.75rem;
 }
 
@@ -1444,9 +1444,9 @@ onMounted(async () => {
   width: 100%;
   max-height: 32rem;
   object-fit: contain;
-  border: 1px solid var(--p-surface-200);
+  border: 1px solid var(--p-content-border-color);
   border-radius: 0.75rem;
-  background: var(--p-surface-50);
+  background: var(--p-content-hover-background);
 }
 
 .receipt-photo-placeholder {
@@ -1457,7 +1457,7 @@ onMounted(async () => {
   gap: 0.5rem;
   min-height: 14rem;
   padding: 1rem;
-  border: 1px dashed var(--p-surface-300);
+  border: 1px dashed var(--p-content-border-color);
   border-radius: 0.75rem;
   color: var(--p-text-muted-color);
   text-align: center;
@@ -1553,7 +1553,7 @@ onMounted(async () => {
   flex-direction: column;
   gap: 0.75rem;
   padding-top: 0.75rem;
-  border-top: 1px solid var(--p-surface-200);
+  border-top: 1px solid var(--p-content-border-color);
 }
 
 @media (max-width: 900px) {

@@ -20,9 +20,15 @@ import {
   updateSetSource,
 } from '../services/backend'
 import type { DoctorCheck, DoctorReport, UpdateInfo, UpdateSourceName } from '../services/types'
+import { currencyOptions } from '../utils/currencies'
+import { useConfigStore } from '../stores/config'
 
 const toast = useToast()
 const confirm = useConfirm()
+const configStore = useConfigStore()
+
+const baseCurrency = ref(configStore.config?.base_currency ?? 'RUB')
+const savingBaseCurrency = ref(false)
 
 const source = ref<UpdateSourceName>('github')
 const savingSource = ref(false)
@@ -94,6 +100,18 @@ function showError(summary: string, cause: unknown): void {
 
 function showSuccess(summary: string, detail?: string): void {
   toast.add({ severity: 'success', summary, detail, life: 5000 })
+}
+
+async function saveBaseCurrency(): Promise<void> {
+  savingBaseCurrency.value = true
+  try {
+    await configStore.set('base_currency', baseCurrency.value)
+    showSuccess('Базовая валюта сохранена', baseCurrency.value)
+  } catch (cause: unknown) {
+    showError('Не удалось сохранить базовую валюту', cause)
+  } finally {
+    savingBaseCurrency.value = false
+  }
 }
 
 watch(source, async (value: UpdateSourceName) => {
@@ -243,9 +261,46 @@ function confirmRestore(): void {
       <div>
         <h1>Настройки</h1>
         <p class="settings-subtitle">
-          Обновления приложения, диагностика окружения и резервные копии базы данных.
+          Базовая валюта учёта, обновления приложения, диагностика окружения и резервные копии базы
+          данных.
         </p>
       </div>
+    </div>
+
+    <div class="settings-card">
+      <div class="settings-card-header">
+        <div>
+          <h2>Основные</h2>
+          <p class="settings-hint">
+            Базовая валюта, в которой считаются итоги, бюджеты и общий баланс.
+          </p>
+        </div>
+        <Tag :value="baseCurrency" severity="secondary" />
+      </div>
+
+      <div class="settings-row">
+        <label class="form-field settings-grow">
+          <span>Базовая валюта</span>
+          <Select
+            v-model="baseCurrency"
+            :options="currencyOptions"
+            option-label="label"
+            option-value="value"
+          />
+        </label>
+        <div class="filter-actions">
+          <Button
+            label="Сохранить"
+            :loading="savingBaseCurrency"
+            @click="saveBaseCurrency"
+          />
+        </div>
+      </div>
+
+      <Message severity="info" :closable="false">
+        Валюта отдельного счёта задаётся при его создании в разделе «Счета» и может отличаться от
+        базовой.
+      </Message>
     </div>
 
     <div class="settings-card">
@@ -433,7 +488,7 @@ function confirmRestore(): void {
   flex-direction: column;
   gap: 0.75rem;
   padding: 1rem;
-  border: 1px solid var(--p-surface-200);
+  border: 1px solid var(--p-content-border-color);
   border-radius: 0.75rem;
 }
 
@@ -479,7 +534,7 @@ function confirmRestore(): void {
   flex-direction: column;
   gap: 0.25rem;
   padding: 0.625rem 0.75rem;
-  border: 1px solid var(--p-surface-200);
+  border: 1px solid var(--p-content-border-color);
   border-radius: 0.5rem;
 }
 
@@ -511,7 +566,7 @@ function confirmRestore(): void {
 code {
   padding: 0 0.25rem;
   border-radius: 0.25rem;
-  background: var(--p-surface-100);
+  background: var(--p-content-hover-background);
   font-family: ui-monospace, monospace;
   font-size: 0.8125rem;
 }

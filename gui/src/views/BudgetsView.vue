@@ -388,7 +388,7 @@ onMounted(async () => {
   flex-direction: column;
   gap: 0.375rem;
   padding: 1.25rem;
-  border: 1px solid var(--p-surface-200);
+  border: 1px solid var(--p-content-border-color);
   border-radius: 0.75rem;
 }
 
