@@ -47,4 +47,16 @@ class ArtifactCandidatesTest {
         assertEquals(1, candidates.size)
         assertFalse(candidates.contains("https://vps.invalid/finance/other.json"))
     }
+
+    @Test
+    fun signedUrlQueryIsStrippedFromFileName() {
+        val signed = artifact.copy(
+            url = "https://s3.invalid/finance-0.9.0.apk?X-Amz-Signature=abc#frag",
+        )
+        val candidates = artifactCandidates(signed, listOf("https://vps.invalid/finance/manifest.json"))
+        assertEquals(
+            listOf(signed.url, "https://vps.invalid/finance/finance-0.9.0.apk"),
+            candidates,
+        )
+    }
 }

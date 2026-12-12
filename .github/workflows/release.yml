@@ -1,7 +1,8 @@
 name: release
 
 # Сборка релизных артефактов и публикация в GitHub Releases (основной канал
-# обновлений): тег vX.Y.Z, assets — установщики + подписанный manifest.json.
+# обновлений): тег vX.Y.Z, assets — установщики + manifest.json с Ed25519-подписями
+# самих артефактов (подпись привязана к версии, pubkey вшит в приложение).
 # `publish: false` оставляет артефакты только в artifacts запуска.
 on:
   workflow_dispatch:
@@ -229,7 +230,7 @@ jobs:
           name: android-apk
           path: android/app/build/outputs/apk/release
 
-      - name: Signed manifest (Ed25519)
+      - name: Signed artifacts + manifest (Ed25519)
         if: env.FINANCE_UPDATE_KEY != ''
         run: cargo run -p xtask -- release
 
@@ -266,10 +267,12 @@ jobs:
           retention-days: 7
 
   # Публикация в GitHub Releases — основной канал обновлений приложения.
-  # Требует секрет FINANCE_UPDATE_KEY (Ed25519-подпись манифеста).
+  # Требует секрет FINANCE_UPDATE_KEY (Ed25519-подпись артефактов; без неё
+  # манифест не создаётся). Булев вход workflow_dispatch может попасть в
+  # выражение строкой, поэтому "false" проверяется явно.
   publish:
     needs: [manifest]
-    if: ${{ inputs.publish }}
+    if: ${{ inputs.publish != false && inputs.publish != 'false' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -284,7 +287,7 @@ jobs:
           FINANCE_UPDATE_KEY: ${{ secrets.FINANCE_UPDATE_KEY }}
         run: |
           if [ -z "$FINANCE_UPDATE_KEY" ]; then
-            echo "::error::FINANCE_UPDATE_KEY не задан — неподписанный манифест публиковать нельзя."
+            echo "::error::FINANCE_UPDATE_KEY не задан — без него артефакты не подписать, публикация отменена."
             exit 1
           fi
 
@@ -320,14 +323,14 @@ jobs:
             printf '%s\n\n' "${notes:-Сборка $VERSION}"
             printf -- '---\n\n'
             printf 'Источник обновлений: `https://github.com/%s/releases/latest/download/manifest.json`\n\n' "$REPO"
-            printf 'Манифест подписан Ed25519; артефакты привязаны к версии %s.\n\n' "$VERSION"
+            printf 'Артефакты подписаны Ed25519 (подпись привязана к версии %s) и сверяются по sha256 из `manifest.json`; сам манифест доставляется по HTTPS GitHub.\n\n' "$VERSION"
             printf 'CI: %s\n' "$RUN_URL"
           } > release-notes.md
           if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
-            echo "release $TAG exists — uploading assets with --clobber"
+            echo "release $TAG exists — uploading assets with --clobber (latest не трогаем)"
             gh release upload "$TAG" --repo "$REPO" --clobber "${assets[@]}"
             gh release edit "$TAG" --repo "$REPO" --title "Finance $VERSION" \
-              --notes-file release-notes.md --latest
+              --notes-file release-notes.md
           else
             gh release create "$TAG" --repo "$REPO" --title "Finance $VERSION" \
               --notes-file release-notes.md --latest "${assets[@]}"

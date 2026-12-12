@@ -88,9 +88,14 @@ private const val MANIFEST_FILE = "manifest.json"
 /**
  * Кандидаты URL APK: основной artifact.url + зеркала, где `manifest.json`
  * в конце URL зеркала заменяется на имя файла APK (fallback при недоступности основного URL).
+ * Query/fragment из artifact.url отбрасываются: подписанные ссылки S3 несут `?X-Amz-*`.
  */
 fun artifactCandidates(artifact: PlatformArtifact, mirrors: List<String>): List<String> {
-    val fileName = artifact.url.substringAfterLast('/').ifEmpty { "finance.apk" }
+    val fileName = artifact.url
+        .substringBefore('?')
+        .substringBefore('#')
+        .substringAfterLast('/')
+        .ifEmpty { "finance.apk" }
     val candidates = mutableListOf(artifact.url)
     for (mirror in mirrors) {
         val base = mirror.trimEnd('/')

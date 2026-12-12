@@ -56,6 +56,7 @@ pub struct UpdateManifest {
     pub pub_date: String,
     pub notes: String,
     pub platforms: HashMap<String, PlatformArtifact>,
+    #[serde(default)]
     pub mirrors: Vec<String>,
 }
 
@@ -230,18 +231,24 @@ impl UpdateProvider for LocalFile {
 
 pub struct UpdateClient {
     client: reqwest::Client,
+    /// Отдельный клиент для артефактов: установщик ~390 MiB не влезает в общий
+    /// 30-секундный таймаут на медленном канале.
+    download_client: reqwest::Client,
     config: UpdateConfig,
 }
 
 impl UpdateClient {
     pub fn new(config: &UpdateConfig) -> Result<Self, UpdateError> {
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(30))
-            .connect_timeout(Duration::from_secs(10))
-            .build()
-            .map_err(|error| UpdateError::Network(error.to_string()))?;
+        let build = |timeout_secs: u64| {
+            reqwest::Client::builder()
+                .timeout(Duration::from_secs(timeout_secs))
+                .connect_timeout(Duration::from_secs(10))
+                .build()
+                .map_err(|error| UpdateError::Network(error.to_string()))
+        };
         Ok(Self {
-            client,
+            client: build(30)?,
+            download_client: build(30 * 60)?,
             config: config.clone(),
         })
     }
@@ -376,7 +383,7 @@ impl UpdateClient {
 
     async fn download_bytes(&self, url: &str) -> Result<Vec<u8>, UpdateError> {
         let mut response = self
-            .client
+            .download_client
             .get(url)
             .send()
             .await
@@ -410,15 +417,16 @@ impl UpdateClient {
     }
 }
 
+/// Имя файла из URL без query/fragment (подписанные ссылки S3 несут `?X-Amz-*`).
+pub fn url_file_name(url: &str) -> Option<&str> {
+    let path = url.split(['?', '#']).next().unwrap_or_default();
+    path.rsplit('/').next().filter(|name| !name.is_empty())
+}
+
 /// Кандидаты URL: основной artifact.url + файлы рядом с mirrors (`.../manifest.json`).
 pub fn artifact_candidates(artifact: &PlatformArtifact, mirrors: &[String]) -> Vec<String> {
     let mut candidates = vec![artifact.url.clone()];
-    let file_name = artifact
-        .url
-        .rsplit('/')
-        .next()
-        .filter(|name| !name.is_empty())
-        .unwrap_or("artifact.bin");
+    let file_name = url_file_name(&artifact.url).unwrap_or("artifact.bin");
     for mirror in mirrors {
         if let Some(base) = mirror
             .trim_end_matches('/')
@@ -512,7 +520,7 @@ pub fn artifact_signing_payload(version: &str, bytes: &[u8]) -> Vec<u8> {
 }
 
 fn safe_artifact_name(url: &str) -> String {
-    let raw = url.rsplit('/').next().unwrap_or_default();
+    let raw = url_file_name(url).unwrap_or_default();
     let cleaned: String = raw
         .chars()
         .filter(|character| {
@@ -599,6 +607,38 @@ mod tests {
         serde_json::from_str::<UpdateManifest>(SAMPLE)
             .unwrap()
             .mirrors
+    }
+
+    #[test]
+    fn artifact_candidates_strip_query_and_fragment() {
+        let artifact = PlatformArtifact {
+            url: "https://s3.example/f.exe?X-Amz-Signature=abc#frag".to_string(),
+            signature: "sig".to_string(),
+            sha256: "aa".to_string(),
+        };
+        let candidates = artifact_candidates(&artifact, &sample_mirrors());
+        assert_eq!(candidates[0], artifact.url);
+        assert!(candidates.contains(&"https://vps.invalid/finance/f.exe".to_string()));
+        assert!(candidates
+            .contains(&"https://github.com/o/r/releases/download/v1.2.0/f.exe".to_string()));
+        assert_eq!(safe_artifact_name(&artifact.url), "f.exe");
+        assert!(safe_artifact_name("https://host/path/?token=x").eq("artifact.bin"));
+    }
+
+    #[test]
+    fn manifest_without_mirrors_is_accepted() {
+        let raw = r#"{
+          "version": "0.8.4",
+          "pub_date": "2026-12-12T00:00:00Z",
+          "notes": "",
+          "platforms": {
+            "windows-x86_64": {"url": "https://example.invalid/f.exe", "signature": "s", "sha256": "aa"}
+          }
+        }"#;
+        let manifest: UpdateManifest = serde_json::from_str(raw).unwrap();
+        assert!(manifest.mirrors.is_empty());
+        let artifact = manifest.platforms["windows-x86_64"].clone();
+        assert_eq!(artifact_candidates(&artifact, &manifest.mirrors).len(), 1);
     }
 
     #[test]

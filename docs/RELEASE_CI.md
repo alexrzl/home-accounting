@@ -4,10 +4,18 @@ Workflow: [`.github/workflows/release.yml`](../.github/workflows/release.yml).
 
 ## Что делает
 
-Собирает релизные артефакты для Windows/Linux/Android, подписывает
-`manifest.json` ключом Ed25519 и **публикует их в GitHub Releases** — это
-основной канал обновлений приложения (FR-UPD-01). Тег — `v<version>` из
-workspace `Cargo.toml`, релиз помечается `latest`.
+Собирает релизные артефакты для Windows/Linux/Android, подписывает **каждый
+артефакт** ключом Ed25519 (подпись привязана к версии: `version || '\n' || bytes`)
+и **публикует всё в GitHub Releases** — это основной канал обновлений приложения
+(FR-UPD-01). Тег — `v<version>` из workspace `Cargo.toml`, релиз помечается
+`latest`.
+
+Модель доверия по §7.6 ТЗ: `pubkey` вшит в приложение, `signature` и `sha256`
+лежат в `manifest.json`, проверяются до записи файла на диск и до запуска
+установщика. Сам `manifest.json` не подписывается — он доставляется по HTTPS с
+неподменяемого GitHub-хоста; подмена содержимого манифеста не даёт выполнить
+чужой код, потому что артефакт всё равно должен сойтись с подписью (привязка к
+версии ловит и подмену файла от другой версии).
 
 | Job | Результат |
 |---|---|
@@ -93,8 +101,8 @@ production-подпись).
   сборка NSIS, ресурсы внутри инсталлятора.
 - Linux: Tauri deb/AppImage на Ubuntu с WebKitGTK; GUI без PyO3 (OCR только CLI).
 - Android: SDK 37.1/build-tools 37, `assembleRelease`.
-- Manifest: `xtask release` подписывает version-bound Ed25519, проверяет
-  наличие `windows-x86_64`/`linux-x86_64`/`android` в `manifest.json`.
+- Manifest: `xtask release` подписывает каждый артефакт version-bound Ed25519,
+  проверяет наличие `windows-x86_64`/`linux-x86_64`/`android` в `manifest.json`.
 - Publish: релиз помечен `latest`, assets на месте, а
   `https://github.com/<repo>/releases/latest/download/manifest.json` отдаёт
   опубликованную версию (с ретраями: GitHub отдаёт новую `latest` не мгновенно).
@@ -103,7 +111,7 @@ production-подпись).
 
 Первый прогон [`48828665202`](https://github.com/alexrzl/home-accounting/actions/runs/48828665202) — все 4 job'а success **без** `FINANCE_UPDATE_KEY` (artifacts `release-unsigned`, 525.6 MB).
 
-После настройки секрета — run [`48835104081`](https://github.com/alexrzl/home-accounting/actions/runs/48835104081): **4/4 success**, manifest job выполнил `Signed manifest (Ed25519)` и `Verify manifest`, artifact **`release-signed` 525.6 MB**.
+После настройки секрета — run [`48835104081`](https://github.com/alexrzl/home-accounting/actions/runs/48835104081): **4/4 success**, manifest job выполнил `Signed manifest (Ed25519)` (переименован в `Signed artifacts + manifest (Ed25519)`) и `Verify manifest`, artifact **`release-signed` 525.6 MB**.
 
 | Artifact | Размер |
 |---|---:|

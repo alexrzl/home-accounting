@@ -240,8 +240,15 @@ impl Config {
         };
         // Миграция: config.toml прежних версий хранит пустой `update.github.repo`
         // (поле было заведено без значения) — берём репозиторий проекта, иначе
-        // источник обновлений `github` молча не работает.
-        if config.update.github.repo.trim().is_empty() {
+        // источник обновлений `github` молча не работает. Если `github` убран из
+        // `update.sources`, пустое значение остаётся как осознанный выбор.
+        if config.update.github.repo.trim().is_empty()
+            && config
+                .update
+                .sources
+                .iter()
+                .any(|source| source == "github")
+        {
             config.update.github.repo = DEFAULT_GITHUB_REPO.to_string();
         }
         Ok(config)
@@ -830,6 +837,15 @@ mod tests {
         .unwrap();
         let loaded = Config::load(dir.path()).unwrap();
         assert_eq!(loaded.update.github.repo, "other/project");
+
+        // Без `github` в update.sources пустое значение не перетирается.
+        std::fs::write(
+            config_path(dir.path()),
+            "[update]\nsources = [\"vps\"]\n\n[update.github]\nrepo = \"\"\n",
+        )
+        .unwrap();
+        let loaded = Config::load(dir.path()).unwrap();
+        assert!(loaded.update.github.repo.is_empty());
     }
 
     #[test]
