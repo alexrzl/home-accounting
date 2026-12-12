@@ -45,4 +45,4 @@ gui/src-tauri/resources/bin/
 gui/src-tauri/resources/ocr/
 gui/src-tauri/resources/*.dll
 gui/src-tauri/webview2/
-dist/
+dist/android/gradle/gradle-daemon-jvm.properties
