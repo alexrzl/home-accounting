@@ -1,6 +1,6 @@
 # CHANGELOG — Finance
 
-## [Unreleased] — Android: честный прогресс отправки по файлам
+## [0.9.1] — 2026-12-13 — Android: прогресс, сводка, живой видоискатель и суммы
 
 ### Added
 - **Суммы и категории в списке и детали чека:** outbox-статус батча дополнен `total`, `currency`, `categories` (сумма расходов батча в базовой валюте по `fx_rate`); Android парсит и кэширует их (БД v5, миграция 4→5), строка списка показывает сумму, деталь — сумму и разбивку по категориям. Старые статусы без полей отображаются без суммы.
@@ -14,6 +14,12 @@
 - `core/src/outbox.rs`: `summary_json`/`publish_summary` и публикация `summary.json` в `publish_all`; `StatusRepository.refresh()` дополнительно забирает сводку, её ошибка не влияет на статусы.
 - Android unit-тесты: `ExpenseSummaryParserTest` (2 теста); migration-тест проверяет `expense_summary` (2→4).
 - Деталь чека: `committed`/`cloud_deleted` доводят цепочку до «Проведён в учёте» (раньше из-за группировки статус оставался на шаге «Отправлен»).
+- Версия **0.9.1**: workspace `Cargo.toml`, `tauri.conf.json`, demo-версия mock; Android `versionCode = 21` / `versionName = "0.9.1"`.
+
+### Notes
+- Релиз `v0.9.1` публикуется workflow `release.yml` (тег `v0.9.1`, 13 assets + `manifest.json`); см. `docs/PROGRESS.md`.
+- Сводка и суммы опциональны: старые ПК не публикуют `summary.json`/поля `total` — Android показывает fallback.
+- Room: БД **v5** (миграции 3→4 для сводки и 4→5 для суммы батча).
 
 ## [0.9.0] — 2026-12-13 — Android: редизайн (4 вкладки + FAB)
 
