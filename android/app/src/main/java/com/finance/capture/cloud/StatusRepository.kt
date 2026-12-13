@@ -26,6 +26,9 @@ data class BatchCard(
     val fileCount: Int,
     val status: String,
     val error: String?,
+    val total: Double? = null,
+    val currency: String? = null,
+    val categories: List<com.finance.capture.data.CategoryExpense> = emptyList(),
 )
 
 data class StatusRefreshResult(
@@ -143,6 +146,9 @@ class StatusRepository(
                 fileCount = acc.fileCount,
                 status = cloud?.status ?: acc.localStatus,
                 error = cloud?.error,
+                total = cloud?.total,
+                currency = cloud?.currency,
+                categories = BatchStatusParser.parseCategories(cloud?.categoriesJson),
             )
         }.sortedByDescending { it.date }
     }

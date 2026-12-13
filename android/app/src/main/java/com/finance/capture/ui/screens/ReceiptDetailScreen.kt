@@ -35,6 +35,7 @@ import com.finance.capture.cloud.StatusRepository
 import com.finance.capture.ui.components.FinanceCard
 import com.finance.capture.ui.components.SoftButton
 import com.finance.capture.ui.components.StatusBadge
+import com.finance.capture.ui.format.formatMoney
 import com.finance.capture.ui.icons.FinanceIcons
 import com.finance.capture.ui.status.BatchGroup
 import com.finance.capture.ui.status.filesLabel
@@ -99,14 +100,27 @@ fun ReceiptDetailScreen(
                 )
             }
             Spacer(modifier = Modifier.height(10.dp))
+            val amount = batch.total
             Text(
-                text = filesLabel(batch.fileCount),
-                style = MaterialTheme.typography.headlineMedium,
+                text = if (amount != null) {
+                    formatMoney(amount, batch.currency ?: "RUB")
+                } else {
+                    filesLabel(batch.fileCount)
+                },
+                style = if (amount != null) {
+                    MaterialTheme.typography.displayLarge
+                } else {
+                    MaterialTheme.typography.headlineMedium
+                },
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "Батч ${batch.batchId.take(8)}…",
+                text = if (amount != null) {
+                    "${filesLabel(batch.fileCount)} · батч ${batch.batchId.take(8)}…"
+                } else {
+                    "Батч ${batch.batchId.take(8)}…"
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -114,7 +128,40 @@ fun ReceiptDetailScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
         FinanceCard {
-            StatusTimeline(group = group, failed = group == BatchGroup.Error)
+            StatusTimeline(
+                reached = timelineReached(batch.status),
+                failed = group == BatchGroup.Error,
+            )
+        }
+
+        if (batch.categories.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(12.dp))
+            FinanceCard {
+                Text(
+                    text = "Категории",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                batch.categories.forEach { category ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = category.name,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = formatMoney(category.amount, batch.currency ?: "RUB"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+            }
         }
 
         if (batch.error != null) {
@@ -166,8 +213,13 @@ fun ReceiptDetailScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
         Text(
-            text = "Сумма, магазин и позиции появятся здесь, когда ПК обработает чек. " +
-                "На телефоне чек доступен только для просмотра.",
+            text = if (batch.total == null) {
+                "Сумма, магазин и позиции появятся здесь, когда ПК обработает чек. " +
+                    "На телефоне чек доступен только для просмотра."
+            } else {
+                "Магазин и позиции появятся, когда ПК пришлёт эту информацию. " +
+                    "На телефоне чек доступен только для просмотра."
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
         )
@@ -175,14 +227,15 @@ fun ReceiptDetailScreen(
     }
 }
 
+private fun timelineReached(status: String?): Int = when (status) {
+    "committed", "cloud_deleted" -> 3
+    "needs_review", "recognized", "validated", "ocr_pending" -> 2
+    "uploaded", "downloaded" -> 1
+    else -> 0
+}
+
 @Composable
-private fun StatusTimeline(group: BatchGroup, failed: Boolean) {
-    val reached = when (group) {
-        BatchGroup.Pending -> 0
-        BatchGroup.Uploaded -> 1
-        BatchGroup.Review -> 2
-        BatchGroup.Error -> 0
-    }
+private fun StatusTimeline(reached: Int, failed: Boolean) {
     val steps = listOf(
         "Создан",
         "Отправлен в облако",

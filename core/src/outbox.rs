@@ -43,6 +43,13 @@ struct StatusFile {
     processed_at: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<String>,
+    /// Сумма расходов батча в базовой валюте (аддитивно с 0.9.1).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    total: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    currency: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    categories: Option<Vec<CategorySummary>>,
     items: Vec<StatusItem>,
 }
 
@@ -91,6 +98,14 @@ struct ExpenseRow {
     color: Option<String>,
     amount: f64,
     fx_rate: Option<f64>,
+}
+
+#[derive(sqlx::FromRow)]
+struct BatchExpenseRow {
+    amount: f64,
+    fx_rate: Option<f64>,
+    category: Option<String>,
+    color: Option<String>,
 }
 
 fn path(parts: &[&str]) -> String {
@@ -171,12 +186,62 @@ pub async fn status_json(pool: &SqlitePool, batch_id: &str) -> Result<Option<Str
             kind: "transaction".to_string(),
         });
     }
+    let base_currency = base_currency(pool).await?;
+    let expenses: Vec<BatchExpenseRow> = sqlx::query_as(
+        "SELECT t.amount, t.fx_rate, c.name AS category, c.color AS color \
+         FROM transactions t LEFT JOIN categories c ON c.id = t.category_id \
+         WHERE t.batch_id = ?1 AND t.type = 'expense'",
+    )
+    .bind(batch_id)
+    .fetch_all(pool)
+    .await?;
+    let (total, categories) = if expenses.is_empty() {
+        (None, None)
+    } else {
+        let mut by_category: BTreeMap<String, (Option<String>, f64)> = BTreeMap::new();
+        let mut sum = 0.0;
+        for row in expenses {
+            let amount =
+                crate::money::round_amount(row.amount * row.fx_rate.unwrap_or(1.0), &base_currency);
+            sum += amount;
+            let name = row.category.unwrap_or_else(|| "Без категории".to_string());
+            let entry = by_category.entry(name).or_insert((None, 0.0));
+            if entry.0.is_none() {
+                entry.0 = row.color;
+            }
+            entry.1 += amount;
+        }
+        let mut categories: Vec<CategorySummary> = by_category
+            .into_iter()
+            .map(|(name, (color, amount))| CategorySummary {
+                name,
+                amount: crate::money::round_amount(amount, &base_currency),
+                color,
+            })
+            .collect();
+        categories.sort_by(|a, b| {
+            b.amount
+                .partial_cmp(&a.amount)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        (
+            Some(crate::money::round_amount(sum, &base_currency)),
+            Some(categories),
+        )
+    };
     let file = StatusFile {
         schema_version: SCHEMA_VERSION,
         batch_id: batch_id.to_string(),
         status,
         processed_at: updated_at.unwrap_or_else(|| chrono::Utc::now().to_rfc3339()),
         error,
+        total,
+        currency: if total.is_some() {
+            Some(base_currency)
+        } else {
+            None
+        },
+        categories,
         items,
     };
     Ok(Some(serde_json::to_string_pretty(&file)?))
@@ -405,6 +470,15 @@ async fn publish_changed(
 /// За сколько последних дней считаем сводку (≈13 месяцев).
 const SUMMARY_WINDOW_DAYS: i64 = 400;
 
+async fn base_currency(pool: &SqlitePool) -> Result<String, OutboxError> {
+    Ok(
+        sqlx::query_scalar("SELECT base_currency FROM households ORDER BY created_at LIMIT 1")
+            .fetch_optional(pool)
+            .await?
+            .unwrap_or_else(|| "RUB".to_string()),
+    )
+}
+
 /// Сводка расходов по месяцам и категориям в базовой валюте домохозяйства.
 pub async fn summary_json(pool: &SqlitePool) -> Result<String, OutboxError> {
     let (base_currency, months) = summary_parts(pool).await?;
@@ -418,11 +492,7 @@ pub async fn summary_json(pool: &SqlitePool) -> Result<String, OutboxError> {
 }
 
 async fn summary_parts(pool: &SqlitePool) -> Result<(String, Vec<MonthSummary>), OutboxError> {
-    let base_currency: String =
-        sqlx::query_scalar("SELECT base_currency FROM households ORDER BY created_at LIMIT 1")
-            .fetch_optional(pool)
-            .await?
-            .unwrap_or_else(|| "RUB".to_string());
+    let base_currency = base_currency(pool).await?;
     let cutoff = (chrono::Utc::now().date_naive() - chrono::Duration::days(SUMMARY_WINDOW_DAYS))
         .format("%Y-%m-01")
         .to_string();
@@ -577,6 +647,13 @@ mod tests {
         assert_eq!(items[0]["receipt_id"], "receipt-1");
         assert_eq!(items[0]["status"], "new_item");
         assert_eq!(items[0]["reason"], "no_rule");
+        // per-batch сумма и категория — для списка/детали на Android.
+        assert_eq!(value["currency"], "RUB");
+        assert_eq!(value["total"].as_f64().unwrap(), 100.0);
+        let categories = value["categories"].as_array().unwrap();
+        assert_eq!(categories.len(), 1);
+        assert_eq!(categories[0]["name"], "Без категории");
+        assert_eq!(categories[0]["amount"], 100.0);
 
         let report = publish_changed_statuses(&pool, &provider, 100).await;
         assert_eq!(report.published, 1);

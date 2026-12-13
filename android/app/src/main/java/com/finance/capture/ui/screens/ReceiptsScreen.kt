@@ -392,7 +392,19 @@ private fun ReceiptRow(batch: BatchCard, onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        StatusBadge(kind = statusKind(group), text = statusLabel(batch.status))
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            batch.total?.let { total ->
+                Text(
+                    text = formatMoney(total, batch.currency ?: "RUB"),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            StatusBadge(kind = statusKind(group), text = statusLabel(batch.status))
+        }
     }
 }
 

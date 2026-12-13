@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BatchStatusEntity::class,
         ExpenseSummaryEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class CaptureDatabase : RoomDatabase() {
@@ -86,10 +86,20 @@ abstract class CaptureDatabase : RoomDatabase() {
             }
         }
 
+        /** v4 → v5: per-batch сумма и категории из outbox-статуса (расширение §7.4). */
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `batch_statuses` ADD COLUMN `total` REAL")
+                db.execSQL("ALTER TABLE `batch_statuses` ADD COLUMN `currency` TEXT")
+                db.execSQL("ALTER TABLE `batch_statuses` ADD COLUMN `categoriesJson` TEXT")
+            }
+        }
+
         internal val MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_1_2,
             MIGRATION_2_3,
             MIGRATION_3_4,
+            MIGRATION_4_5,
         )
 
         @Volatile

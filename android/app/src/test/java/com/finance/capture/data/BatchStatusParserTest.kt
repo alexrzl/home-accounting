@@ -79,4 +79,41 @@ class BatchStatusParserTest {
         )
         assertEquals("bad receipt", status.error)
     }
+
+    @Test
+    fun parsesBatchTotalAndCategories() {
+        val status = BatchStatusParser.parse(
+            """
+            {
+              "schema_version": 1,
+              "batch_id": "b",
+              "status": "committed",
+              "processed_at": "2026-12-13T10:00:00Z",
+              "total": 1250.5,
+              "currency": "RUB",
+              "categories": [
+                {"name": "Продукты", "amount": 1000.5, "color": "#5B3DF5"},
+                {"name": "Кафе", "amount": 250.0}
+              ],
+              "items": []
+            }
+            """.trimIndent(),
+        )
+        assertEquals(1250.5, status.total!!, 0.001)
+        assertEquals("RUB", status.currency)
+        assertEquals(2, status.categories.size)
+        assertEquals("Продукты", status.categories[0].name)
+        assertEquals("#5B3DF5", status.categories[0].color)
+        assertNull(status.categories[1].color)
+    }
+
+    @Test
+    fun missingTotalStaysNull() {
+        val status = BatchStatusParser.parse(
+            """{"schema_version":1,"batch_id":"b","status":"pending","processed_at":"2026-12-13T10:00:00Z"}"""
+        )
+        assertNull(status.total)
+        assertNull(status.currency)
+        assertTrue(status.categories.isEmpty())
+    }
 }

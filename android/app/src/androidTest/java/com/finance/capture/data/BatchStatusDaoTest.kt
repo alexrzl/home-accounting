@@ -38,7 +38,13 @@ class BatchStatusDaoTest {
         status: String = "committed",
         processedAt: String = "2026-12-09T10:00:00Z",
         error: String? = null,
-    ) = BatchStatusEntity(id, status, processedAt, error, "2026-12-09T10:01:00Z")
+    ) = BatchStatusEntity(
+        batchId = id,
+        status = status,
+        processedAt = processedAt,
+        error = error,
+        updatedAt = "2026-12-09T10:01:00Z",
+    )
 
     @Test
     fun upsertAndReadOrderedByProcessedAt() = runTest {

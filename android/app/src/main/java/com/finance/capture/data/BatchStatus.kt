@@ -25,6 +25,9 @@ data class BatchStatus(
     val status: String,
     val processedAt: String,
     val error: String? = null,
+    val total: Double? = null,
+    val currency: String? = null,
+    val categories: List<CategoryExpense> = emptyList(),
     val items: List<BatchStatusItem> = emptyList(),
 ) {
     fun toEntity(updatedAt: String = Instant.now().toString()): BatchStatusEntity =
@@ -33,6 +36,9 @@ data class BatchStatus(
             status = status,
             processedAt = processedAt,
             error = error,
+            total = total,
+            currency = currency,
+            categoriesJson = BatchStatusParser.categoriesJson(categories),
             updatedAt = updatedAt,
         )
 }
@@ -44,6 +50,9 @@ data class BatchStatusEntity(
     val status: String,
     val processedAt: String,
     val error: String? = null,
+    val total: Double? = null,
+    val currency: String? = null,
+    val categoriesJson: String? = null,
     val updatedAt: String,
 )
 
@@ -74,8 +83,53 @@ object BatchStatusParser {
             status = obj.optString("status", ""),
             processedAt = obj.optString("processed_at", ""),
             error = obj.nullableString("error"),
+            total = if (obj.has("total") && !obj.isNull("total")) {
+                obj.optDouble("total")
+            } else {
+                null
+            },
+            currency = obj.nullableString("currency"),
+            categories = parseCategories(obj.optJSONArray("categories")),
             items = items,
         )
+    }
+
+    internal fun parseCategories(json: String?): List<CategoryExpense> {
+        if (json.isNullOrBlank()) return emptyList()
+        return runCatching {
+            parseCategories(JSONArray(json))
+        }.getOrDefault(emptyList())
+    }
+
+    internal fun parseCategories(array: JSONArray?): List<CategoryExpense> {
+        if (array == null) return emptyList()
+        return buildList {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                add(
+                    CategoryExpense(
+                        name = item.optString("name", "Без категории"),
+                        amount = item.optDouble("amount", 0.0),
+                        color = item.nullableString("color"),
+                    ),
+                )
+            }
+        }
+    }
+
+    internal fun categoriesJson(categories: List<CategoryExpense>): String? {
+        if (categories.isEmpty()) return null
+        return JSONArray().apply {
+            categories.forEach { category ->
+                put(
+                    JSONObject().apply {
+                        put("name", category.name)
+                        put("amount", category.amount)
+                        category.color?.let { put("color", it) }
+                    },
+                )
+            }
+        }.toString()
     }
 
     /** org.json `optString` отдаёт "null" для явного null — читаем явно. */

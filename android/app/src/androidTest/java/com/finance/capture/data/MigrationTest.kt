@@ -61,6 +61,9 @@ class MigrationTest {
             cursor.moveToFirst()
             assertEquals(0, cursor.getInt(0))
         }
+        db.query("SELECT total, currency, categoriesJson FROM batch_statuses", null).use { cursor ->
+            assertEquals(3, cursor.columnCount)
+        }
         db.query("SELECT COUNT(*) FROM expense_summary", null).use { cursor ->
             cursor.moveToFirst()
             assertEquals(0, cursor.getInt(0))
