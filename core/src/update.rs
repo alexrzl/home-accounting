@@ -832,14 +832,14 @@ mod tests {
     /// Сетевые тесты идут последовательно: параллельные короткие соединения на
     /// Windows-петле иногда ловят отказ соединения (TCP TIME_WAIT/port reuse),
     /// и тест падал бы «на пустом месте».
-    fn net_test_lock() -> std::sync::MutexGuard<'static, ()> {
-        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-        LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    async fn net_test_lock() -> tokio::sync::MutexGuard<'static, ()> {
+        static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+        LOCK.lock().await
     }
 
     #[tokio::test]
     async fn download_resumes_after_connection_drop() {
-        let _serial = net_test_lock();
+        let _serial = net_test_lock().await;
         let payload: Vec<u8> = (0..64 * 1024).map(|index| (index % 251) as u8).collect();
         let server = TestServer::spawn_with_fallback(
             vec![
@@ -868,7 +868,7 @@ mod tests {
 
     #[tokio::test]
     async fn download_reports_progress() {
-        let _serial = net_test_lock();
+        let _serial = net_test_lock().await;
         let payload: Vec<u8> = (0..128 * 1024).map(|index| (index % 251) as u8).collect();
         let server = TestServer::spawn(vec![Reply::Cut {
             body: payload.clone(),
@@ -898,7 +898,7 @@ mod tests {
 
     #[tokio::test]
     async fn download_does_not_retry_http_errors() {
-        let _serial = net_test_lock();
+        let _serial = net_test_lock().await;
         let server = TestServer::spawn(vec![Reply::Status(404), Reply::Status(404)]);
         let error = client()
             .download_bytes(&server.url("/missing.exe"), &mut |_, _| {})
@@ -910,7 +910,7 @@ mod tests {
 
     #[tokio::test]
     async fn download_without_range_support_restarts_cleanly() {
-        let _serial = net_test_lock();
+        let _serial = net_test_lock().await;
         let payload: Vec<u8> = (0..32 * 1024).map(|index| (index % 97) as u8).collect();
         // Первый ответ обрывается, дальше сервер отдаёт всё тело с 200 (без Range).
         let server = TestServer::spawn_with_fallback(
@@ -937,7 +937,7 @@ mod tests {
 
     #[tokio::test]
     async fn manifest_fetch_retries_after_connection_drop() {
-        let _serial = net_test_lock();
+        let _serial = net_test_lock().await;
         let manifest = SAMPLE.as_bytes().to_vec();
         let server = TestServer::spawn_with_fallback(
             vec![Reply::Cut {
@@ -958,7 +958,7 @@ mod tests {
 
     #[tokio::test]
     async fn manifest_fetch_does_not_retry_404() {
-        let _serial = net_test_lock();
+        let _serial = net_test_lock().await;
         let server = TestServer::spawn(vec![Reply::Status(404), Reply::Status(404)]);
         let error = fetch_json(&http_client(), &server.url("/manifest.json"))
             .await
@@ -969,7 +969,7 @@ mod tests {
 
     #[tokio::test]
     async fn manifest_fetch_retries_server_errors() {
-        let _serial = net_test_lock();
+        let _serial = net_test_lock().await;
         let manifest = SAMPLE.as_bytes().to_vec();
         let server = TestServer::spawn_with_fallback(
             vec![Reply::Status(503)],
