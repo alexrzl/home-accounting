@@ -9,6 +9,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,9 +40,16 @@ private sealed interface UpdateUiState {
     data class Failed(val message: String) : UpdateUiState
 }
 
-/** Кнопка «Проверить обновление» с диалогами (FR-AND-07). Не блокирует UI (IO-корутины). */
+/**
+ * Кнопка «Проверить обновление» с диалогами (FR-AND-07). Не блокирует UI (IO-корутины).
+ * [compact] — вариант для карточек «Синк»/«Ещё»: outline-кнопка без растягивания на всю ширину.
+ */
 @Composable
-fun UpdateCheckButton() {
+fun UpdateCheckButton(
+    modifier: Modifier = Modifier,
+    label: String = "Проверить обновление",
+    compact: Boolean = false,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var state by remember { mutableStateOf<UpdateUiState>(UpdateUiState.Idle) }
@@ -72,23 +80,32 @@ fun UpdateCheckButton() {
         }
     }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Button(
-            onClick = {
-                scope.launch {
-                    state = UpdateUiState.Checking
-                    val result = checker.check()
-                    state = when (result) {
-                        is CheckResult.NoUpdate -> UpdateUiState.NoUpdate(result.current, result.latest)
-                        is CheckResult.UpdateAvailable ->
-                            UpdateUiState.UpdateAvailable(result.version, result.notes, result.manifest)
-                        is CheckResult.Error -> UpdateUiState.Failed(result.message)
-                    }
+    Column(modifier = modifier) {
+        val onClick: () -> Unit = {
+            scope.launch {
+                state = UpdateUiState.Checking
+                val result = checker.check()
+                state = when (result) {
+                    is CheckResult.NoUpdate -> UpdateUiState.NoUpdate(result.current, result.latest)
+                    is CheckResult.UpdateAvailable ->
+                        UpdateUiState.UpdateAvailable(result.version, result.notes, result.manifest)
+                    is CheckResult.Error -> UpdateUiState.Failed(result.message)
                 }
-            },
-            enabled = state !is UpdateUiState.Checking && state !is UpdateUiState.Downloading,
-        ) {
-            Text("Проверить обновление")
+            }
+        }
+        val enabled = state !is UpdateUiState.Checking && state !is UpdateUiState.Downloading
+        if (compact) {
+            OutlinedButton(onClick = onClick, enabled = enabled) {
+                Text(label, style = MaterialTheme.typography.labelMedium)
+            }
+        } else {
+            Button(
+                onClick = onClick,
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(label)
+            }
         }
 
         when (val s = state) {

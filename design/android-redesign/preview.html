@@ -1,0 +1,1358 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finance — Android: шаблоны редизайна (на согласование)</title>
+<style>
+:root{
+  --ff: Inter, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --bg:#F6F4FB; --surface:#FFFFFF; --surface-2:#F1EEF9; --surface-3:#E9E4F7;
+  --border:#E7E2F3; --border-strong:#D6CFEA;
+  --text:#171326; --text-2:#5B5570; --text-3:#8A83A3;
+  --primary:#5B3DF5; --primary-press:#4A2EDB; --primary-soft:#EDE8FF;
+  --grad:linear-gradient(135deg,#6D4BFF 0%,#4B2FDB 100%);
+  --ok:#0E7C3E; --ok-soft:#E7F6EC; --ok-dot:#12A150;
+  --warn:#8A5A08; --warn-soft:#FDF1DC; --warn-dot:#F59E0B;
+  --bad:#C2261A; --bad-soft:#FDECEA; --bad-dot:#E5484D;
+  --info:#1F5FD0; --info-soft:#E8F0FE; --info-dot:#2E6BE6;
+  --r-card:24px; --r-btn:18px; --r-thumb:12px;
+  --shadow-card:0 1px 2px rgba(23,19,38,.04), 0 12px 26px -16px rgba(43,24,110,.28);
+  --shadow-cta:0 12px 24px -10px rgba(91,61,245,.55);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  font-family:var(--ff); color:var(--text); padding:46px 44px 90px;
+  background:
+    radial-gradient(760px 440px at 6% -8%, #EDE6FF 0%, rgba(237,230,255,0) 70%),
+    radial-gradient(700px 440px at 98% 2%, #E7F0FF 0%, rgba(231,240,255,0) 72%),
+    #F5F2FB;
+  -webkit-font-smoothing:antialiased;
+}
+.sprite{position:absolute;width:0;height:0;overflow:hidden}
+
+/* ---------- board chrome ---------- */
+.board-head{max-width:1280px;margin:0 0 50px}
+.eyebrow{font-size:11.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--text-3)}
+.board-head h1{font-size:34px;line-height:1.12;letter-spacing:-.028em;margin:12px 0 12px;font-weight:800}
+.lead{font-size:15px;line-height:1.6;color:var(--text-2);max-width:860px;margin:0}
+.pills{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.pill{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 12px;border-radius:999px;background:#fff;border:1px solid var(--border);font-size:12px;font-weight:600;color:var(--text-2)}
+.pill b{color:var(--text);font-weight:700}
+.pill .dt{width:7px;height:7px;border-radius:50%}
+
+.sec{margin:0 0 66px}
+.sec-head{display:flex;align-items:flex-start;gap:14px;margin:0 0 22px;max-width:900px}
+.sec-num{flex:0 0 auto;font-size:12px;font-weight:800;letter-spacing:.02em;background:var(--primary-soft);color:var(--primary);border-radius:10px;padding:7px 10px;margin-top:1px}
+.sec-head h2{font-size:20px;letter-spacing:-.02em;margin:0;font-weight:750}
+.sec-head p{font-size:13px;line-height:1.55;color:var(--text-2);margin:5px 0 0}
+
+.row{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}
+.frame{width:390px;flex:0 0 auto}
+.frame-label{display:flex;align-items:baseline;gap:8px;margin:0 6px 10px;font-size:12.5px;color:var(--text-2)}
+.frame-label b{font-size:13.5px;color:var(--text);font-weight:700}
+.frame-label .n{font-size:11px;font-weight:800;color:var(--primary);background:var(--primary-soft);border-radius:7px;padding:3px 6px}
+.frame-note{font-size:12px;line-height:1.55;color:var(--text-3);margin:11px 6px 0;min-height:54px}
+
+/* ---------- device ---------- */
+.phone{
+  position:relative;width:390px;height:844px;flex:0 0 auto;display:flex;flex-direction:column;
+  border-radius:44px;background:var(--bg);border:1px solid rgba(23,19,38,.08);
+  box-shadow:0 34px 70px -34px rgba(36,20,96,.42), 0 8px 18px -14px rgba(36,20,96,.22);
+  overflow:hidden;color:var(--text);--seg-on:var(--surface);
+}
+.phone.dark{
+  --bg:#121018; --surface:#1B1725; --surface-2:#241F31; --surface-3:#2C2639;
+  --border:#2E2740; --border-strong:#3A3350;
+  --text:#F4F2FA; --text-2:#B6AFC9; --text-3:#877F9C;
+  --primary:#9B84FF; --primary-press:#7F63F0; --primary-soft:#2A2350;
+  --grad:linear-gradient(135deg,#8B72FF 0%,#6A4BE8 100%);
+  --ok:#5FD08A; --ok-soft:#123A24; --warn:#F3B45C; --warn-soft:#3A2A10;
+  --bad:#FF8A80; --bad-soft:#3A1512; --info:#8DB4FF; --info-soft:#16233F;
+  --shadow-card:0 1px 2px rgba(0,0,0,.45), 0 14px 30px -16px rgba(0,0,0,.7);
+  --shadow-cta:0 12px 26px -12px rgba(0,0,0,.65);
+  box-shadow:0 34px 70px -30px rgba(0,0,0,.75), 0 8px 18px -14px rgba(0,0,0,.6);
+  border-color:rgba(255,255,255,.07);--seg-on:var(--surface-3);
+}
+.statusbar{height:44px;flex:0 0 44px;display:flex;align-items:center;justify-content:space-between;padding:0 26px 0 28px;font-size:12px;font-weight:650;letter-spacing:.01em}
+.sbicons{display:flex;align-items:center;gap:6px;opacity:.95}
+.sbi{width:17px;height:11px;display:block}
+.batt{position:relative;width:21px;height:11px;border:1.4px solid currentColor;border-radius:3.2px;display:inline-block}
+.batt::after{content:"";position:absolute;right:-3.2px;top:3px;width:2px;height:5px;border-radius:0 1px 1px 0;background:currentColor;opacity:.7}
+.batt i{position:absolute;left:1.5px;top:1.5px;bottom:1.5px;width:72%;background:currentColor;border-radius:1.6px}
+
+.scr{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:12px;padding:6px 20px 0;overflow:hidden}
+
+.i24{width:24px;height:24px;flex:0 0 auto;display:block}
+.i20{width:20px;height:20px;flex:0 0 auto;display:block}
+.i18{width:18px;height:18px;flex:0 0 auto;display:block}
+.i16{width:16px;height:16px;flex:0 0 auto;display:block}
+.i14{width:14px;height:14px;flex:0 0 auto;display:block}
+
+/* ---------- app bar ---------- */
+.appbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:4px;min-height:36px}
+.appbar h3{font-size:23px;line-height:1.1;font-weight:800;letter-spacing:-.025em;margin:0}
+.acts{display:flex;align-items:center;gap:0;margin-right:-8px}
+.iconbtn{width:40px;height:40px;border:0;background:transparent;color:var(--text-2);display:grid;place-items:center;border-radius:12px}
+.home-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:4px}
+.brand{font-size:23px;font-weight:800;letter-spacing:-.025em}
+
+/* ---------- atoms ---------- */
+.chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;font-size:11.5px;font-weight:650;white-space:nowrap}
+.chip .dt{width:6px;height:6px;border-radius:50%;background:currentColor;flex:0 0 auto}
+.chip-ok{background:var(--ok-soft);color:var(--ok)}
+.chip-warn{background:var(--warn-soft);color:var(--warn)}
+.chip-mut{background:var(--surface-2);color:var(--text-2)}
+
+.badge{display:inline-flex;align-items:center;gap:5px;height:21px;padding:0 8px;border-radius:999px;font-size:10.5px;font-weight:700;white-space:nowrap;letter-spacing:.01em}
+.badge .dt{width:5px;height:5px;border-radius:50%;background:currentColor;flex:0 0 auto}
+.badge.ok{background:var(--ok-soft);color:var(--ok)}
+.badge.warn{background:var(--warn-soft);color:var(--warn)}
+.badge.bad{background:var(--bad-soft);color:var(--bad)}
+.badge.info{background:var(--info-soft);color:var(--info)}
+.badge.mut{background:var(--surface-2);color:var(--text-2)}
+
+.btn{height:56px;width:100%;border:0;border-radius:var(--r-btn);display:inline-flex;align-items:center;justify-content:center;gap:10px;font-family:var(--ff);font-size:16px;font-weight:700;letter-spacing:-.01em}
+.btn-primary{background:var(--grad);color:#fff;box-shadow:var(--shadow-cta)}
+.btn-soft{background:var(--primary-soft);color:var(--primary)}
+.btn-ghost{background:transparent;color:var(--text-2);border:1px solid var(--border-strong)}
+.btn-sm{height:44px;font-size:14.5px;border-radius:14px}
+.btn[disabled]{opacity:1}
+.btn-primary[disabled]{background:var(--surface-2);color:var(--text-2);box-shadow:none}
+
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-card);box-shadow:var(--shadow-card);padding:16px}
+
+/* ---------- home ---------- */
+.viewfinder{position:relative;height:284px;flex:0 0 auto;border-radius:28px;overflow:hidden;display:grid;place-items:center;border:1px solid rgba(91,61,245,.12);
+  background:radial-gradient(120% 100% at 50% 0%,#F4F0FF 0%,#E9E1FF 48%,#DBD0F8 100%)}
+.vf-ghost{position:absolute;width:138px;height:138px;color:#5B3DF5;opacity:.12}
+.vf-center{position:relative;z-index:2;display:grid;justify-items:center;gap:7px;text-align:center}
+.vf-hint{font-size:14.5px;font-weight:700;color:#372A73;background:rgba(255,255,255,.62);padding:8px 14px;border-radius:999px;backdrop-filter:blur(4px)}
+.vf-sub{font-size:11.5px;font-weight:600;color:#6B5BA6}
+.vf-c{position:absolute;width:30px;height:30px;border:2.5px solid rgba(91,61,245,.5);z-index:1}
+.vf-c.tl{top:16px;left:16px;border-right:0;border-bottom:0;border-radius:14px 0 0 0}
+.vf-c.tr{top:16px;right:16px;border-left:0;border-bottom:0;border-radius:0 14px 0 0}
+.vf-c.bl{bottom:16px;left:16px;border-right:0;border-top:0;border-radius:0 0 0 14px}
+.vf-c.br{bottom:16px;right:16px;border-left:0;border-top:0;border-radius:0 0 14px 0}
+.scanline{position:absolute;left:22px;right:22px;top:66%;height:2px;border-radius:2px;z-index:1;background:linear-gradient(90deg,rgba(124,92,255,0),#7C5CFF 18%,#C6B6FF 50%,#7C5CFF 82%,rgba(124,92,255,0));box-shadow:0 0 24px 5px rgba(124,92,255,.38)}
+
+.seg{display:flex;height:48px;flex:0 0 48px;background:var(--surface-2);border-radius:16px;padding:4px;gap:4px}
+.seg>div{flex:1;display:grid;place-items:center;border-radius:12px;font-size:13.5px;font-weight:650;color:var(--text-2)}
+.seg>div.on{background:var(--seg-on);color:var(--primary);box-shadow:0 1px 3px rgba(23,19,38,.14),0 0 0 1px var(--border)}
+.dark .seg>div.on{box-shadow:0 0 0 1px var(--border-strong)}
+
+.manual{padding:14px 16px 15px}
+.manual-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.manual .lbl{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}
+.cur{font-size:10.5px;font-weight:700;color:var(--text-3);border:1px solid var(--border);border-radius:7px;padding:3px 6px}
+.amount{display:flex;align-items:baseline;gap:8px;font-size:33px;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin:5px 0 10px;line-height:1}
+.caret{display:inline-block;width:2px;height:27px;border-radius:1px;background:var(--primary);transform:translateY(3px)}
+.hintline{display:flex;align-items:center;gap:7px;font-size:11.5px;font-weight:550;color:var(--text-3);margin-top:auto;padding-bottom:8px}
+
+/* ---------- nav ---------- */
+.nav{height:84px;flex:0 0 84px;display:flex;justify-content:space-around;align-items:flex-start;padding:9px 6px 0;background:var(--surface);border-top:1px solid var(--border)}
+.nav-item{width:70px;display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:2px;font-size:10.5px;font-weight:650;color:var(--text-3)}
+.nav-item.on{color:var(--primary)}
+.nav-ico{position:relative;display:grid;place-items:center}
+.cnt{position:absolute;top:-3px;right:-9px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--primary);color:#fff;font-size:9.5px;font-weight:800;display:grid;place-items:center;border:2px solid var(--surface)}
+
+.fab{position:absolute;right:18px;bottom:96px;width:58px;height:58px;border-radius:50%;background:var(--grad);color:#fff;display:grid;place-items:center;box-shadow:0 14px 26px -8px rgba(91,61,245,.62);z-index:5}
+
+/* ---------- cheks ---------- */
+.sum{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px}
+.sum-lbl{font-size:12.5px;font-weight:600;color:var(--text-2)}
+.sum-amt{font-size:27px;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1.1;margin-top:3px}
+.sum-sub{font-size:11.5px;color:var(--text-3);margin-top:4px}
+.donut-wrap{position:relative;width:92px;height:92px;flex:0 0 auto}
+.donut{width:92px;height:92px;display:block}
+.donut-mid{position:absolute;inset:0;display:grid;place-content:center;text-align:center;line-height:1.05}
+.donut-mid b{font-size:17px;font-weight:800;letter-spacing:-.02em}
+.donut-mid span{font-size:9.5px;color:var(--text-3);font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:5px 12px;font-size:11px;font-weight:600;color:var(--text-2);margin-top:-3px}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend i{width:7px;height:7px;border-radius:2px;display:inline-block}
+.chips{display:flex;gap:7px;margin-top:1px}
+.chipf{height:30px;padding:0 11px;border-radius:999px;background:var(--surface);border:1px solid var(--border);display:inline-flex;align-items:center;font-size:11.5px;font-weight:650;color:var(--text-2)}
+.chipf.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+.rows{display:flex;flex-direction:column;gap:8px;margin-top:1px}
+.alllink{text-align:center;font-size:12px;font-weight:650;color:var(--text-3);padding:4px 0 2px}
+.row-item{display:flex;align-items:center;gap:11px;padding:9px 11px;background:var(--surface);border:1px solid var(--border);border-radius:18px;box-shadow:var(--shadow-card)}
+.thumb{width:42px;height:50px;flex:0 0 auto;border-radius:10px;display:grid;place-items:center}
+.thumb.a{background:#EDE8FF;color:#5B3DF5}
+.thumb.b{background:#E8F0FE;color:#1F5FD0}
+.thumb.c{background:#FDECEA;color:#C2261A}
+.thumb.d{background:#E7F6EC;color:#0E7C3E}
+.thumb.e{background:#FDF1DC;color:#8A5A08}
+.row-m{flex:1 1 auto;min-width:0}
+.row-name{font-size:14px;font-weight:650;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row-meta{font-size:11.5px;color:var(--text-3);margin-top:2px}
+.row-right{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:0 0 auto}
+.row-amt{font-size:14.5px;font-weight:750;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+
+/* ---------- sync ---------- */
+.cardhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.lbl{font-size:12.5px;font-weight:650;color:var(--text-2)}
+.stats{display:flex;gap:30px;margin:13px 0 7px}
+.stat b{display:block;font-size:24px;font-weight:800;letter-spacing:-.03em;line-height:1}
+.stat span{display:block;font-size:10.5px;color:var(--text-3);font-weight:600;margin-top:3px}
+.metaline{font-size:11px;color:var(--text-3);margin-bottom:12px;font-weight:550}
+.bar{height:8px;border-radius:999px;background:var(--surface-2);overflow:hidden;margin:10px 0 7px}
+.bar i{display:block;height:100%;border-radius:999px;background:var(--grad)}
+.errbox{display:flex;gap:8px;background:var(--bad-soft);color:var(--bad);font-size:11.5px;font-weight:650;border-radius:12px;padding:10px 12px;margin:9px 0 12px;line-height:1.4}
+.note{font-size:11.5px;line-height:1.5;color:var(--text-3);margin:7px 0 0}
+.qr{position:relative;width:128px;height:128px;padding:7px;background:#fff;border-radius:14px;border:1px solid var(--border);margin:12px auto 0}
+.qr svg{width:100%;height:100%;display:block;color:#171326}
+.qr-logo{position:absolute;inset:0;display:grid;place-items:center}
+.qr-logo span{width:34px;height:34px;border-radius:9px;background:#fff;display:grid;place-items:center;color:var(--primary)}
+.upd{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px}
+.ver{font-size:12px;color:var(--text-3);margin-top:3px;font-weight:600}
+.tech{font-size:10.5px;color:var(--text-3);text-align:center;margin-top:auto;padding:6px 0 6px;letter-spacing:.03em;font-weight:600}
+
+/* ---------- more ---------- */
+.group{margin-top:14px}
+.gtitle{font-size:10.5px;font-weight:750;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3);margin:0 4px 8px}
+.seg3{display:flex;height:46px;background:var(--surface-2);border-radius:16px;padding:4px;gap:4px}
+.seg3 div{flex:1;display:grid;place-items:center;border-radius:12px;font-size:12.5px;font-weight:650;color:var(--text-2)}
+.seg3 div.on{background:var(--seg-on);color:var(--primary);box-shadow:0 1px 3px rgba(23,19,38,.14),0 0 0 1px var(--border)}
+.dark .seg3 div.on{box-shadow:0 0 0 1px var(--border-strong)}
+.listcard{padding:0;overflow:hidden}
+.lrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 16px;border-bottom:1px solid var(--border)}
+.lrow:last-child{border-bottom:0}
+.lname{font-size:14px;font-weight:600}
+.lsub{font-size:11px;color:var(--text-3);margin-top:2px}
+.lval{font-size:13px;color:var(--text-2);font-weight:650;font-variant-numeric:tabular-nums}
+.chev{color:var(--text-3)}
+.appfoot{font-size:10px;color:var(--text-3);text-align:center;margin-top:auto;padding:4px 0 8px;line-height:1.5}
+
+/* ---------- states ---------- */
+.empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:11px;text-align:center;padding:0 20px 48px}
+.empty .art{width:96px;height:96px;border-radius:32px;background:var(--primary-soft);color:var(--primary);display:grid;place-items:center;margin-bottom:2px}
+.empty h4{font-size:18.5px;font-weight:750;letter-spacing:-.02em;margin:4px 0 0}
+.empty p{font-size:13px;line-height:1.55;color:var(--text-2);margin:0;max-width:270px}
+.textlink{font-size:13px;font-weight:650;color:var(--primary);padding:8px}
+.thumbs{display:flex;gap:8px;margin-top:10px}
+.mini{position:relative;width:54px;height:68px;border-radius:10px;overflow:hidden;border:1px solid var(--border);background:var(--surface-2);display:grid;place-items:center;color:var(--text-3)}
+.mini.on{border-color:var(--primary);box-shadow:0 0 0 2px var(--primary-soft)}
+.mini .pg{position:absolute;left:3px;bottom:3px;font-size:8.5px;font-weight:800;background:rgba(23,19,38,.65);color:#fff;border-radius:4px;padding:1px 3px}
+
+/* ---------- detail ---------- */
+.dh{display:flex;flex-direction:column;gap:4px}
+.dh-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dh-amt{font-size:33px;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1.1;margin-top:6px}
+.dh-shop{font-size:15px;font-weight:650;margin-top:2px}
+.dh-date{font-size:12px;color:var(--text-3);font-weight:550}
+.tl{display:flex;flex-direction:column;margin-top:2px}
+.tl-step{display:flex;gap:12px}
+.tl-rail{width:12px;flex:0 0 12px;display:flex;flex-direction:column;align-items:center}
+.tl-dot{width:9px;height:9px;border-radius:50%;background:var(--border-strong);margin-top:3px;flex:0 0 auto}
+.tl-step.done .tl-dot{background:var(--ok)}
+.tl-step.now .tl-dot{background:var(--primary);box-shadow:0 0 0 3px var(--primary-soft)}
+.tl-line{width:2px;flex:1 1 auto;background:var(--border);min-height:24px;margin:3px 0}
+.tl-step:last-child .tl-line{display:none}
+.tl-txt{padding-bottom:9px}
+.tl-txt b{display:block;font-size:13px;font-weight:650}
+.tl-txt span{display:block;font-size:11px;color:var(--text-3);margin-top:2px}
+.files{display:flex;align-items:center;gap:10px}
+.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;color:var(--text-3)}
+
+/* ---------- variants ---------- */
+.vflat .btn-primary{background:#4338CA;box-shadow:none}
+.vflat .viewfinder{background:#F2F0F8;border:1.5px dashed #CFC6E6}
+.vflat .vf-hint{background:#fff;color:#3B3390;border:1px solid #E4DDF5}
+.vflat .vf-sub{color:#857DA3}
+.vflat .scanline{background:#6B5CE7;box-shadow:none;height:1.5px}
+.vflat .seg>div.on{color:#4F46E5;box-shadow:none;border:1px solid #E4DDF5}
+.vflat .fab{background:#4F46E5;box-shadow:0 10px 20px -10px rgba(79,70,229,.6)}
+.vflat .vf-ghost{opacity:.08}
+.compare{width:330px;flex:0 0 auto;display:flex;flex-direction:column;gap:12px;padding-top:34px}
+.compare .card{padding:16px}
+.compare h4{font-size:14.5px;margin:0 0 6px;font-weight:750}
+.compare p{font-size:12.5px;line-height:1.55;color:var(--text-2);margin:0 0 8px}
+.compare ul{margin:0;padding-left:17px;font-size:12.5px;line-height:1.6;color:var(--text-2)}
+.compare li{margin-bottom:3px}
+.tag{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:3px 7px;border-radius:6px;margin-bottom:7px}
+.tag.a{background:var(--primary-soft);color:var(--primary)}
+.tag.b{background:var(--surface-2);color:var(--text-2)}
+
+/* ---------- tokens ---------- */
+.tok-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;max-width:1240px}
+.tok{background:#fff;border:1px solid var(--border);border-radius:18px;padding:12px;box-shadow:0 1px 2px rgba(23,19,38,.03)}
+.swatch{height:54px;border-radius:12px;border:1px solid rgba(23,19,38,.06);margin-bottom:10px}
+.swatch.split{display:flex;overflow:hidden;padding:0}
+.swatch.split span{flex:1}
+.tok-name{font-size:12.5px;font-weight:700}
+.tok-val{font-size:11px;color:var(--text-3);margin-top:2px;line-height:1.45}
+.tok-val b{color:var(--text-2);font-weight:650}
+.two-cols{display:grid;grid-template-columns:1.25fr 1fr;gap:18px;max-width:1240px;margin-top:18px}
+.panel{background:#fff;border:1px solid var(--border);border-radius:20px;padding:18px 20px;box-shadow:0 1px 2px rgba(23,19,38,.03)}
+.panel h3{font-size:13px;font-weight:750;letter-spacing:.02em;margin:0 0 12px}
+.type-row{display:flex;align-items:baseline;justify-content:space-between;gap:14px;padding:8px 0;border-bottom:1px dashed var(--border)}
+.type-row:last-child{border-bottom:0}
+.type-row .sample{color:var(--text);letter-spacing:-.02em}
+.t-display{font-size:30px;font-weight:800;line-height:1.1}
+.t-title{font-size:21px;font-weight:800}
+.t-head{font-size:16px;font-weight:700}
+.t-body{font-size:14px;font-weight:500;color:var(--text-2)}
+.t-cap{font-size:12px;font-weight:600;color:var(--text-2)}
+.t-micro{font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3)}
+.tmeta{font-size:10.5px;color:var(--text-3);font-weight:600;white-space:nowrap}
+.radii{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
+.rad{width:62px;text-align:center}
+.rad .box{height:52px;background:var(--primary-soft);border:1.5px solid rgba(91,61,245,.35);margin-bottom:6px}
+.rad span{font-size:10px;color:var(--text-3);font-weight:600}
+.spaces{display:flex;align-items:flex-end;gap:9px;margin-top:4px}
+.spaces i{display:block;width:18px;background:var(--primary-soft);border:1px solid rgba(91,61,245,.3);border-radius:3px}
+.spaces .sp{text-align:center;width:28px}
+.spaces .sp span{display:block;font-size:9.5px;color:var(--text-3);margin-top:4px;font-weight:650}
+.scanbar{justify-content:flex-start;gap:2px}
+.scanbar h3{font-size:19px}
+.scanbar .chip{margin-left:auto}
+.contrast{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 20px;margin-top:4px}
+.contrast div{display:flex;justify-content:space-between;gap:10px;font-size:11.5px;color:var(--text-2);padding:5px 0;border-bottom:1px dashed var(--border)}
+.contrast b{font-weight:700;color:var(--text)}
+
+/* ---------- questions ---------- */
+.qgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;max-width:1240px}
+.q{background:#fff;border:1px solid var(--border);border-radius:18px;padding:16px 18px;box-shadow:0 1px 2px rgba(23,19,38,.03)}
+.q .n{font-size:10.5px;font-weight:800;color:var(--primary);letter-spacing:.06em}
+.q h4{font-size:14.5px;font-weight:750;margin:7px 0 5px;letter-spacing:-.01em}
+.q p{font-size:12.5px;line-height:1.55;color:var(--text-2);margin:0}
+.q .why{font-size:11px;color:var(--text-3);margin-top:7px;line-height:1.5}
+
+/* ---------- view mode (for screenshots) ---------- */
+body[data-view]:not([data-view=""]) .board-head{display:none}
+body[data-view]:not([data-view=""]){padding-top:36px}
+body[data-view="tokens"] .sec:not([data-sec="tokens"]),
+body[data-view="screens"] .sec:not([data-sec="screens"]),
+body[data-view="states"] .sec:not([data-sec="states"]),
+body[data-view="detail"] .sec:not([data-sec="detail"]),
+body[data-view="dark"] .sec:not([data-sec="dark"]),
+body[data-view="variants"] .sec:not([data-sec="variants"]),
+body[data-view="questions"] .sec:not([data-sec="questions"]){display:none}
+</style>
+</head>
+<body>
+
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="fi-receipt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6 5.4A2.4 2.4 0 0 1 8.4 3h7.2A2.4 2.4 0 0 1 18 5.4v14.1l-2 1.5-2-1.5-2 1.5-2-1.5-2 1.5Z"/>
+      <path d="M9.1 7.9h5.8"/><path d="M9.1 11.5h3.8"/>
+    </symbol>
+    <symbol id="fi-cloud" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M17.3 19H7.6a6.6 6.6 0 1 1 1.1-13.1 5.9 5.9 0 0 1 10.9 3.2 4.4 4.4 0 0 1-2.3 9.9Z"/>
+    </symbol>
+    <symbol id="fi-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 6.6h16"/><path d="M4 12h16"/><path d="M4 17.4h16"/>
+    </symbol>
+    <symbol id="fi-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="10.9" cy="10.9" r="6.3"/><path d="M15.6 15.6l4.6 4.6"/>
+    </symbol>
+    <symbol id="fi-sync" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M20.6 12a8.6 8.6 0 1 1-2.5-6.1"/><path d="M20.8 3.6v5.1h-5.1"/>
+    </symbol>
+    <symbol id="fi-camera" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4.6 8.2h1.9l1.5-2.1h7.9l1.6 2.1h1.9a1.6 1.6 0 0 1 1.6 1.6v8.3a1.6 1.6 0 0 1-1.6 1.6H4.6A1.6 1.6 0 0 1 3 18.1V9.8a1.6 1.6 0 0 1 1.6-1.6Z"/>
+      <circle cx="12" cy="13.6" r="3.3"/>
+    </symbol>
+    <symbol id="fi-filter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3.6 7.2h9.4"/><path d="M16.9 7.2h3.5"/><circle cx="14.9" cy="7.2" r="1.9"/>
+      <path d="M3.6 16.8h3.5"/><path d="M10.9 16.8h9.5"/><circle cx="8.9" cy="16.8" r="1.9"/>
+    </symbol>
+    <symbol id="fi-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M9.5 5.8 15.7 12l-6.2 6.2"/>
+    </symbol>
+    <symbol id="fi-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M14.5 5.8 8.3 12l6.2 6.2"/>
+    </symbol>
+    <symbol id="fi-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 5.2v13.6"/><path d="M5.2 12h13.6"/>
+    </symbol>
+    <symbol id="fi-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6.2 6.2l11.6 11.6"/><path d="M17.8 6.2 6.2 17.8"/>
+    </symbol>
+  </defs>
+</svg>
+
+<header class="board-head">
+  <div class="eyebrow">Finance · Android · макеты на согласование · 13.12.2026</div>
+  <h1>Редизайн мобильного приложения: 4 вкладки и FAB</h1>
+  <p class="lead">Черновик шаблонов <b>до реализации</b>: код приложения не менялся. Экраны собраны в 390×844 dp (Android), данные демонстрационные, но структура полей и статусов взята из реального контракта: <span class="mono">BatchCard</span>, <span class="mono">pendingCount</span>, <span class="mono">WorkInfo</span>, <span class="mono">CloudSettings</span>.</p>
+  <div class="pills">
+    <span class="pill"><i class="dt" style="background:#8A83A3"></i>Черновик 1 · на согласование</span>
+    <span class="pill">14 экранов</span>
+    <span class="pill">Токены → <b>tokens.json</b></span>
+    <span class="pill">Светлая и тёмная тема</span>
+  </div>
+</header>
+
+<!-- ======================= 01 TOKENS ======================= -->
+<section class="sec" data-sec="tokens">
+  <div class="sec-head">
+    <span class="sec-num">01</span>
+    <div>
+      <h2>Токены</h2>
+      <p>Один язык для всех вкладок: мягкий фон, белые карточки 24, фиолетовый акцент, семантика статусов. Значения лежат в <span class="mono">tokens.json</span> — из них собирается Compose-тема.</p>
+    </div>
+  </div>
+
+  <div class="tok-grid">
+    <div class="tok">
+      <div class="swatch" style="background:linear-gradient(135deg,#6D4BFF,#4B2FDB)"></div>
+      <div class="tok-name">Primary · градиент</div>
+      <div class="tok-val">#5B3DF5 · белый текст <b>6.1:1</b><br>#6D4BFF → #4B2FDB</div>
+    </div>
+    <div class="tok">
+      <div class="swatch" style="background:#EDE8FF"></div>
+      <div class="tok-name">Primary soft</div>
+      <div class="tok-val">#EDE8FF · подложки, выбранное<br>тёмная: #2A2350</div>
+    </div>
+    <div class="tok">
+      <div class="swatch split" style="border-color:#E7E2F3"><span style="background:#F6F4FB"></span><span style="background:#fff"></span></div>
+      <div class="tok-name">Фон приложения</div>
+      <div class="tok-val">#F6F4FB · тёмная #121018<br>поверхность #FFFFFF / #1B1725</div>
+    </div>
+    <div class="tok">
+      <div class="swatch" style="background:#171326"></div>
+      <div class="tok-name">Текст</div>
+      <div class="tok-val">#171326 · вторичный #5B5570<br>приглушённый #8A83A3</div>
+    </div>
+  </div>
+
+  <div class="tok-grid" style="margin-top:14px">
+    <div class="tok">
+      <div class="swatch" style="background:#E7F6EC"></div>
+      <div class="tok-name">Успех</div>
+      <div class="tok-val">#0E7C3E на #E7F6EC · <b>5.3:1</b></div>
+    </div>
+    <div class="tok">
+      <div class="swatch" style="background:#FDF1DC"></div>
+      <div class="tok-name">Ожидание</div>
+      <div class="tok-val">#8A5A08 на #FDF1DC · <b>5.4:1</b></div>
+    </div>
+    <div class="tok">
+      <div class="swatch" style="background:#FDECEA"></div>
+      <div class="tok-name">Ошибка</div>
+      <div class="tok-val">#C2261A на #FDECEA · <b>4.9:1</b></div>
+    </div>
+    <div class="tok">
+      <div class="swatch" style="background:#E8F0FE"></div>
+      <div class="tok-name">Инфо / проверка</div>
+      <div class="tok-val">#1F5FD0 на #E8F0FE · <b>4.8:1</b></div>
+    </div>
+  </div>
+
+  <div class="two-cols">
+    <div class="panel">
+      <h3>Типографика</h3>
+      <div class="type-row"><span class="sample t-display">45 200 ₽</span><span class="tmeta">Display · 34/40 · 800 · tabular</span></div>
+      <div class="type-row"><span class="sample t-title">Мои чеки</span><span class="tmeta">Title · 22/26 · 800</span></div>
+      <div class="type-row"><span class="sample t-head">Отправить в облако</span><span class="tmeta">Headline · 16/20 · 700</span></div>
+      <div class="type-row"><span class="sample t-body">Пятёрочка · 12 дек, 14:30</span><span class="tmeta">Body · 14/20 · 500</span></div>
+      <div class="type-row"><span class="sample t-cap">В очереди · 3 позиции</span><span class="tmeta">Caption · 12/16 · 600</span></div>
+      <div class="type-row"><span class="sample t-micro">Офлайн-очередь</span><span class="tmeta">Micro · 10 · 700 · +7%</span></div>
+    </div>
+    <div class="panel">
+      <h3>Радиусы</h3>
+      <div class="radii">
+        <div class="rad"><div class="box" style="border-radius:24px"></div><span>24 карточка</span></div>
+        <div class="rad"><div class="box" style="border-radius:18px"></div><span>18 кнопка</span></div>
+        <div class="rad"><div class="box" style="border-radius:12px"></div><span>12 превью</span></div>
+        <div class="rad"><div class="box" style="border-radius:999px"></div><span>pill</span></div>
+      </div>
+      <h3 style="margin-top:18px">Сетка 8pt</h3>
+      <div class="spaces">
+        <div class="sp"><i style="height:4px"></i><span>4</span></div>
+        <div class="sp"><i style="height:8px"></i><span>8</span></div>
+        <div class="sp"><i style="height:12px"></i><span>12</span></div>
+        <div class="sp"><i style="height:16px"></i><span>16</span></div>
+        <div class="sp"><i style="height:20px"></i><span>20</span></div>
+        <div class="sp"><i style="height:24px"></i><span>24</span></div>
+        <div class="sp"><i style="height:32px"></i><span>32</span></div>
+      </div>
+      <h3 style="margin-top:18px">Контраст (WCAG AA)</h3>
+      <div class="contrast">
+        <div><span>Primary / белый</span><b>6.1:1</b></div>
+        <div><span>Ожидание / soft</span><b>5.4:1</b></div>
+        <div><span>Успех / soft</span><b>5.3:1</b></div>
+        <div><span>Ошибка / soft</span><b>4.9:1</b></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 02 SCREENS ======================= -->
+<section class="sec" data-sec="screens">
+  <div class="sec-head">
+    <span class="sec-num">02</span>
+    <div>
+      <h2>Четыре вкладки</h2>
+      <p>Захват — главное действие, Чеки — история со статусами, Синк — очередь/пара/обновление, Ещё — настройки и техдетали. Статус очереди виден из любой вкладки.</p>
+    </div>
+  </div>
+  <div class="row">
+
+    <!-- 1 · HOME -->
+    <div class="frame">
+      <div class="frame-label"><span class="n">1</span><b>Захват</b><span>домашний экран</span></div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6 6 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr">
+          <div class="home-top">
+            <div class="brand">Finance</div>
+            <span class="chip chip-warn"><i class="dt"></i>3 в очереди</span>
+          </div>
+
+          <div class="viewfinder">
+            <i class="vf-c tl"></i><i class="vf-c tr"></i><i class="vf-c bl"></i><i class="vf-c br"></i>
+            <svg class="vf-ghost" aria-hidden="true"><use href="#fi-receipt"/></svg>
+            <div class="vf-center">
+              <div class="vf-hint">Наведите на чек</div>
+              <div class="vf-sub">QR ФНС распознаётся автоматически</div>
+            </div>
+            <div class="scanline"></div>
+          </div>
+
+          <button class="btn btn-primary"><svg class="i24"><use href="#fi-camera"/></svg>Сканировать чек</button>
+
+          <div class="seg"><div class="on">Один</div><div>Многостр.</div></div>
+
+          <div class="card manual">
+            <div class="manual-top"><span class="lbl">Ввести вручную</span><span class="cur">RUB</span></div>
+            <div class="amount">0&nbsp;₽<span class="caret"></span></div>
+            <button class="btn btn-soft btn-sm">Добавить в очередь</button>
+          </div>
+
+          <div class="hintline"><svg class="i16"><use href="#fi-cloud"/></svg>Чеки уходят в облако автоматически</div>
+        </div>
+        <nav class="nav">
+          <div class="nav-item on"><svg class="i24"><use href="#fi-camera"/></svg><span>Захват</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-receipt"/></svg><span>Чеки</span></div>
+          <div class="nav-item"><span class="nav-ico"><svg class="i24"><use href="#fi-cloud"/></svg><i class="cnt">3</i></span><span>Синк</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-menu"/></svg><span>Ещё</span></div>
+        </nav>
+      </div>
+      <div class="frame-note">Одно главное действие — сканирование. Ручной ввод остался, но стал вторичным. Чип в шапке показывает очередь, а не технический стек.</div>
+    </div>
+
+    <!-- 2 · HISTORY -->
+    <div class="frame">
+      <div class="frame-label"><span class="n">2</span><b>Чеки</b><span>история + сводка</span></div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6 6 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr">
+          <div class="appbar">
+            <h3>Мои чеки</h3>
+            <div class="acts">
+              <button class="iconbtn"><svg class="i20"><use href="#fi-search"/></svg></button>
+              <button class="iconbtn"><svg class="i20"><use href="#fi-filter"/></svg></button>
+            </div>
+          </div>
+
+          <div class="card sum">
+            <div>
+              <div class="sum-lbl">Расходы за месяц</div>
+              <div class="sum-amt">12 480 ₽</div>
+              <div class="sum-sub">декабрь · 6 чеков</div>
+            </div>
+            <div class="donut-wrap">
+              <svg class="donut" viewBox="0 0 100 100" aria-hidden="true">
+                <circle cx="50" cy="50" r="38" fill="none" stroke="var(--surface-2)" stroke-width="15"/>
+                <g transform="rotate(-90 50 50)" fill="none" stroke-width="15" pathLength="100">
+                  <circle cx="50" cy="50" r="38" stroke="#5B3DF5" stroke-dasharray="42 58" stroke-dashoffset="0"/>
+                  <circle cx="50" cy="50" r="38" stroke="#F59E0B" stroke-dasharray="28 72" stroke-dashoffset="-42"/>
+                  <circle cx="50" cy="50" r="38" stroke="#2E6BE6" stroke-dasharray="18 82" stroke-dashoffset="-70"/>
+                  <circle cx="50" cy="50" r="38" stroke="#12A150" stroke-dasharray="12 88" stroke-dashoffset="-88"/>
+                </g>
+              </svg>
+              <div class="donut-mid"><b>6</b><span>чеков</span></div>
+            </div>
+          </div>
+
+          <div class="legend">
+            <span><i style="background:#5B3DF5"></i>Продукты 42%</span>
+            <span><i style="background:#F59E0B"></i>Кафе 28%</span>
+            <span><i style="background:#2E6BE6"></i>Транспорт 18%</span>
+            <span><i style="background:#12A150"></i>Аптека 12%</span>
+          </div>
+
+          <div class="chips">
+            <span class="chipf on">Все</span>
+            <span class="chipf">В очереди 1</span>
+            <span class="chipf">Ошибка 1</span>
+          </div>
+
+          <div class="rows">
+            <div class="row-item">
+              <span class="thumb a"><svg class="i20"><use href="#fi-receipt"/></svg></span>
+              <div class="row-m"><div class="row-name">Пятёрочка</div><div class="row-meta">12 дек, 14:30</div></div>
+              <div class="row-right"><span class="row-amt">1 250 ₽</span><span class="badge ok"><i class="dt"></i>Загружен</span></div>
+            </div>
+            <div class="row-item">
+              <span class="thumb b"><svg class="i20"><use href="#fi-receipt"/></svg></span>
+              <div class="row-m"><div class="row-name">Яндекс.Такси</div><div class="row-meta">11 дек, 09:15</div></div>
+              <div class="row-right"><span class="row-amt">450 ₽</span><span class="badge warn"><i class="dt"></i>В очереди</span></div>
+            </div>
+            <div class="row-item">
+              <span class="thumb c"><svg class="i20"><use href="#fi-receipt"/></svg></span>
+              <div class="row-m"><div class="row-name">Аптека 36,6</div><div class="row-meta">10 дек, 18:40</div></div>
+              <div class="row-right"><span class="row-amt">890 ₽</span><span class="badge bad"><i class="dt"></i>Ошибка</span></div>
+            </div>
+            <div class="row-item">
+              <span class="thumb d"><svg class="i20"><use href="#fi-receipt"/></svg></span>
+              <div class="row-m"><div class="row-name">Магнит</div><div class="row-meta">09 дек, 12:00</div></div>
+              <div class="row-right"><span class="row-amt">2 100 ₽</span><span class="badge info"><i class="dt"></i>Проверить</span></div>
+            </div>
+          </div>
+          <div class="alllink">Показать все 6 чеков</div>
+        </div>
+        <div class="fab"><svg class="i24"><use href="#fi-camera"/></svg></div>
+        <nav class="nav">
+          <div class="nav-item"><svg class="i24"><use href="#fi-camera"/></svg><span>Захват</span></div>
+          <div class="nav-item on"><svg class="i24"><use href="#fi-receipt"/></svg><span>Чеки</span></div>
+          <div class="nav-item"><span class="nav-ico"><svg class="i24"><use href="#fi-cloud"/></svg><i class="cnt">3</i></span><span>Синк</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-menu"/></svg><span>Ещё</span></div>
+        </nav>
+      </div>
+      <div class="frame-note">Сводка отвечает «сколько я потратил», фильтры — «что не ушло». FAB дублирует захват из любого места, поэтому главный экран не единственный путь.</div>
+    </div>
+
+    <!-- 3 · SYNC -->
+    <div class="frame">
+      <div class="frame-label"><span class="n">3</span><b>Синк</b><span>очередь, пара, обновление</span></div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6 6 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr">
+          <div class="appbar">
+            <h3>Синхронизация</h3>
+            <div class="acts"><button class="iconbtn"><svg class="i20"><use href="#fi-sync"/></svg></button></div>
+          </div>
+
+          <div class="card">
+            <div class="cardhead"><span class="lbl">Офлайн-очередь</span><span class="badge warn"><i class="dt"></i>Ждёт отправки</span></div>
+            <div class="stats">
+              <div class="stat"><b>3</b><span>позиции</span></div>
+              <div class="stat"><b>5</b><span>фото</span></div>
+            </div>
+            <div class="metaline">Последняя попытка 12:04 · Wi-Fi</div>
+            <button class="btn btn-primary btn-sm">Отправить в облако</button>
+          </div>
+
+          <div class="card">
+            <div class="cardhead"><span class="lbl">Пара с компьютером</span><span class="badge mut"><i class="dt"></i>Не спарено</span></div>
+            <p class="note">Отсканируйте QR на ПК — чеки будут попадать в общий учёт.</p>
+            <div class="qr" data-qr><div class="qr-logo"><span><svg class="i18"><use href="#fi-camera"/></svg></span></div></div>
+            <button class="btn btn-soft btn-sm">Показать QR</button>
+          </div>
+
+          <div class="card upd">
+            <div><div class="lbl">Обновление</div><div class="ver">Версия 0.8.11 (19)</div></div>
+            <button class="btn btn-ghost btn-sm" style="width:auto;padding:0 14px">Проверить</button>
+          </div>
+
+          <div class="tech">Room · CameraX · WorkManager</div>
+        </div>
+        <nav class="nav">
+          <div class="nav-item"><svg class="i24"><use href="#fi-camera"/></svg><span>Захват</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-receipt"/></svg><span>Чеки</span></div>
+          <div class="nav-item on"><span class="nav-ico"><svg class="i24"><use href="#fi-cloud"/></svg><i class="cnt" style="background:var(--primary);">3</i></span><span>Синк</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-menu"/></svg><span>Ещё</span></div>
+        </nav>
+      </div>
+      <div class="frame-note">Три разные задачи разведены по карточкам: очередь — состояние, пара с ПК — настройка, обновление — сервис. Технический стек уехал в подпись внизу.</div>
+    </div>
+
+    <!-- 4 · MORE -->
+    <div class="frame">
+      <div class="frame-label"><span class="n">4</span><b>Ещё</b><span>настройки и техдетали</span></div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6 6 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr">
+          <div class="appbar"><h3>Ещё</h3></div>
+
+          <div class="group" style="margin-top:6px">
+            <div class="gtitle">Внешний вид</div>
+            <div class="seg3"><div class="on">Светлая</div><div>Тёмная</div><div>Системная</div></div>
+          </div>
+
+          <div class="group">
+            <div class="gtitle">Данные</div>
+            <div class="card listcard">
+              <div class="lrow">
+                <div><div class="lname">Отправленные чеки</div><div class="lsub">42 файла · 86 МБ</div></div>
+                <span class="lval">18</span>
+              </div>
+              <div class="lrow">
+                <div><div class="lname">Диагностика</div><div class="lsub">облако, ключ E2E, база</div></div>
+                <svg class="i18 chev"><use href="#fi-chev"/></svg>
+              </div>
+            </div>
+          </div>
+
+          <div class="group">
+            <div class="gtitle">О приложении</div>
+            <div class="card listcard">
+              <div class="lrow"><div class="lname">Версия</div><span class="lval">0.8.11 (19)</span></div>
+              <div class="lrow"><div class="lname">Проверить обновления</div><svg class="i18 chev"><use href="#fi-chev"/></svg></div>
+              <div class="lrow"><div class="lname">Технические детали</div><svg class="i18 chev"><use href="#fi-chev"/></svg></div>
+            </div>
+          </div>
+
+          <div class="appfoot">Finance · APK подписан production-ключом<br>Room · CameraX · WorkManager · ML Kit</div>
+        </div>
+        <nav class="nav">
+          <div class="nav-item"><svg class="i24"><use href="#fi-camera"/></svg><span>Захват</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-receipt"/></svg><span>Чеки</span></div>
+          <div class="nav-item"><span class="nav-ico"><svg class="i24"><use href="#fi-cloud"/></svg><i class="cnt">3</i></span><span>Синк</span></div>
+          <div class="nav-item on"><svg class="i24"><use href="#fi-menu"/></svg><span>Ещё</span></div>
+        </nav>
+      </div>
+      <div class="frame-note">Всё, что раньше лежало на главном экране строками, переехало сюда: тема, диагностика, версия, техника. Стек остался подписью, а не разделом.</div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ======================= 03 STATES ======================= -->
+<section class="sec" data-sec="states">
+  <div class="sec-head">
+    <span class="sec-num">03</span>
+    <div>
+      <h2>Состояния</h2>
+      <p>Четыре сценария, которых сейчас нет в интерфейсе: пустая история, идущая отправка, ошибка с повтором и многостраничный захват. Все опираются на реальные состояния Room и WorkManager.</p>
+    </div>
+  </div>
+  <div class="row">
+
+    <!-- EMPTY -->
+    <div class="frame">
+      <div class="frame-label"><span class="n">3.1</span><b>Чеки · пусто</b></div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6 6 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr">
+          <div class="appbar"><h3>Мои чеки</h3><div class="acts"><button class="iconbtn"><svg class="i20"><use href="#fi-search"/></svg></button></div></div>
+          <div class="empty">
+            <div class="art"><svg style="width:44px;height:44px"><use href="#fi-receipt"/></svg></div>
+            <h4>Пока нет чеков</h4>
+            <p>Отсканируйте первый чек — после отправки он появится здесь со статусом распознавания.</p>
+            <button class="btn btn-primary" style="margin-top:6px"><svg class="i24"><use href="#fi-camera"/></svg>Сканировать чек</button>
+            <span class="textlink">Ввести вручную</span>
+          </div>
+        </div>
+        <nav class="nav">
+          <div class="nav-item"><svg class="i24"><use href="#fi-camera"/></svg><span>Захват</span></div>
+          <div class="nav-item on"><svg class="i24"><use href="#fi-receipt"/></svg><span>Чеки</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-cloud"/></svg><span>Синк</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-menu"/></svg><span>Ещё</span></div>
+        </nav>
+      </div>
+      <div class="frame-note">Пустой экран не тупик: объясняет, что появится, и сразу даёт то же главное действие.</div>
+    </div>
+
+    <!-- SENDING -->
+    <div class="frame">
+      <div class="frame-label"><span class="n">3.2</span><b>Синк · отправка</b></div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6 6 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr">
+          <div class="appbar"><h3>Синхронизация</h3><div class="acts"><button class="iconbtn"><svg class="i20"><use href="#fi-sync"/></svg></button></div></div>
+
+          <div class="card">
+            <div class="cardhead"><span class="lbl">Офлайн-очередь</span><span class="badge info"><i class="dt"></i>Отправляю…</span></div>
+            <div class="stats">
+              <div class="stat"><b>3</b><span>позиции</span></div>
+              <div class="stat"><b>5</b><span>фото</span></div>
+            </div>
+            <div class="bar"><i style="width:72%"></i></div>
+            <div class="metaline">8 из 11 файлов · 4,2 МБ</div>
+            <button class="btn btn-primary btn-sm" disabled>Отправляю…</button>
+            <p class="note">Можно свернуть приложение — WorkManager продолжит загрузку.</p>
+          </div>
+
+          <div class="card upd">
+            <div><div class="lbl">Пара с компьютером</div><div class="ver">Не спарено</div></div>
+            <button class="btn btn-soft btn-sm" style="width:auto;padding:0 12px">Показать QR</button>
+          </div>
+
+          <div class="card upd">
+            <div><div class="lbl">Обновление</div><div class="ver">Версия 0.8.11 (19)</div></div>
+            <button class="btn btn-ghost btn-sm" style="width:auto;padding:0 14px">Проверить</button>
+          </div>
+
+          <div class="tech">Room · CameraX · WorkManager</div>
+        </div>
+        <nav class="nav">
+          <div class="nav-item"><svg class="i24"><use href="#fi-camera"/></svg><span>Захват</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-receipt"/></svg><span>Чеки</span></div>
+          <div class="nav-item on"><svg class="i24"><use href="#fi-cloud"/></svg><span>Синк</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-menu"/></svg><span>Ещё</span></div>
+        </nav>
+      </div>
+      <div class="frame-note">Прогресс — из WorkInfo; процент считается по числу файлов, а не по времени, чтобы не врать на разных размерах фото.</div>
+    </div>
+
+    <!-- ERROR -->
+    <div class="frame">
+      <div class="frame-label"><span class="n">3.3</span><b>Синк · ошибка</b></div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6 6 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr">
+          <div class="appbar"><h3>Синхронизация</h3><div class="acts"><button class="iconbtn"><svg class="i20"><use href="#fi-sync"/></svg></button></div></div>
+
+          <div class="card">
+            <div class="cardhead"><span class="lbl">Офлайн-очередь</span><span class="badge bad"><i class="dt"></i>Ошибка отправки</span></div>
+            <div class="stats">
+              <div class="stat"><b>3</b><span>позиции</span></div>
+              <div class="stat"><b>5</b><span>фото</span></div>
+            </div>
+            <div class="errbox"><svg class="i16" style="margin-top:1px"><use href="#fi-close"/></svg><span>Не удалось отправить: таймаут сервера (30 с). Повторим позже автоматически.</span></div>
+            <div class="metaline">Попытка 3 из 5 · последняя 12:04</div>
+            <button class="btn btn-primary btn-sm">Повторить сейчас</button>
+            <p class="note">Если сеть недоступна, кнопка неактивна — очередь дождётся связи сама.</p>
+          </div>
+
+          <div class="card upd">
+            <div><div class="lbl">Пара с компьютером</div><div class="ver">Не спарено</div></div>
+            <button class="btn btn-soft btn-sm" style="width:auto;padding:0 12px">Показать QR</button>
+          </div>
+
+          <div class="card upd">
+            <div><div class="lbl">Обновление</div><div class="ver">Версия 0.8.11 (19)</div></div>
+            <button class="btn btn-ghost btn-sm" style="width:auto;padding:0 14px">Проверить</button>
+          </div>
+
+          <div class="tech">Room · CameraX · WorkManager</div>
+        </div>
+        <nav class="nav">
+          <div class="nav-item"><svg class="i24"><use href="#fi-camera"/></svg><span>Захват</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-receipt"/></svg><span>Чеки</span></div>
+          <div class="nav-item on"><span class="nav-ico"><svg class="i24"><use href="#fi-cloud"/></svg><i class="cnt" style="background:var(--bad-dot)">!</i></span><span>Синк</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-menu"/></svg><span>Ещё</span></div>
+        </nav>
+      </div>
+      <div class="frame-note">Ошибка объясняет причину и что будет дальше; повтор — явное действие, но автоматический retry не отменяется.</div>
+    </div>
+
+    <!-- MULTIPAGE -->
+    <div class="frame">
+      <div class="frame-label"><span class="n">3.4</span><b>Захват · многостр.</b></div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6 6 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr">
+          <div class="appbar scanbar">
+            <button class="iconbtn"><svg class="i20"><use href="#fi-back"/></svg></button>
+            <h3>Сканирование</h3>
+            <span class="chip chip-mut">3 страницы</span>
+          </div>
+
+          <div class="viewfinder" style="height:auto;flex:1 1 auto;min-height:300px">
+            <i class="vf-c tl"></i><i class="vf-c tr"></i><i class="vf-c bl"></i><i class="vf-c br"></i>
+            <svg class="vf-ghost" style="width:160px;height:160px" aria-hidden="true"><use href="#fi-receipt"/></svg>
+            <div class="vf-center">
+              <div class="vf-hint">Страница 3</div>
+              <div class="vf-sub">Снимайте следующий лист</div>
+            </div>
+            <div class="scanline" style="top:58%"></div>
+          </div>
+
+          <div class="thumbs">
+            <div class="mini"><svg class="i20"><use href="#fi-receipt"/></svg><span class="pg">1</span></div>
+            <div class="mini"><svg class="i20"><use href="#fi-receipt"/></svg><span class="pg">2</span></div>
+            <div class="mini on"><svg class="i20" style="color:var(--primary)"><use href="#fi-receipt"/></svg><span class="pg">3</span></div>
+            <div class="mini" style="border-style:dashed"><svg class="i20"><use href="#fi-plus"/></svg></div>
+          </div>
+
+          <button class="btn btn-primary" style="margin-top:2px">Готово · 3 страницы</button>
+          <span class="textlink" style="text-align:center;padding:6px 0 10px">Отменить</span>
+        </div>
+        <nav class="nav">
+          <div class="nav-item on"><svg class="i24"><use href="#fi-camera"/></svg><span>Захват</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-receipt"/></svg><span>Чеки</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-cloud"/></svg><span>Синк</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-menu"/></svg><span>Ещё</span></div>
+        </nav>
+      </div>
+      <div class="frame-note">Многостраничность — состояние экрана, а не отдельная кнопка: страницы видны, «Готово» одно, «Отменить» не теряется.</div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ======================= 04 DETAIL ======================= -->
+<section class="sec" data-sec="detail">
+  <div class="sec-head">
+    <span class="sec-num">04</span>
+    <div>
+      <h2>Черновик: деталь чека</h2>
+      <p>На обсуждение, не входит в обязательный объём. Показывает только то, что реально есть в <span class="mono">BatchCard</span>: дата, число файлов, статус, ошибка. Никаких полей, которых нет в outbox.</p>
+    </div>
+  </div>
+  <div class="row">
+    <div class="frame">
+      <div class="frame-label"><span class="n">4.1</span><b>Чек · деталь</b><span>read-only</span></div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6 6 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr">
+          <div class="appbar scanbar">
+            <button class="iconbtn"><svg class="i20"><use href="#fi-back"/></svg></button>
+            <h3>Чек</h3>
+          </div>
+
+          <div class="card dh" style="padding:18px">
+            <div class="dh-top"><span class="badge ok"><i class="dt"></i>Загружен</span><span class="dh-date">12 дек 2026</span></div>
+            <div class="dh-amt">1 250 ₽</div>
+            <div class="dh-shop">Пятёрочка</div>
+            <div class="dh-date">14:30 · 1 фото</div>
+          </div>
+
+          <div class="card" style="padding:16px 18px">
+            <div class="tl">
+              <div class="tl-step done">
+                <div class="tl-rail"><span class="tl-dot"></span><span class="tl-line"></span></div>
+                <div class="tl-txt"><b>Создан</b><span>12 дек, 14:30</span></div>
+              </div>
+              <div class="tl-step done">
+                <div class="tl-rail"><span class="tl-dot"></span><span class="tl-line"></span></div>
+                <div class="tl-txt"><b>Загружен в облако</b><span>12 дек, 14:31</span></div>
+              </div>
+              <div class="tl-step now">
+                <div class="tl-rail"><span class="tl-dot"></span><span class="tl-line"></span></div>
+                <div class="tl-txt"><b>Распознавание на ПК</b><span>ожидает</span></div>
+              </div>
+              <div class="tl-step">
+                <div class="tl-rail"><span class="tl-dot"></span></div>
+                <div class="tl-txt"><b>Проведён в учёте</b><span>появится после решения на ПК</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card listcard">
+            <div class="lrow">
+              <div class="files"><span class="thumb a" style="width:34px;height:40px"><svg class="i16"><use href="#fi-receipt"/></svg></span><div><div class="lname" style="font-size:13px">IMG_2041.jpg</div><div class="lsub">1,8 МБ · 1080×1920</div></div></div>
+            </div>
+            <div class="lrow"><div class="lname" style="font-size:12.5px">Батч</div><span class="mono">7f3a-c9d1</span></div>
+          </div>
+
+          <button class="btn btn-soft btn-sm" style="margin-top:auto">Обновить статус</button>
+          <p class="note" style="text-align:center;padding-bottom:10px">Данные приходят с ПК через outbox — на телефоне только просмотр.</p>
+        </div>
+        <nav class="nav">
+          <div class="nav-item"><svg class="i24"><use href="#fi-camera"/></svg><span>Захват</span></div>
+          <div class="nav-item on"><svg class="i24"><use href="#fi-receipt"/></svg><span>Чеки</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-cloud"/></svg><span>Синк</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-menu"/></svg><span>Ещё</span></div>
+        </nav>
+      </div>
+      <div class="frame-note">Промежуточные статусы показывают, где чек застрял. Экран не даёт «провести» — это решение принимается на ПК, чтобы не расходились правила.</div>
+    </div>
+
+    <div class="compare" style="padding-top:34px">
+      <div class="card">
+        <span class="tag a">что даёт</span>
+        <h4>Понятно, почему чек не в учёте</h4>
+        <p>Сейчас на экране «Мои чеки» видна одна строка статуса. В детали — цепочка шагов и дата каждого, поэтому видно «загрузился, но ПК ещё не забрал».</p>
+      </div>
+      <div class="card">
+        <span class="tag b">чего НЕ делает</span>
+        <h4>Не подменяет ПК</h4>
+        <ul>
+          <li>нет кнопки «Провести» — правила и категории остаются на ПК;</li>
+          <li>нет редактирования суммы — источник правды один;</li>
+          <li>нет OCR-полей, которых нет в outbox.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <span class="tag b">стоимость</span>
+        <h4>Нужны данные, которых сейчас нет</h4>
+        <p>Время шагов есть только частично (<span class="mono">createdAt</span>, <span class="mono">processedAt</span>). Если оставлять экран — понадобится расширить outbox или показывать без времени.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 05 DARK ======================= -->
+<section class="sec" data-sec="dark">
+  <div class="sec-head">
+    <span class="sec-num">05</span>
+    <div>
+      <h2>Тёмная тема</h2>
+      <p>Не отдельный дизайн, а те же токены с другими значениями. Семантика статусов сохраняется, акцент светлеет, поверхности поднимаются на 3–5%.</p>
+    </div>
+  </div>
+  <div class="row">
+
+    <!-- DARK HOME -->
+    <div class="frame">
+      <div class="frame-label"><span class="n">5.1</span><b>Захват</b><span>dark</span></div>
+      <div class="phone dark">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6 6 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr">
+          <div class="home-top">
+            <div class="brand">Finance</div>
+            <span class="chip chip-ok"><i class="dt"></i>Синхронизировано</span>
+          </div>
+
+          <div class="viewfinder" style="background:radial-gradient(120% 100% at 50% 0%,#2A2350 0%,#231D43 55%,#1B1733 100%);border-color:rgba(155,132,255,.22)">
+            <i class="vf-c tl" style="border-color:rgba(155,132,255,.55)"></i><i class="vf-c tr" style="border-color:rgba(155,132,255,.55)"></i><i class="vf-c bl" style="border-color:rgba(155,132,255,.55)"></i><i class="vf-c br" style="border-color:rgba(155,132,255,.55)"></i>
+            <svg class="vf-ghost" style="color:#9B84FF;opacity:.18" aria-hidden="true"><use href="#fi-receipt"/></svg>
+            <div class="vf-center">
+              <div class="vf-hint" style="background:rgba(18,16,24,.6);color:#EDE9FF">Наведите на чек</div>
+              <div class="vf-sub" style="color:#A79BD6">QR ФНС распознаётся автоматически</div>
+            </div>
+            <div class="scanline"></div>
+          </div>
+
+          <button class="btn btn-primary"><svg class="i24"><use href="#fi-camera"/></svg>Сканировать чек</button>
+
+          <div class="seg"><div class="on">Один</div><div>Многостр.</div></div>
+
+          <div class="card manual">
+            <div class="manual-top"><span class="lbl">Ввести вручную</span><span class="cur">RUB</span></div>
+            <div class="amount">0&nbsp;₽<span class="caret"></span></div>
+            <button class="btn btn-soft btn-sm">Добавить в очередь</button>
+          </div>
+
+          <div class="hintline"><svg class="i16"><use href="#fi-cloud"/></svg>Чеки уходят в облако автоматически</div>
+        </div>
+        <nav class="nav">
+          <div class="nav-item on"><svg class="i24"><use href="#fi-camera"/></svg><span>Захват</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-receipt"/></svg><span>Чеки</span></div>
+          <div class="nav-item"><span class="nav-ico"><svg class="i24"><use href="#fi-cloud"/></svg></span><span>Синк</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-menu"/></svg><span>Ещё</span></div>
+        </nav>
+      </div>
+      <div class="frame-note">Очередь пуста — чип зелёный «Синхронизировано». В светлой теме на этом же экране показан жёлтый чип «3 в очереди»: обе ветки — один компонент.</div>
+    </div>
+
+    <!-- DARK HISTORY -->
+    <div class="frame">
+      <div class="frame-label"><span class="n">5.2</span><b>Чеки</b><span>dark</span></div>
+      <div class="phone dark">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6 6 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr">
+          <div class="appbar">
+            <h3>Мои чеки</h3>
+            <div class="acts">
+              <button class="iconbtn"><svg class="i20"><use href="#fi-search"/></svg></button>
+              <button class="iconbtn"><svg class="i20"><use href="#fi-filter"/></svg></button>
+            </div>
+          </div>
+
+          <div class="card sum">
+            <div>
+              <div class="sum-lbl">Расходы за месяц</div>
+              <div class="sum-amt">12 480 ₽</div>
+              <div class="sum-sub">декабрь · 6 чеков</div>
+            </div>
+            <div class="donut-wrap">
+              <svg class="donut" viewBox="0 0 100 100" aria-hidden="true">
+                <circle cx="50" cy="50" r="38" fill="none" stroke="var(--surface-2)" stroke-width="15"/>
+                <g transform="rotate(-90 50 50)" fill="none" stroke-width="15" pathLength="100">
+                  <circle cx="50" cy="50" r="38" stroke="#9B84FF" stroke-dasharray="42 58" stroke-dashoffset="0"/>
+                  <circle cx="50" cy="50" r="38" stroke="#F3B45C" stroke-dasharray="28 72" stroke-dashoffset="-42"/>
+                  <circle cx="50" cy="50" r="38" stroke="#8DB4FF" stroke-dasharray="18 82" stroke-dashoffset="-70"/>
+                  <circle cx="50" cy="50" r="38" stroke="#5FD08A" stroke-dasharray="12 88" stroke-dashoffset="-88"/>
+                </g>
+              </svg>
+              <div class="donut-mid"><b>6</b><span>чеков</span></div>
+            </div>
+          </div>
+
+          <div class="legend">
+            <span><i style="background:#9B84FF"></i>Продукты 42%</span>
+            <span><i style="background:#F3B45C"></i>Кафе 28%</span>
+            <span><i style="background:#8DB4FF"></i>Транспорт 18%</span>
+            <span><i style="background:#5FD08A"></i>Аптека 12%</span>
+          </div>
+
+          <div class="chips">
+            <span class="chipf on">Все</span>
+            <span class="chipf">В очереди 1</span>
+            <span class="chipf">Ошибка 1</span>
+          </div>
+
+          <div class="rows">
+            <div class="row-item">
+              <span class="thumb a" style="background:#2A2350;color:#B9A8FF"><svg class="i20"><use href="#fi-receipt"/></svg></span>
+              <div class="row-m"><div class="row-name">Пятёрочка</div><div class="row-meta">12 дек, 14:30</div></div>
+              <div class="row-right"><span class="row-amt">1 250 ₽</span><span class="badge ok"><i class="dt"></i>Загружен</span></div>
+            </div>
+            <div class="row-item">
+              <span class="thumb b" style="background:#16233F;color:#8DB4FF"><svg class="i20"><use href="#fi-receipt"/></svg></span>
+              <div class="row-m"><div class="row-name">Яндекс.Такси</div><div class="row-meta">11 дек, 09:15</div></div>
+              <div class="row-right"><span class="row-amt">450 ₽</span><span class="badge warn"><i class="dt"></i>В очереди</span></div>
+            </div>
+            <div class="row-item">
+              <span class="thumb c" style="background:#3A1512;color:#FF8A80"><svg class="i20"><use href="#fi-receipt"/></svg></span>
+              <div class="row-m"><div class="row-name">Аптека 36,6</div><div class="row-meta">10 дек, 18:40</div></div>
+              <div class="row-right"><span class="row-amt">890 ₽</span><span class="badge bad"><i class="dt"></i>Ошибка</span></div>
+            </div>
+            <div class="row-item">
+              <span class="thumb d" style="background:#123A24;color:#5FD08A"><svg class="i20"><use href="#fi-receipt"/></svg></span>
+              <div class="row-m"><div class="row-name">Магнит</div><div class="row-meta">09 дек, 12:00</div></div>
+              <div class="row-right"><span class="row-amt">2 100 ₽</span><span class="badge info"><i class="dt"></i>Проверить</span></div>
+            </div>
+          </div>
+          <div class="alllink" style="color:var(--text-3)">Показать все 6 чеков</div>
+        </div>
+        <div class="fab"><svg class="i24"><use href="#fi-camera"/></svg></div>
+        <nav class="nav">
+          <div class="nav-item"><svg class="i24"><use href="#fi-camera"/></svg><span>Захват</span></div>
+          <div class="nav-item on"><svg class="i24"><use href="#fi-receipt"/></svg><span>Чеки</span></div>
+          <div class="nav-item"><span class="nav-ico"><svg class="i24"><use href="#fi-cloud"/></svg><i class="cnt">3</i></span><span>Синк</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-menu"/></svg><span>Ещё</span></div>
+        </nav>
+      </div>
+      <div class="frame-note">Бейджи статусов не инвертируются вслепую: фон статуса темнее поверхности, текст — пастельный. Контраст проверен по тем же парам.</div>
+    </div>
+
+    <!-- DARK SYNC -->
+    <div class="frame">
+      <div class="frame-label"><span class="n">5.3</span><b>Синк</b><span>dark</span></div>
+      <div class="phone dark">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6 6 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr">
+          <div class="appbar">
+            <h3>Синхронизация</h3>
+            <div class="acts"><button class="iconbtn"><svg class="i20"><use href="#fi-sync"/></svg></button></div>
+          </div>
+
+          <div class="card">
+            <div class="cardhead"><span class="lbl">Офлайн-очередь</span><span class="badge warn"><i class="dt"></i>Ждёт отправки</span></div>
+            <div class="stats">
+              <div class="stat"><b>3</b><span>позиции</span></div>
+              <div class="stat"><b>5</b><span>фото</span></div>
+            </div>
+            <div class="metaline">Последняя попытка 12:04 · Wi-Fi</div>
+            <button class="btn btn-primary btn-sm">Отправить в облако</button>
+          </div>
+
+          <div class="card">
+            <div class="cardhead"><span class="lbl">Пара с компьютером</span><span class="badge mut"><i class="dt"></i>Не спарено</span></div>
+            <p class="note">Отсканируйте QR на ПК — чеки будут попадать в общий учёт.</p>
+            <div class="qr" data-qr><div class="qr-logo"><span><svg class="i18"><use href="#fi-camera"/></svg></span></div></div>
+            <button class="btn btn-soft btn-sm">Показать QR</button>
+          </div>
+
+          <div class="card upd">
+            <div><div class="lbl">Обновление</div><div class="ver">Версия 0.8.11 (19)</div></div>
+            <button class="btn btn-ghost btn-sm" style="width:auto;padding:0 14px">Проверить</button>
+          </div>
+
+          <div class="tech">Room · CameraX · WorkManager</div>
+        </div>
+        <nav class="nav">
+          <div class="nav-item"><svg class="i24"><use href="#fi-camera"/></svg><span>Захват</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-receipt"/></svg><span>Чеки</span></div>
+          <div class="nav-item on"><svg class="i24"><use href="#fi-cloud"/></svg><span>Синк</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-menu"/></svg><span>Ещё</span></div>
+        </nav>
+      </div>
+      <div class="frame-note">Карточки в тёмной теме не «стеклянные»: непрозрачные поверхности и тени почти убраны, иерархия держится на границах.</div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ======================= 06 VARIANTS ======================= -->
+<section class="sec" data-sec="variants">
+  <div class="sec-head">
+    <span class="sec-num">06</span>
+    <div>
+      <h2>Два направления акцента</h2>
+      <p>Структура и токены общие. Разница — в насыщенности главного действия. A ближе к макету Qwen и к градиенту иконки приложения, B — спокойнее и дешевле в реализации.</p>
+    </div>
+  </div>
+  <div class="row">
+
+    <div class="frame">
+      <div class="frame-label"><span class="n">A</span><b>Градиент</b><span>как в макете</span></div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6 6 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr">
+          <div class="home-top"><div class="brand">Finance</div><span class="chip chip-warn"><i class="dt"></i>3 в очереди</span></div>
+          <div class="viewfinder">
+            <i class="vf-c tl"></i><i class="vf-c tr"></i><i class="vf-c bl"></i><i class="vf-c br"></i>
+            <svg class="vf-ghost" aria-hidden="true"><use href="#fi-receipt"/></svg>
+            <div class="vf-center"><div class="vf-hint">Наведите на чек</div><div class="vf-sub">QR ФНС распознаётся автоматически</div></div>
+            <div class="scanline"></div>
+          </div>
+          <button class="btn btn-primary"><svg class="i24"><use href="#fi-camera"/></svg>Сканировать чек</button>
+          <div class="seg"><div class="on">Один</div><div>Многостр.</div></div>
+          <div class="card manual">
+            <div class="manual-top"><span class="lbl">Ввести вручную</span><span class="cur">RUB</span></div>
+            <div class="amount">0&nbsp;₽<span class="caret"></span></div>
+            <button class="btn btn-soft btn-sm">Добавить в очередь</button>
+          </div>
+          <div class="hintline"><svg class="i16"><use href="#fi-cloud"/></svg>Чеки уходят в облако автоматически</div>
+        </div>
+        <nav class="nav">
+          <div class="nav-item on"><svg class="i24"><use href="#fi-camera"/></svg><span>Захват</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-receipt"/></svg><span>Чеки</span></div>
+          <div class="nav-item"><span class="nav-ico"><svg class="i24"><use href="#fi-cloud"/></svg><i class="cnt">3</i></span><span>Синк</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-menu"/></svg><span>Ещё</span></div>
+        </nav>
+      </div>
+      <div class="frame-note">Градиентная CTA читается как «главное», совпадает с иконкой лаунчера (#6366F1 → #4338CA). Риск: на градиенте хуже виден фокус-ринг, нужен явный outline.</div>
+    </div>
+
+    <div class="frame">
+      <div class="frame-label"><span class="n">B</span><b>Плоский индиго</b><span>спокойнее</span></div>
+      <div class="phone vflat">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6 6 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr">
+          <div class="home-top"><div class="brand">Finance</div><span class="chip chip-warn"><i class="dt"></i>3 в очереди</span></div>
+          <div class="viewfinder">
+            <i class="vf-c tl"></i><i class="vf-c tr"></i><i class="vf-c bl"></i><i class="vf-c br"></i>
+            <svg class="vf-ghost" aria-hidden="true"><use href="#fi-receipt"/></svg>
+            <div class="vf-center"><div class="vf-hint">Наведите на чек</div><div class="vf-sub">QR ФНС распознаётся автоматически</div></div>
+            <div class="scanline"></div>
+          </div>
+          <button class="btn btn-primary"><svg class="i24"><use href="#fi-camera"/></svg>Сканировать чек</button>
+          <div class="seg"><div class="on">Один</div><div>Многостр.</div></div>
+          <div class="card manual">
+            <div class="manual-top"><span class="lbl">Ввести вручную</span><span class="cur">RUB</span></div>
+            <div class="amount">0&nbsp;₽<span class="caret"></span></div>
+            <button class="btn btn-soft btn-sm">Добавить в очередь</button>
+          </div>
+          <div class="hintline"><svg class="i16"><use href="#fi-cloud"/></svg>Чеки уходят в облако автоматически</div>
+        </div>
+        <nav class="nav">
+          <div class="nav-item on"><svg class="i24"><use href="#fi-camera"/></svg><span>Захват</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-receipt"/></svg><span>Чеки</span></div>
+          <div class="nav-item"><span class="nav-ico"><svg class="i24"><use href="#fi-cloud"/></svg><i class="cnt">3</i></span><span>Синк</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-menu"/></svg><span>Ещё</span></div>
+        </nav>
+      </div>
+      <div class="frame-note">Плоская кнопка и нейтральный видоискатель: меньше «маркетинга», проще в Compose, лучше контраст текста. Риск: главный экран выглядит как обычная форма.</div>
+    </div>
+
+    <div class="compare">
+      <div class="card">
+        <span class="tag a">A · градиент</span>
+        <ul>
+          <li>выразительный фокус на сканировании;</li>
+          <li>совпадает с иконкой приложения;</li>
+          <li>+1 градиент в теме, тени на CTA.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <span class="tag b">B · плоский</span>
+        <ul>
+          <li>спокойнее и «утилитарнее»;</li>
+          <li>проще фокус-состояния и тёмная тема;</li>
+          <li>−1 визуальный акцент, нужен другой способ выделить CTA.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <span class="tag b">гибрид</span>
+        <h4>Если не выбирается</h4>
+        <p>A для онбординга и пустых состояний, B — для повседневных экранов. Но это два стиля в одном продукте, поэтому вариант хуже.</p>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ======================= 07 QUESTIONS ======================= -->
+<section class="sec" data-sec="questions">
+  <div class="sec-head">
+    <span class="sec-num">07</span>
+    <div>
+      <h2>Что нужно утвердить</h2>
+      <p>Пока это черновик: код не тронут. Ниже — решения, без которых реализация начнёт угадывать.</p>
+    </div>
+  </div>
+  <div class="qgrid">
+    <div class="q">
+      <div class="n">01 · ЦВЕТ</div>
+      <h4>Акцент: A (градиент) или B (плоский)?</h4>
+      <p>В макете Qwen — фиолетовый #5B3DF5, иконка приложения — индиго #6366F1→#4338CA, десктоп — изумрудный Aura. Три разных акцента в одном продукте.</p>
+      <div class="why">Нужно выбрать один и решить, переносить ли десктоп на бренд-индиго отдельной задачей.</div>
+    </div>
+    <div class="q">
+      <div class="n">02 · НАВИГАЦИЯ</div>
+      <h4>4 вкладки + FAB — или 3 вкладки?</h4>
+      <p>Захват/Чеки/Синк — рабочие сценарии, «Ещё» — редко. FAB дублирует захват с любых экранов.</p>
+      <div class="why">Влияет на число экранов и на то, куда переедут настройки.</div>
+    </div>
+    <div class="q">
+      <div class="n">03 · СТАРТ</div>
+      <h4>Делать «Захват» стартовым экраном с видоискателем?</h4>
+      <p>Сейчас старт — форма с восемью кнопками. Видоискатель сразу открывает камеру, но добавляет требования к разрешениям.</p>
+      <div class="why">Если нет — «Сканировать» остаётся кнопкой, а домашним станет «Чеки».</div>
+    </div>
+    <div class="q">
+      <div class="n">04 · ДЕТАЛЬ</div>
+      <h4>Нужен экран детали чека?</h4>
+      <p>Черновик 4.1 показывает цепочку статусов. В outbox сейчас нет времени по шагам — экран придётся либо упростить, либо расширить контракт.</p>
+      <div class="why">Если оставляем — нужно решение по объёму данных.</div>
+    </div>
+    <div class="q">
+      <div class="n">05 · ВАЛЮТА</div>
+      <h4>RUB жёстко или из настроек?</h4>
+      <p>В макетах суммы в ₽. На Android валюта не выбирается, на ПК — базовая валюта в конфиге.</p>
+      <div class="why">Может потребоваться передача валюты в очередь или поле в настройках.</div>
+    </div>
+    <div class="q">
+      <div class="n">06 · ТЕМА</div>
+      <h4>Тёмная тема на Android — в этот релиз?</h4>
+      <p>Макеты показывают, что токены готовы. Но поддержка темы — отдельная работа: системная/ручная/по расписанию.</p>
+      <div class="why">Можно оставить только «Системная» в 0.9, ручную — позже.</div>
+    </div>
+    <div class="q">
+      <div class="n">07 · ТЕКСТЫ</div>
+      <h4>«Синк» или «Синхронизация» в нижнем меню?</h4>
+      <p>«Синк» короче и влезает при 375px, «Синхронизация» — понятнее, но длиннее и в меню не влезет.</p>
+      <div class="why">Сейчас в коде нигде нет меню — название можно выбрать свободно.</div>
+    </div>
+    <div class="q">
+      <div class="n">08 · КОНТРАКТ</div>
+      <h4>Утвердить токены как контракт?</h4>
+      <p><span class="mono">tokens.json</span> — начальная точка Compose-темы. После утверждения значения меняются только осознанно.</p>
+      <div class="why">Позволяет реализовать экраны без повторных согласований по цветам.</div>
+    </div>
+  </div>
+</section>
+
+<script>
+(function () {
+  var params = new URLSearchParams(location.search);
+  var view = params.get("view");
+  if (view) document.body.setAttribute("data-view", view);
+
+  // Decorative QR for the "pair with PC" card: deterministic, not scannable.
+  document.querySelectorAll("[data-qr]").forEach(function (box) {
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 25 25");
+    svg.setAttribute("shape-rendering", "crispEdges");
+    svg.setAttribute("aria-hidden", "true");
+    var n = 25, seed = 987654321;
+    function rnd() { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; }
+    function inQuiet(x, y) {
+      return [[0, 0], [18, 0], [0, 18]].some(function (f) {
+        return x >= f[0] - 1 && x <= f[0] + 7 && y >= f[1] - 1 && y <= f[1] + 7;
+      });
+    }
+    var d = "";
+    for (var y = 0; y < n; y++) {
+      for (var x = 0; x < n; x++) {
+        if (inQuiet(x, y)) continue;
+        if (x >= 9 && x <= 15 && y >= 9 && y <= 15) continue;
+        if (rnd() > 0.5) d += "M" + x + " " + y + "h1v1h-1z";
+      }
+    }
+    d += "M0 0h7v7h-7zM1 1h5v5h-5zM18 0h7v7h-7zM19 1h5v5h-5zM0 18h7v7h-7zM1 19h5v5h-5z";
+    d += "M2 2h3v3h-3zM20 2h3v3h-3zM2 20h3v3h-3z";
+    var path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", d);
+    path.setAttribute("fill", "currentColor");
+    path.setAttribute("fill-rule", "evenodd");
+    svg.appendChild(path);
+    box.insertBefore(svg, box.firstChild);
+  });
+})();
+</script>
+</body>
+</html>

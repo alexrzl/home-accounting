@@ -7,29 +7,34 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.Button
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 
 /**
- * ML Kit Document Scanner (Спринт 3, FR-AND-01): авто-обрезка/перспектива + многостраничный захват.
- * Возвращает content-URI страниц; импорт в Room-очередь выполняет вызывающая сторона.
+ * ML Kit Document Scanner (Спринт 3, FR-AND-01): авто-обрезка/перспектива и
+ * многостраничный захват. Возвращает content-URI страниц; импорт в Room-очередь
+ * выполняет вызывающая сторона. Экран «Захват» переключает режим «Один/Многостр.».
  */
 @Composable
-fun DocumentScanButton(
+fun rememberDocumentScanLauncher(
     onScanned: (List<Uri>) -> Unit,
     onError: (String) -> Unit,
-) {
+): () -> Unit {
     val context = LocalContext.current
+    val currentScanned by rememberUpdatedState(onScanned)
+    val currentError by rememberUpdatedState(onError)
+
     val launcher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartIntentSenderForResult()
+        ActivityResultContracts.StartIntentSenderForResult(),
     ) { result ->
         if (result.resultCode != Activity.RESULT_OK) {
-            onError("Сканирование отменено")
+            currentError("Сканирование отменено")
             return@rememberLauncherForActivityResult
         }
         val scanResult = result.data?.let { data ->
@@ -37,35 +42,35 @@ fun DocumentScanButton(
         }
         val pages = scanResult?.pages?.map { it.imageUri }.orEmpty()
         if (pages.isEmpty()) {
-            onError("Страницы не получены")
+            currentError("Страницы не получены")
         } else {
-            onScanned(pages)
+            currentScanned(pages)
         }
     }
 
-    Button(onClick = {
-        val activity = context.findActivity()
-        if (activity == null) {
-            onError("Нет Activity для запуска сканера")
-            return@Button
-        }
-        val options = GmsDocumentScannerOptions.Builder()
-            .setGalleryImportAllowed(false)
-            .setPageLimit(10)
-            .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
-            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
-            .build()
+    return remember(context, launcher) {
+        {
+            val activity = context.findActivity()
+            if (activity == null) {
+                currentError("Нет Activity для запуска сканера")
+            } else {
+                val options = GmsDocumentScannerOptions.Builder()
+                    .setGalleryImportAllowed(false)
+                    .setPageLimit(10)
+                    .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
+                    .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+                    .build()
 
-        GmsDocumentScanning.getClient(options)
-            .getStartScanIntent(activity)
-            .addOnSuccessListener { intentSender ->
-                launcher.launch(IntentSenderRequest.Builder(intentSender).build())
+                GmsDocumentScanning.getClient(options)
+                    .getStartScanIntent(activity)
+                    .addOnSuccessListener { intentSender ->
+                        launcher.launch(IntentSenderRequest.Builder(intentSender).build())
+                    }
+                    .addOnFailureListener { exception ->
+                        currentError(exception.message ?: "Не удалось запустить сканер")
+                    }
             }
-            .addOnFailureListener { exception ->
-                onError(exception.message ?: "Не удалось запустить сканер")
-            }
-    }) {
-        Text("Сканировать чек (авто, многостр.)")
+        }
     }
 }
 
