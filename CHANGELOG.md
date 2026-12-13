@@ -1,6 +1,6 @@
 # CHANGELOG — Finance
 
-## [Unreleased] — Android: редизайн (4 вкладки + FAB)
+## [0.9.0] — 2026-12-13 — Android: редизайн (4 вкладки + FAB)
 
 ### Added
 - Макеты редизайна Android: `design/android-redesign/` — доска `preview.html` (токены, 4 вкладки, состояния, деталь, тёмная тема, варианты A/B), `tokens.json`, скриншоты доски и реального приложения.
@@ -14,12 +14,13 @@
 - `MainActivity` — только `CaptureDatabase` + `FinanceRoot`; прежние экраны-«пилюли» удалены.
 - `DocumentScanner`: `DocumentScanButton` заменён на `rememberDocumentScanLauncher` (режим «Многостр.» на экране «Захват»).
 - `UpdateCheckButton` получил `modifier`/`label`/`compact` — компактная outline-кнопка «Проверить» в карточках.
+- Версия **0.9.0**: workspace `Cargo.toml`, `tauri.conf.json`, demo-версия mock; Android `versionCode = 20` / `versionName = "0.9.0"`.
 
 ### Removed
 - `ui/HistoryScreen.kt` — заменён экраном «Чеки» и `StatusUi.kt`.
 
 ### Notes
-- Версия не поднималась (остаётся 0.8.11), релиз не публиковался; см. `docs/PROGRESS.md`.
+- Релиз `v0.9.0` собирается и публикуется workflow `release.yml` (тег `v0.9.0`, assets + `manifest.json`); см. `docs/PROGRESS.md`.
 - «Чеки» показывают количество, а не сумму: в `BatchCard` нет сумм/категорий.
 - Прогресс отправки индетерминированный: `UploadWorker` не публикует счётчик файлов.
 
