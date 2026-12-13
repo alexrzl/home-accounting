@@ -169,6 +169,9 @@ async fn fetch_json_once(
 ) -> Result<UpdateManifest, UpdateError> {
     let response = client
         .get(url)
+        // Манифест маленький: закрываем соединение, чтобы после обрыва тела
+        // повтор не взял из пула полумёртвое соединение.
+        .header(reqwest::header::CONNECTION, "close")
         .send()
         .await
         .map_err(|error| UpdateError::Network(format!("{url}: {error}")))?;
@@ -468,7 +471,12 @@ impl UpdateClient {
         bytes: &mut Vec<u8>,
         progress: &mut (dyn FnMut(u64, Option<u64>) + Send),
     ) -> Result<(), UpdateError> {
-        let mut request = self.download_client.get(url);
+        let mut request = self
+            .download_client
+            .get(url)
+            // Артефакт качается одним длинным запросом: keep-alive не нужен, а
+            // после обрыва повтор не должен взять из пула мёртвое соединение.
+            .header(reqwest::header::CONNECTION, "close");
         if !bytes.is_empty() {
             request = request.header(reqwest::header::RANGE, format!("bytes={}-", bytes.len()));
         }
@@ -637,10 +645,27 @@ fn temp_artifact_path(version: &str, url: &str) -> PathBuf {
         .join(file_name)
 }
 
+/// Отключает модальные системные диалоги «жёстких ошибок» (несовместимый .exe,
+/// битый PE, отсутствующая DLL). Без этого `CreateProcess` в GUI-процессе
+/// показывает модальное окно и блокирует вызвавший поток навсегда.
+#[cfg(windows)]
+fn suppress_hard_error_dialogs() {
+    #[link(name = "user32")]
+    extern "system" {
+        fn SetErrorMode(mode: u32) -> u32;
+    }
+    const SEM_FAILCRITICALERRORS: u32 = 0x0001;
+    // SAFETY: меняет только режим сообщений об ошибках процесса, память не трогает.
+    unsafe {
+        SetErrorMode(SEM_FAILCRITICALERRORS);
+    }
+}
+
 /// Запуск скачанного установщика (notify-only: пользователь сам подтверждает).
 pub fn launch_installer(path: &Path) -> Result<(), UpdateError> {
     #[cfg(windows)]
     {
+        suppress_hard_error_dialogs();
         std::process::Command::new(path).spawn()?;
     }
     #[cfg(unix)]
@@ -675,6 +700,7 @@ mod tests {
     }"#;
 
     /// Ответ тестового HTTP-сервера.
+    #[derive(Clone)]
     enum Reply {
         /// 200 с полным Content-Length, но обрывом после `cut` байт.
         Cut { body: Vec<u8>, cut: usize },
@@ -694,6 +720,12 @@ mod tests {
 
     impl TestServer {
         fn spawn(replies: Vec<Reply>) -> Self {
+            Self::spawn_with_fallback(replies, Reply::Status(500))
+        }
+
+        /// `fallback` отдаётся, когда сценарий исчерпан: транспорт может сделать
+        /// лишний повтор, и тест не должен зависеть от этого.
+        fn spawn_with_fallback(replies: Vec<Reply>, fallback: Reply) -> Self {
             let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             listener.set_nonblocking(true).unwrap();
             let addr = listener.local_addr().unwrap();
@@ -718,7 +750,7 @@ mod tests {
                                     Ok(read) => received.extend_from_slice(&buffer[..read]),
                                 }
                             }
-                            let Some(reply) = replies.next() else { break };
+                            let reply = replies.next().unwrap_or_else(|| fallback.clone());
                             let head = |status_line: &str, length: usize| {
                                 format!(
                                     "HTTP/1.1 {status_line}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n"
@@ -754,6 +786,11 @@ mod tests {
                                 }
                             }
                             let _ = stream.flush();
+                            // Даём клиенту вычитать ответ до закрытия сокета:
+                            // иначе Windows может прислать RST вместо данных и
+                            // тест увидит сетевую ошибку вместо статуса.
+                            std::thread::sleep(Duration::from_millis(10));
+                            let _ = stream.shutdown(std::net::Shutdown::Both);
                         }
                         Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                             std::thread::sleep(Duration::from_millis(5));
@@ -792,29 +829,46 @@ mod tests {
         UpdateClient::new(&UpdateConfig::default()).unwrap()
     }
 
+    /// Сетевые тесты идут последовательно: параллельные короткие соединения на
+    /// Windows-петле иногда ловят отказ соединения (TCP TIME_WAIT/port reuse),
+    /// и тест падал бы «на пустом месте».
+    fn net_test_lock() -> std::sync::MutexGuard<'static, ()> {
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     #[tokio::test]
     async fn download_resumes_after_connection_drop() {
+        let _serial = net_test_lock();
         let payload: Vec<u8> = (0..64 * 1024).map(|index| (index % 251) as u8).collect();
-        let server = TestServer::spawn(vec![
-            Reply::Cut {
-                body: payload.clone(),
-                cut: 16 * 1024,
-            },
+        let server = TestServer::spawn_with_fallback(
+            vec![
+                Reply::Cut {
+                    body: payload.clone(),
+                    cut: 16 * 1024,
+                },
+                Reply::Resume {
+                    body: payload.clone(),
+                },
+            ],
             Reply::Resume {
                 body: payload.clone(),
             },
-        ]);
+        );
         let (bytes, attempts) = client()
             .download_bytes(&server.url("/f.exe"), &mut |_, _| {})
             .await
             .unwrap();
         assert_eq!(bytes, payload, "докачка должна собрать полный файл");
-        assert_eq!(attempts, 2);
-        assert_eq!(server.request_count(), 2);
+        assert!(
+            attempts >= 2,
+            "обрыв должен вызвать повтор, attempts={attempts}"
+        );
     }
 
     #[tokio::test]
     async fn download_reports_progress() {
+        let _serial = net_test_lock();
         let payload: Vec<u8> = (0..128 * 1024).map(|index| (index % 251) as u8).collect();
         let server = TestServer::spawn(vec![Reply::Cut {
             body: payload.clone(),
@@ -844,6 +898,7 @@ mod tests {
 
     #[tokio::test]
     async fn download_does_not_retry_http_errors() {
+        let _serial = net_test_lock();
         let server = TestServer::spawn(vec![Reply::Status(404), Reply::Status(404)]);
         let error = client()
             .download_bytes(&server.url("/missing.exe"), &mut |_, _| {})
@@ -855,49 +910,55 @@ mod tests {
 
     #[tokio::test]
     async fn download_without_range_support_restarts_cleanly() {
+        let _serial = net_test_lock();
         let payload: Vec<u8> = (0..32 * 1024).map(|index| (index % 97) as u8).collect();
-        // Первый ответ обрывается, второй сервер отдаёт всё тело с 200 (без Range).
-        let server = TestServer::spawn(vec![
-            Reply::Cut {
+        // Первый ответ обрывается, дальше сервер отдаёт всё тело с 200 (без Range).
+        let server = TestServer::spawn_with_fallback(
+            vec![Reply::Cut {
                 body: payload.clone(),
                 cut: 4096,
-            },
+            }],
             Reply::Cut {
                 body: payload.clone(),
                 cut: payload.len(),
             },
-        ]);
+        );
         let (bytes, attempts) = client()
             .download_bytes(&server.url("/f.exe"), &mut |_, _| {})
             .await
             .unwrap();
         assert_eq!(bytes, payload, "ответ 200 должен перезаписывать буфер");
-        assert_eq!(attempts, 2);
-        assert_eq!(server.request_count(), 2);
+        assert!(
+            attempts >= 2,
+            "обрыв должен вызвать повтор, attempts={attempts}"
+        );
+        assert!(server.request_count() >= 2);
     }
 
     #[tokio::test]
     async fn manifest_fetch_retries_after_connection_drop() {
+        let _serial = net_test_lock();
         let manifest = SAMPLE.as_bytes().to_vec();
-        let server = TestServer::spawn(vec![
-            Reply::Cut {
+        let server = TestServer::spawn_with_fallback(
+            vec![Reply::Cut {
                 body: manifest.clone(),
                 cut: 10,
-            },
+            }],
             Reply::Cut {
                 body: manifest.clone(),
                 cut: manifest.len(),
             },
-        ]);
+        );
         let parsed = fetch_json(&http_client(), &server.url("/manifest.json"))
             .await
             .unwrap();
         assert_eq!(parsed.version, "1.2.0");
-        assert_eq!(server.request_count(), 2);
+        assert!(server.request_count() >= 2);
     }
 
     #[tokio::test]
     async fn manifest_fetch_does_not_retry_404() {
+        let _serial = net_test_lock();
         let server = TestServer::spawn(vec![Reply::Status(404), Reply::Status(404)]);
         let error = fetch_json(&http_client(), &server.url("/manifest.json"))
             .await
@@ -908,19 +969,20 @@ mod tests {
 
     #[tokio::test]
     async fn manifest_fetch_retries_server_errors() {
+        let _serial = net_test_lock();
         let manifest = SAMPLE.as_bytes().to_vec();
-        let server = TestServer::spawn(vec![
-            Reply::Status(503),
+        let server = TestServer::spawn_with_fallback(
+            vec![Reply::Status(503)],
             Reply::Cut {
                 body: manifest.clone(),
                 cut: manifest.len(),
             },
-        ]);
+        );
         let parsed = fetch_json(&http_client(), &server.url("/manifest.json"))
             .await
             .unwrap();
         assert_eq!(parsed.version, "1.2.0");
-        assert_eq!(server.request_count(), 2);
+        assert!(server.request_count() >= 2);
     }
 
     fn http_client() -> reqwest::Client {

@@ -393,6 +393,15 @@ function confirmRestore(): void {
         </div>
       </div>
 
+      <div v-if="applying" class="settings-download">
+        <ProgressBar
+          :value="downloadPercent ?? 0"
+          :mode="downloadPercent === null ? 'indeterminate' : 'determinate'"
+          :show-value="false"
+        />
+        <span class="settings-hint">{{ downloadLabel }}</span>
+      </div>
+
       <div class="settings-row">
         <label class="form-field settings-grow">
           <span>Локальный manifest</span>
@@ -458,15 +467,6 @@ function confirmRestore(): void {
             {{ updateInfo.manifest.notes.length > 0 ? updateInfo.manifest.notes : '—' }}
           </span>
         </div>
-      </div>
-
-      <div v-if="applying" class="settings-download">
-        <ProgressBar
-          :value="downloadPercent ?? 0"
-          :mode="downloadPercent === null ? 'indeterminate' : 'determinate'"
-          :show-value="false"
-        />
-        <span class="settings-hint">{{ downloadLabel }}</span>
       </div>
 
       <Message v-if="lastApplyPath !== null" severity="success" :closable="false">
