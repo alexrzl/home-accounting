@@ -3,7 +3,7 @@ resolver = "2"
 members = ["core", "cli", "gui/src-tauri", "xtask"]
 
 [workspace.package]
-version = "0.8.10"
+version = "0.8.11"
 edition = "2021"
 
 [workspace.dependencies]

@@ -1,5 +1,11 @@
 # CHANGELOG — Finance
 
+## [0.8.11] — 2026-12-13 — Android release-APK подписан production-ключом
+
+### Changed
+- CI-секреты Android-подписи заданы: `ANDROID_KEYSTORE_BASE64` (keystore `~/.finance/keys/android-release.jks`, alias `finance`, сертификат SHA-256 `96:D7:B3:…:76:F3`, срок до 2054), `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Job `android` в `release.yml` декодирует keystore и собирает **подписанный release-APK** вместо debug; fallback на debug остаётся только для локальных сборок без env.
+- Версия 0.8.11: `Cargo.toml` (workspace), `tauri.conf.json`, Android `versionCode = 19` / `versionName = 0.8.11`, demo-версия mock.
+
 ## [0.8.10] — 2026-12-13 — прогресс виден, установщик не «вешает» UI
 
 ### Fixed
