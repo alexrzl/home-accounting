@@ -134,17 +134,46 @@ pub trait UpdateProvider {
     async fn fetch_manifest(&self) -> Result<UpdateManifest, UpdateError>;
 }
 
+/// Попыток получить манифест: github.com периодически рвёт TLS-хендшейк и тело.
+const MANIFEST_ATTEMPTS: u32 = 3;
+/// Базовая пауза между попытками получить манифест (0.5 s, 1 s).
+const MANIFEST_RETRY_DELAY: Duration = Duration::from_millis(500);
+
+/// Загружает манифест с повторами: сеть/TLS и 5xx повторяются, 4xx — нет
+/// (404 = «релиза нет», 403 = доступ), чтобы не тратить попытки зря.
 async fn fetch_json(client: &reqwest::Client, url: &str) -> Result<UpdateManifest, UpdateError> {
+    let mut last_error: Option<UpdateError> = None;
+    for attempt in 1..=MANIFEST_ATTEMPTS {
+        match fetch_json_once(client, url).await {
+            Ok(manifest) => return Ok(manifest),
+            Err(error) => {
+                let retryable = match &error {
+                    UpdateError::Network(_) => true,
+                    UpdateError::Http(status) => *status >= 500,
+                    _ => false,
+                };
+                last_error = Some(error);
+                if !retryable || attempt == MANIFEST_ATTEMPTS {
+                    break;
+                }
+                tokio::time::sleep(MANIFEST_RETRY_DELAY * attempt).await;
+            }
+        }
+    }
+    Err(last_error.unwrap_or_else(|| UpdateError::Network(format!("{url}: manifest fetch failed"))))
+}
+
+async fn fetch_json_once(
+    client: &reqwest::Client,
+    url: &str,
+) -> Result<UpdateManifest, UpdateError> {
     let response = client
         .get(url)
         .send()
         .await
         .map_err(|error| UpdateError::Network(format!("{url}: {error}")))?;
     if !response.status().is_success() {
-        return Err(UpdateError::Network(format!(
-            "{url}: HTTP {}",
-            response.status()
-        )));
+        return Err(UpdateError::Http(response.status().as_u16()));
     }
     response
         .json()
@@ -788,6 +817,60 @@ mod tests {
         assert_eq!(bytes, payload, "ответ 200 должен перезаписывать буфер");
         assert_eq!(attempts, 2);
         assert_eq!(server.request_count(), 2);
+    }
+
+    #[tokio::test]
+    async fn manifest_fetch_retries_after_connection_drop() {
+        let manifest = SAMPLE.as_bytes().to_vec();
+        let server = TestServer::spawn(vec![
+            Reply::Cut {
+                body: manifest.clone(),
+                cut: 10,
+            },
+            Reply::Cut {
+                body: manifest.clone(),
+                cut: manifest.len(),
+            },
+        ]);
+        let parsed = fetch_json(&http_client(), &server.url("/manifest.json"))
+            .await
+            .unwrap();
+        assert_eq!(parsed.version, "1.2.0");
+        assert_eq!(server.request_count(), 2);
+    }
+
+    #[tokio::test]
+    async fn manifest_fetch_does_not_retry_404() {
+        let server = TestServer::spawn(vec![Reply::Status(404), Reply::Status(404)]);
+        let error = fetch_json(&http_client(), &server.url("/manifest.json"))
+            .await
+            .unwrap_err();
+        assert!(matches!(error, UpdateError::Http(404)), "{error}");
+        assert_eq!(server.request_count(), 1, "404 — это «релиза нет»");
+    }
+
+    #[tokio::test]
+    async fn manifest_fetch_retries_server_errors() {
+        let manifest = SAMPLE.as_bytes().to_vec();
+        let server = TestServer::spawn(vec![
+            Reply::Status(503),
+            Reply::Cut {
+                body: manifest.clone(),
+                cut: manifest.len(),
+            },
+        ]);
+        let parsed = fetch_json(&http_client(), &server.url("/manifest.json"))
+            .await
+            .unwrap();
+        assert_eq!(parsed.version, "1.2.0");
+        assert_eq!(server.request_count(), 2);
+    }
+
+    fn http_client() -> reqwest::Client {
+        reqwest::Client::builder()
+            .timeout(Duration::from_secs(5))
+            .build()
+            .unwrap()
     }
 
     #[tokio::test]
