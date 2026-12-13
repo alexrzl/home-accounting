@@ -99,6 +99,9 @@ fun ReceiptsScreen(
     val summary by summarySource.collectAsState(initial = null)
     val monthKey = remember { LocalDate.now().toString().take(7) }
     val month = remember(summary, monthKey) { summary?.forMonth(monthKey) }
+    val monthReceiptCount = remember(batches, monthKey) {
+        batches.count { it.date.startsWith(monthKey) }
+    }
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
@@ -226,7 +229,7 @@ fun ReceiptsScreen(
                         Spacer(modifier = Modifier.height(3.dp))
                         Text(
                             text = "${monthName(currentMonth.month)} · " +
-                                "${batches.size} ${receiptWord(batches.size)}",
+                                "$monthReceiptCount ${receiptWord(monthReceiptCount)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
