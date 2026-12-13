@@ -17,7 +17,7 @@
 - Версия **0.9.1**: workspace `Cargo.toml`, `tauri.conf.json`, demo-версия mock; Android `versionCode = 21` / `versionName = "0.9.1"`.
 
 ### Notes
-- Релиз `v0.9.1` публикуется workflow `release.yml` (тег `v0.9.1`, 13 assets + `manifest.json`); см. `docs/PROGRESS.md`.
+- Релиз `v0.9.1` опубликован workflow `release.yml` (run `49150319109`, 13 assets + `manifest.json`); см. `docs/PROGRESS.md`.
 - Сводка и суммы опциональны: старые ПК не публикуют `summary.json`/поля `total` — Android показывает fallback.
 - Room: БД **v5** (миграции 3→4 для сводки и 4→5 для суммы батча).
 
