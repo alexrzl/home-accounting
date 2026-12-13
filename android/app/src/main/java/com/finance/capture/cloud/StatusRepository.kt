@@ -5,12 +5,19 @@ import com.finance.capture.data.BatchStatusEntity
 import com.finance.capture.data.BatchStatusDao
 import com.finance.capture.data.BatchStatusParser
 import com.finance.capture.data.CaptureDatabase
+import com.finance.capture.data.ExpenseSummary
+import com.finance.capture.data.ExpenseSummaryDao
+import com.finance.capture.data.ExpenseSummaryEntity
+import com.finance.capture.data.ExpenseSummaryParser
 import com.finance.capture.data.PendingExpense
 import com.finance.capture.data.PendingExpenseDao
 import com.finance.capture.data.PendingPhoto
 import com.finance.capture.data.PendingPhotoDao
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import java.time.Instant
 
 /** Строка экрана «Мои чеки»: батч + число файлов + статус (облачный или локальный). */
 data class BatchCard(
@@ -37,6 +44,7 @@ class StatusRepository(
     private val photoDao: PendingPhotoDao,
     private val statusDao: BatchStatusDao,
     private val client: CloudClient,
+    private val summaryDao: ExpenseSummaryDao? = null,
 ) {
 
     /**
@@ -66,8 +74,41 @@ class StatusRepository(
             statusDao.upsert(status.toEntity())
             updated++
         }
+        // Сводка аддитивна: её ошибка не должна ломать обновление статусов.
+        runCatching { refreshSummary() }
         return StatusRefreshResult(updated = updated, failed = failed, errors = errors)
     }
+
+    /** Забрать `outbox/summary.json` и обновить кэш; `false`, если файла нет/битый. */
+    suspend fun refreshSummary(): Boolean {
+        val dao = summaryDao ?: return false
+        val bytes = try {
+            client.get(SUMMARY_PATH)
+        } catch (_: Exception) {
+            return false
+        } ?: return false
+        val json = try {
+            String(bytes, Charsets.UTF_8)
+        } catch (_: Exception) {
+            return false
+        }
+        val parsed = runCatching { ExpenseSummaryParser.parse(json) }.getOrNull() ?: return false
+        dao.upsert(
+            ExpenseSummaryEntity(
+                json = json,
+                updatedAt = Instant.now().toString(),
+            ),
+        )
+        return parsed.months.isNotEmpty() || parsed.baseCurrency.isNotBlank()
+    }
+
+    /** Последняя сводка из Room-кэша (null, если ещё не загружали). */
+    fun observeSummary(): Flow<ExpenseSummary?> =
+        summaryDao?.observe()?.map { entity ->
+            entity?.let { row ->
+                runCatching { ExpenseSummaryParser.parse(row.json) }.getOrNull()
+            }
+        } ?: flowOf(null)
 
     suspend fun distinctBatchIds(): List<String> =
         (expenseDao.distinctBatchIds() + photoDao.distinctBatchIds()).distinct()
@@ -114,6 +155,7 @@ class StatusRepository(
 
     companion object {
         const val STATUS_ROOT = "${BatchUploader.CLOUD_ROOT}/outbox/status"
+        const val SUMMARY_PATH = "${BatchUploader.CLOUD_ROOT}/outbox/summary.json"
 
         fun create(context: Context, settings: CloudSettings, db: CaptureDatabase): StatusRepository =
             StatusRepository(
@@ -121,6 +163,7 @@ class StatusRepository(
                 photoDao = db.pendingPhotoDao(),
                 statusDao = db.batchStatusDao(),
                 client = CloudClientFactory.create(context, settings),
+                summaryDao = db.expenseSummaryDao(),
             )
     }
 }

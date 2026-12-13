@@ -46,10 +46,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.finance.capture.cloud.BatchCard
 import com.finance.capture.cloud.StatusRepository
+import com.finance.capture.data.CategoryExpense
+import com.finance.capture.data.ExpenseSummary
+import com.finance.capture.data.MonthExpenses
 import com.finance.capture.ui.components.FinanceCard
 import com.finance.capture.ui.components.GradientButton
 import com.finance.capture.ui.components.IconTile
 import com.finance.capture.ui.components.StatusBadge
+import com.finance.capture.ui.format.formatMoney
+import com.finance.capture.ui.format.monthName
+import com.finance.capture.ui.format.percentOf
 import com.finance.capture.ui.icons.FinanceIcons
 import com.finance.capture.ui.status.BatchGroup
 import com.finance.capture.ui.status.StatusKind
@@ -64,6 +70,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 
 private enum class ReceiptFilter(val label: String) {
     All("Все"),
@@ -86,6 +93,12 @@ fun ReceiptsScreen(
         repository?.observeBatches() ?: flowOf(emptyList<BatchCard>())
     }
     val batches by source.collectAsState(initial = emptyList())
+    val summarySource = remember(repository) {
+        repository?.observeSummary() ?: flowOf<ExpenseSummary?>(null)
+    }
+    val summary by summarySource.collectAsState(initial = null)
+    val monthKey = remember { LocalDate.now().toString().take(7) }
+    val month = remember(summary, monthKey) { summary?.forMonth(monthKey) }
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
@@ -188,52 +201,94 @@ fun ReceiptsScreen(
         }
 
         FinanceCard(modifier = Modifier.padding(top = 6.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Чеков всего",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = batches.size.toString(),
-                        style = MaterialTheme.typography.displayLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = "Суммы и категории — после обработки на ПК",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            val currentMonth = month
+            if (currentMonth != null && currentMonth.total > 0.0) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Расходы за месяц",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = formatMoney(
+                                currentMonth.total,
+                                summary?.baseCurrency ?: "RUB",
+                            ),
+                            style = MaterialTheme.typography.displayLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = "${monthName(currentMonth.month)} · " +
+                                "${batches.size} ${receiptWord(batches.size)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    CategoryDonut(
+                        month = currentMonth,
+                        modifier = Modifier.size(92.dp),
                     )
                 }
-                StatusDonut(
-                    counts = counts,
-                    total = batches.size,
-                    modifier = Modifier.size(92.dp),
-                )
-            }
 
-            Spacer(modifier = Modifier.height(12.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Spacer(modifier = Modifier.height(12.dp))
+                CategoryLegend(
+                    month = currentMonth,
+                )
+            } else {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    LegendItem(BatchGroup.Uploaded, counts[BatchGroup.Uploaded] ?: 0, Modifier.weight(1f))
-                    LegendItem(BatchGroup.Pending, counts[BatchGroup.Pending] ?: 0, Modifier.weight(1f))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Чеков всего",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = batches.size.toString(),
+                            style = MaterialTheme.typography.displayLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = "Суммы и категории — после обработки на ПК",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    StatusDonut(
+                        counts = counts,
+                        total = batches.size,
+                        modifier = Modifier.size(92.dp),
+                    )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    LegendItem(BatchGroup.Error, counts[BatchGroup.Error] ?: 0, Modifier.weight(1f))
-                    LegendItem(BatchGroup.Review, counts[BatchGroup.Review] ?: 0, Modifier.weight(1f))
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        LegendItem(BatchGroup.Uploaded, counts[BatchGroup.Uploaded] ?: 0, Modifier.weight(1f))
+                        LegendItem(BatchGroup.Pending, counts[BatchGroup.Pending] ?: 0, Modifier.weight(1f))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        LegendItem(BatchGroup.Error, counts[BatchGroup.Error] ?: 0, Modifier.weight(1f))
+                        LegendItem(BatchGroup.Review, counts[BatchGroup.Review] ?: 0, Modifier.weight(1f))
+                    }
                 }
             }
         }
@@ -457,6 +512,128 @@ private fun StatusDonut(
             )
         }
     }
+}
+
+@Composable
+private fun CategoryDonut(
+    month: MonthExpenses,
+    modifier: Modifier = Modifier,
+    ringWidth: Dp = 14.dp,
+) {
+    val track = MaterialTheme.colorScheme.surfaceVariant
+    val total = month.total
+
+    Box(modifier = modifier) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val stroke = ringWidth.toPx()
+            val size = Size(this.size.width - stroke, this.size.height - stroke)
+            val topLeft = Offset(stroke / 2f, stroke / 2f)
+            drawArc(
+                color = track,
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = size,
+                style = Stroke(width = stroke, cap = StrokeCap.Butt),
+            )
+            if (total > 0.0) {
+                var angle = -90f
+                month.categories.forEachIndexed { index, category ->
+                    if (category.amount <= 0.0) return@forEachIndexed
+                    val sweep = 360f * (category.amount / total).toFloat()
+                    drawArc(
+                        color = categoryColor(category, index),
+                        startAngle = angle,
+                        sweepAngle = sweep,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = size,
+                        style = Stroke(width = stroke, cap = StrokeCap.Butt),
+                    )
+                    angle += sweep
+                }
+            }
+        }
+    }
+}
+
+private data class LegendEntry(
+    val name: String,
+    val percent: Int,
+    val color: Color,
+)
+
+@Composable
+private fun CategoryLegend(month: MonthExpenses) {
+    val outline = MaterialTheme.colorScheme.outline
+    val entries = buildList {
+        month.categories.take(4).forEachIndexed { index, category ->
+            add(
+                LegendEntry(
+                    name = category.name,
+                    percent = percentOf(category.amount, month.total),
+                    color = categoryColor(category, index),
+                ),
+            )
+        }
+        val rest = month.categories.drop(4).sumOf { it.amount }
+        if (rest > 0.0) {
+            add(
+                LegendEntry(
+                    name = "Другое",
+                    percent = percentOf(rest, month.total),
+                    color = outline,
+                ),
+            )
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        entries.chunked(2).forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                row.forEach { entry ->
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(entry.color),
+                        )
+                        Text(
+                            text = "${entry.name} ${entry.percent}%",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+private val CATEGORY_PALETTE = listOf(
+    Color(0xFF5B3DF5),
+    Color(0xFFF59E0B),
+    Color(0xFF2E6BE6),
+    Color(0xFF12A150),
+    Color(0xFFE5484D),
+)
+
+private fun categoryColor(category: CategoryExpense, index: Int): Color {
+    val custom = category.color?.let { hex ->
+        runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrNull()
+    }
+    return custom ?: CATEGORY_PALETTE[index % CATEGORY_PALETTE.size]
 }
 
 @Composable

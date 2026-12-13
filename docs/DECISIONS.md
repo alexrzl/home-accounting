@@ -504,3 +504,12 @@ Unverified после фиксов: CSP в живом Tauri-окне (прове
 
 
 
+
+## 37. Android: сводка расходов из outbox (2026-12-13, Unreleased)
+
+- **Задача:** экран «Чеки» должен показывать «Расходы за месяц» и разбивку по категориям (макет 0.9.0), но `BatchCard` содержит только статус батча.
+- **Решение:** аддитивное расширение outbox §7.4 — файл `home-finance/outbox/summary.json`: `{schema_version, generated_at, base_currency, months:[{month:"YYYY-MM", total, categories:[{name, amount, color?}]}]}`. Суммы — только `type='expense'`, приведены к базовой валюте домохозяйства по `fx_rate`, окно 400 дней, месяцы и категории отсортированы по убыванию. Публикуется в `outbox::publish_all` только при изменении стабильной части (без `generated_at`).
+- **Android:** `StatusRepository.refreshSummary()` забирает файл в Room-кэш `expense_summary` (БД v4, миграция 3→4); экран «Чеки» показывает сумму, донат и легенду за текущий месяц, при отсутствии данных — прежнюю сводку по статусам. Ошибка сводки не ломает обновление статусов.
+- **Обратная совместимость:** файл аддитивный, старые Android-сборки его игнорируют; старые ПК его не публикуют — Android показывает fallback по статусам.
+- **Проверка:** `cargo test -p finance-core` **165/165**, `outbox::` 4/4, clippy/fmt чисто; Android JVM **26/26**, instrumented **43/43**; на эмуляторе подложен sample `summary.json` — «12 480 ₽», донат и легенда (скриншоты `design/android-redesign/screens/device/11-summary-light.png`, `12-summary-dark.png`).
+- **Осталось:** суммы в детали чека и в списке (нужны per-batch данные) и проверка на реальном WebDAV после публикации ПК.

@@ -3,9 +3,14 @@
 ## [Unreleased] — Android: честный прогресс отправки по файлам
 
 ### Added
+- **Сводка расходов в «Чеках»:** ПК публикует аддитивный `home-finance/outbox/summary.json` (базовая валюта, месяцы, суммы и категории по `type='expense'`); Android кэширует его в Room (БД v4, миграция 3→4) и показывает «Расходы за месяц», донат по категориям и проценты; если файла нет — прежняя сводка по статусам.
 - `BatchUploader.uploadPending` сообщает прогресс `(done, total)` по файлам батча, включая `manifest.json`; `UploadWorker` публикует его в `WorkInfo.progress` (`progress_done`/`progress_total`).
 - Экран «Синк» показывает детерминированный прогресс-бар и подпись «Отправлено X из Y файлов», пока идёт отправка; если прогресс ещё не пришёл — индетерминированный индикатор, как раньше.
 - Instrumented-тест `uploadReportsFileProgress`: последовательность 0 → 1 → 2 → 3 и единый `total` для фото + `expenses.jsonl` + `manifest.json`.
+
+### Changed
+- `core/src/outbox.rs`: `summary_json`/`publish_summary` и публикация `summary.json` в `publish_all`; `StatusRepository.refresh()` дополнительно забирает сводку, её ошибка не влияет на статусы.
+- Android unit-тесты: `ExpenseSummaryParserTest` (2 теста); migration-тест проверяет `expense_summary` (2→4).
 
 ## [0.9.0] — 2026-12-13 — Android: редизайн (4 вкладки + FAB)
 

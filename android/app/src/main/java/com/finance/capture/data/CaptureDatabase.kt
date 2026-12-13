@@ -8,8 +8,13 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [PendingExpense::class, PendingPhoto::class, BatchStatusEntity::class],
-    version = 3,
+    entities = [
+        PendingExpense::class,
+        PendingPhoto::class,
+        BatchStatusEntity::class,
+        ExpenseSummaryEntity::class,
+    ],
+    version = 4,
     exportSchema = false,
 )
 abstract class CaptureDatabase : RoomDatabase() {
@@ -19,6 +24,8 @@ abstract class CaptureDatabase : RoomDatabase() {
     abstract fun pendingPhotoDao(): PendingPhotoDao
 
     abstract fun batchStatusDao(): BatchStatusDao
+
+    abstract fun expenseSummaryDao(): ExpenseSummaryDao
 
     companion object {
         private const val DB_NAME = "capture.db"
@@ -63,7 +70,27 @@ abstract class CaptureDatabase : RoomDatabase() {
             }
         }
 
-        internal val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+        /** v3 → v4: кэш месячной сводки расходов из outbox (FR-AND-04, расширение §7.4). */
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `expense_summary` (
+                        `id` INTEGER NOT NULL,
+                        `json` TEXT NOT NULL,
+                        `updatedAt` TEXT NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
+        internal val MIGRATIONS: Array<Migration> = arrayOf(
+            MIGRATION_1_2,
+            MIGRATION_2_3,
+            MIGRATION_3_4,
+        )
 
         @Volatile
         private var instance: CaptureDatabase? = null

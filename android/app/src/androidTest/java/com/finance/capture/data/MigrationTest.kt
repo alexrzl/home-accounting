@@ -61,6 +61,10 @@ class MigrationTest {
             cursor.moveToFirst()
             assertEquals(0, cursor.getInt(0))
         }
+        db.query("SELECT COUNT(*) FROM expense_summary", null).use { cursor ->
+            cursor.moveToFirst()
+            assertEquals(0, cursor.getInt(0))
+        }
         db.query("SELECT COUNT(*) FROM pending_expenses", null).use { cursor ->
             cursor.moveToFirst()
             assertEquals(1, cursor.getInt(0))

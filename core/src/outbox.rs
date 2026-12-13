@@ -6,10 +6,12 @@ use crate::cloud::{CloudProvider, CLOUD_ROOT};
 use crate::import::sha256_hex;
 use serde::Serialize;
 use sqlx::SqlitePool;
+use std::collections::BTreeMap;
 
 pub const OUTBOX_DIR: &str = "outbox";
 const STATUS_DIR: &str = "status";
 const SCHEMA_VERSION: u32 = 1;
+const SUMMARY_FILE: &str = "summary.json";
 
 #[derive(Debug, thiserror::Error)]
 pub enum OutboxError {
@@ -55,6 +57,40 @@ struct StatusItem {
     #[serde(skip_serializing_if = "Option::is_none")]
     receipt_id: Option<String>,
     kind: String,
+}
+
+/// Месячная сводка расходов для Android (аддитивное расширение outbox §7.4).
+/// Суммы приведены к базовой валюте домохозяйства по `fx_rate`.
+#[derive(Debug, Serialize)]
+struct SummaryFile {
+    schema_version: u32,
+    generated_at: String,
+    base_currency: String,
+    months: Vec<MonthSummary>,
+}
+
+#[derive(Debug, Serialize)]
+struct MonthSummary {
+    month: String,
+    total: f64,
+    categories: Vec<CategorySummary>,
+}
+
+#[derive(Debug, Serialize)]
+struct CategorySummary {
+    name: String,
+    amount: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    color: Option<String>,
+}
+
+#[derive(sqlx::FromRow)]
+struct ExpenseRow {
+    month: String,
+    category: Option<String>,
+    color: Option<String>,
+    amount: f64,
+    fx_rate: Option<f64>,
 }
 
 fn path(parts: &[&str]) -> String {
@@ -366,12 +402,115 @@ async fn publish_changed(
     Ok(true)
 }
 
-/// Публикация всего outbox: справочники + изменившиеся статусы.
+/// За сколько последних дней считаем сводку (≈13 месяцев).
+const SUMMARY_WINDOW_DAYS: i64 = 400;
+
+/// Сводка расходов по месяцам и категориям в базовой валюте домохозяйства.
+pub async fn summary_json(pool: &SqlitePool) -> Result<String, OutboxError> {
+    let (base_currency, months) = summary_parts(pool).await?;
+    let file = SummaryFile {
+        schema_version: SCHEMA_VERSION,
+        generated_at: chrono::Utc::now().to_rfc3339(),
+        base_currency,
+        months,
+    };
+    Ok(serde_json::to_string_pretty(&file)?)
+}
+
+async fn summary_parts(pool: &SqlitePool) -> Result<(String, Vec<MonthSummary>), OutboxError> {
+    let base_currency: String =
+        sqlx::query_scalar("SELECT base_currency FROM households ORDER BY created_at LIMIT 1")
+            .fetch_optional(pool)
+            .await?
+            .unwrap_or_else(|| "RUB".to_string());
+    let cutoff = (chrono::Utc::now().date_naive() - chrono::Duration::days(SUMMARY_WINDOW_DAYS))
+        .format("%Y-%m-01")
+        .to_string();
+    let rows: Vec<ExpenseRow> = sqlx::query_as(
+        "SELECT substr(t.date, 1, 7) AS month, c.name AS category, c.color AS color, t.amount, t.fx_rate \
+         FROM transactions t LEFT JOIN categories c ON c.id = t.category_id \
+         WHERE t.type = 'expense' AND t.date >= ?1 ORDER BY t.date",
+    )
+    .bind(&cutoff)
+    .fetch_all(pool)
+    .await?;
+
+    let mut months: BTreeMap<String, BTreeMap<String, (Option<String>, f64)>> = BTreeMap::new();
+    for row in rows {
+        let category = row.category.unwrap_or_else(|| "Без категории".to_string());
+        let base_amount =
+            crate::money::round_amount(row.amount * row.fx_rate.unwrap_or(1.0), &base_currency);
+        let entry = months
+            .entry(row.month)
+            .or_default()
+            .entry(category)
+            .or_insert((None, 0.0));
+        if entry.0.is_none() {
+            entry.0 = row.color;
+        }
+        entry.1 += base_amount;
+    }
+
+    let months = months
+        .into_iter()
+        .rev()
+        .map(|(month, categories)| {
+            let mut categories: Vec<CategorySummary> = categories
+                .into_iter()
+                .map(|(name, (color, amount))| CategorySummary {
+                    name,
+                    amount: crate::money::round_amount(amount, &base_currency),
+                    color,
+                })
+                .collect();
+            categories.sort_by(|a, b| {
+                b.amount
+                    .partial_cmp(&a.amount)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+            let total = crate::money::round_amount(
+                categories.iter().map(|item| item.amount).sum(),
+                &base_currency,
+            );
+            MonthSummary {
+                month,
+                total,
+                categories,
+            }
+        })
+        .collect();
+    Ok((base_currency, months))
+}
+
+/// Публикация `outbox/summary.json`, только если месяцы/суммы изменились.
+async fn publish_summary(
+    pool: &SqlitePool,
+    provider: &dyn CloudProvider,
+) -> Result<bool, OutboxError> {
+    let (base_currency, months) = summary_parts(pool).await?;
+    // generated_at меняется каждый прогон — хэш считаем по стабильной части.
+    let stable = serde_json::to_string(&(&base_currency, &months))?;
+    let file = SummaryFile {
+        schema_version: SCHEMA_VERSION,
+        generated_at: chrono::Utc::now().to_rfc3339(),
+        base_currency,
+        months,
+    };
+    let content = serde_json::to_string_pretty(&file)?;
+    publish_changed(pool, provider, "summary", SUMMARY_FILE, &stable, &content).await
+}
+
+/// Публикация всего outbox: справочники + изменившиеся статусы + сводка.
 pub async fn publish_all(
     pool: &SqlitePool,
     provider: &dyn CloudProvider,
 ) -> Result<OutboxReport, OutboxError> {
     let mut report = publish_directories(pool, provider).await?;
+    if publish_summary(pool, provider).await? {
+        report.published += 1;
+    } else {
+        report.skipped += 1;
+    }
     let statuses = publish_changed_statuses(pool, provider, 500).await;
     report.published += statuses.published;
     report.skipped += statuses.skipped;
@@ -487,6 +626,60 @@ mod tests {
         let names: Vec<String> = outbox.iter().map(|row| row.name.clone()).collect();
         assert!(names.contains(&"categories.json".to_string()));
         assert!(names.contains(&"rules.json".to_string()));
+        assert!(names.contains(&SUMMARY_FILE.to_string()));
         assert!(names.contains(&"status".to_string()));
+    }
+
+    #[tokio::test]
+    async fn summary_contains_expense_totals_by_category() {
+        let (_dir, pool, provider, account_id) = setup().await;
+        let food = crate::categories::add(&pool, "Продукты", "expense", None, None)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO transactions (id, household_id, account_id, category_id, type, amount, currency, fx_rate, date, created_at) \
+             VALUES ('t-expense', 'household-default', ?1, ?2, 'expense', 100, 'RUB', NULL, '2026-12-09', '2026-12-09T10:00:00Z')",
+        )
+        .bind(&account_id)
+        .bind(&food.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO transactions (id, household_id, account_id, category_id, type, amount, currency, fx_rate, date, created_at) \
+             VALUES ('t-expense-2', 'household-default', ?1, ?2, 'expense', 50, 'RUB', NULL, '2026-12-10', '2026-12-10T10:00:00Z')",
+        )
+        .bind(&account_id)
+        .bind(&food.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        // Доход не должен попадать в расходы.
+        sqlx::query(
+            "INSERT INTO transactions (id, household_id, account_id, type, amount, currency, fx_rate, date, created_at) \
+             VALUES ('t-income', 'household-default', ?1, 'income', 999, 'RUB', NULL, '2026-12-11', '2026-12-11T10:00:00Z')",
+        )
+        .bind(&account_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let json = summary_json(&pool).await.unwrap();
+        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(value["base_currency"], "RUB");
+        let months = value["months"].as_array().unwrap();
+        assert_eq!(months.len(), 1);
+        assert_eq!(months[0]["month"], "2026-12");
+        assert_eq!(months[0]["total"], 150.0);
+        let categories = months[0]["categories"].as_array().unwrap();
+        assert_eq!(categories.len(), 1);
+        assert_eq!(categories[0]["name"], "Продукты");
+        assert_eq!(categories[0]["amount"], 150.0);
+
+        let report = publish_all(&pool, &provider).await.unwrap();
+        assert!(report.published >= 1);
+        let published = provider.get(&path(&[SUMMARY_FILE])).await.unwrap();
+        let published_json: serde_json::Value = serde_json::from_slice(&published).unwrap();
+        assert_eq!(published_json["months"][0]["total"], 150.0);
     }
 }
