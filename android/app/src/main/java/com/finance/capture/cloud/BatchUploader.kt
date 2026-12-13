@@ -37,7 +37,9 @@ class BatchUploader(
     private val appVersion: String,
 ) {
 
-    suspend fun uploadPending(): UploadResult {
+    suspend fun uploadPending(
+        onProgress: suspend (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): UploadResult {
         val expenses = expenseDao.pending()
         val photos = photoDao.pending()
         val existingPhotos = photos.filter { File(it.filePath).exists() }
@@ -85,9 +87,15 @@ class BatchUploader(
 
         val batchPath = "$CLOUD_ROOT/inbox/${settings.deviceId}/$batchId"
         client.mkdir(batchPath)
-        files.forEach { file -> client.put("$batchPath/${file.name}", file.bytes) }
+        val total = files.size + 1 // файлы + manifest
+        onProgress(0, total)
+        files.forEachIndexed { index, file ->
+            client.put("$batchPath/${file.name}", file.bytes)
+            onProgress(index + 1, total)
+        }
         // Manifest — последним: PC читает только батчи с валидным манифестом.
         client.put("$batchPath/$MANIFEST_FILE", manifestJson(batchId, files).toByteArray(Charsets.UTF_8))
+        onProgress(total, total)
 
         expenseDao.markStatus(expenses.map { it.clientTxId }, PendingExpense.STATUS_UPLOADED, batchId)
         photoDao.markStatus(existingPhotos.map { it.id }, PendingPhoto.STATUS_UPLOADED, batchId)

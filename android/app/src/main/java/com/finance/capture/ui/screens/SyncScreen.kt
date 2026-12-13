@@ -38,6 +38,8 @@ fun SyncScreen(
     pendingExpenses: Int,
     pendingPhotos: Int,
     workState: WorkInfo.State?,
+    progressDone: Int = -1,
+    progressTotal: Int = 0,
     paired: Boolean,
     provider: String,
     onSend: () -> Unit,
@@ -91,13 +93,31 @@ fun SyncScreen(
 
             if (running) {
                 Spacer(modifier = Modifier.height(12.dp))
-                LinearProgressIndicator(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                )
+                val determinate = progressTotal > 0 && progressDone in 0..progressTotal
+                if (determinate) {
+                    LinearProgressIndicator(
+                        progress = { progressDone.toFloat() / progressTotal },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Отправлено $progressDone из $progressTotal файлов",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))

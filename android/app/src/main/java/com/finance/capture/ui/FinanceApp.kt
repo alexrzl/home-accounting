@@ -49,6 +49,7 @@ import com.finance.capture.cloud.CloudSettings
 import com.finance.capture.cloud.CloudSettingsStore
 import com.finance.capture.cloud.StatusRepository
 import com.finance.capture.cloud.UploadScheduler
+import com.finance.capture.cloud.UploadWorker
 import com.finance.capture.data.CaptureDatabase
 import com.finance.capture.data.ExpenseQueueRepository
 import com.finance.capture.data.ReceiptRepository
@@ -145,6 +146,8 @@ private fun FinanceApp(
     var totalExpenses by remember { mutableIntStateOf(0) }
     var totalPhotos by remember { mutableIntStateOf(0) }
     var workState by remember { mutableStateOf<WorkInfo.State?>(null) }
+    var progressDone by remember { mutableIntStateOf(-1) }
+    var progressTotal by remember { mutableIntStateOf(0) }
 
     fun notify(message: String) {
         scope.launch { snackbarHostState.showSnackbar(message) }
@@ -165,7 +168,10 @@ private fun FinanceApp(
         WorkManager.getInstance(context)
             .getWorkInfosForUniqueWorkFlow(UploadScheduler.WORK_NAME)
             .collect { infos ->
-                workState = infos.lastOrNull()?.state
+                val info = infos.lastOrNull()
+                workState = info?.state
+                progressDone = info?.progress?.getInt(UploadWorker.PROGRESS_DONE, -1) ?: -1
+                progressTotal = info?.progress?.getInt(UploadWorker.PROGRESS_TOTAL, 0) ?: 0
                 refreshCounts()
             }
     }
@@ -304,6 +310,8 @@ private fun FinanceApp(
                     pendingExpenses = pendingExpenses,
                     pendingPhotos = pendingPhotos,
                     workState = workState,
+                    progressDone = progressDone,
+                    progressTotal = progressTotal,
                     paired = settings.familyKeyB64 != null,
                     provider = settings.provider,
                     onSend = {

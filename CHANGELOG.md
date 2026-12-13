@@ -1,5 +1,12 @@
 # CHANGELOG — Finance
 
+## [Unreleased] — Android: честный прогресс отправки по файлам
+
+### Added
+- `BatchUploader.uploadPending` сообщает прогресс `(done, total)` по файлам батча, включая `manifest.json`; `UploadWorker` публикует его в `WorkInfo.progress` (`progress_done`/`progress_total`).
+- Экран «Синк» показывает детерминированный прогресс-бар и подпись «Отправлено X из Y файлов», пока идёт отправка; если прогресс ещё не пришёл — индетерминированный индикатор, как раньше.
+- Instrumented-тест `uploadReportsFileProgress`: последовательность 0 → 1 → 2 → 3 и единый `total` для фото + `expenses.jsonl` + `manifest.json`.
+
 ## [0.9.0] — 2026-12-13 — Android: редизайн (4 вкладки + FAB)
 
 ### Added

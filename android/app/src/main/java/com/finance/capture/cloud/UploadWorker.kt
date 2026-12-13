@@ -2,6 +2,7 @@ package com.finance.capture.cloud
 
 import android.content.Context
 import android.util.Log
+import androidx.work.Data
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.finance.capture.data.CaptureDatabase
@@ -35,7 +36,14 @@ class UploadWorker(
             appVersion = appVersion,
         )
         return try {
-            uploader.uploadPending()
+            uploader.uploadPending { done, total ->
+                setProgress(
+                    Data.Builder()
+                        .putInt(PROGRESS_DONE, done)
+                        .putInt(PROGRESS_TOTAL, total)
+                        .build(),
+                )
+            }
             Result.success()
         } catch (error: Exception) {
             Log.e(TAG, "upload attempt ${runAttemptCount + 1} failed", error)
@@ -46,5 +54,9 @@ class UploadWorker(
     companion object {
         private const val TAG = "UploadWorker"
         private const val MAX_ATTEMPTS = 5
+
+        /** Ключи WorkInfo.progress для экрана «Синк». */
+        const val PROGRESS_DONE = "progress_done"
+        const val PROGRESS_TOTAL = "progress_total"
     }
 }

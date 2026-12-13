@@ -131,4 +131,39 @@ class BatchUploaderTest {
         val result = uploader().uploadPending()
         assertTrue(result is UploadResult.NothingToUpload)
     }
+
+    @Test
+    fun uploadReportsFileProgress() = runTest {
+        val photoFile = File(root, "progress.jpg").apply { writeBytes(byteArrayOf(7, 7, 7)) }
+        db.pendingExpenseDao().insert(
+            PendingExpense(
+                clientTxId = "tx-progress",
+                memberId = "member-test",
+                deviceId = "device-test",
+                amount = 10.0,
+                currency = "RUB",
+                date = "2026-12-13T10:00:00Z",
+                createdAt = "2026-12-13T10:00:00Z",
+            )
+        )
+        db.pendingPhotoDao().insert(
+            PendingPhoto(
+                id = "p-progress",
+                filePath = photoFile.absolutePath,
+                sha256 = "placeholder",
+                sizeBytes = photoFile.length(),
+                width = 1,
+                height = 1,
+                createdAt = "2026-12-13T10:00:00Z",
+            )
+        )
+
+        val events = mutableListOf<Pair<Int, Int>>()
+        uploader().uploadPending { done, total -> events += done to total }
+
+        // photo + expenses.jsonl + manifest.json
+        assertEquals(3, events.last().second)
+        assertEquals(listOf(0, 1, 2, 3), events.map { it.first })
+        assertEquals(setOf(3), events.map { it.second }.toSet())
+    }
 }
