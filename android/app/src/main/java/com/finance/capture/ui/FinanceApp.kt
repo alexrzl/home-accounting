@@ -285,7 +285,15 @@ private fun FinanceApp(
                 Tab.Capture -> CaptureScreen(
                     pendingCount = pendingExpenses + pendingPhotos,
                     workState = workState,
-                    onScanSingle = { overlay = Overlay.Camera },
+                    onPhotoCaptured = { file ->
+                        scope.launch {
+                            receiptRepository.addCapturedReceipt(file)
+                            refreshCounts()
+                            UploadScheduler.schedule(context)
+                            notify("Чек добавлен в очередь")
+                        }
+                    },
+                    onOpenFullScreen = { overlay = Overlay.Camera },
                     onScanMulti = scanPages,
                     onManualAdd = { amount ->
                         scope.launch {
