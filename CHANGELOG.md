@@ -1,5 +1,15 @@
 # CHANGELOG — Finance
 
+## [0.8.9] — 2026-12-13 — прогресс скачивания обновления в GUI
+
+### Added
+- `UpdateClient::download_with_progress(manifest, platform, progress)` — колбэк `(принято_байт, ожидаемый_размер)`; размер берётся из `Content-Length` (`None`, если сервер его не сообщил), при докачке `206` учитывается уже принятая часть. `download()` остался прежним API и делегирует вызов с пустым колбэком.
+- Tauri-команда `update_apply` публикует событие `update-progress` (`{ downloaded, total }`), фронтенд слушает его через `onUpdateProgress()`.
+- «Настройки» → «Обновления»: при скачивании показывается `ProgressBar` и подпись «12,4 МБ из 388 МБ · 3 %»; если размер неизвестен — индикатор без процента.
+
+### Changed
+- Версия 0.8.9: `Cargo.toml` (workspace), `tauri.conf.json`, Android `versionCode = 17` / `versionName = 0.8.9`, demo-версия mock.
+
 ## [0.8.8] — 2026-12-13 — повтор запроса манифеста обновления
 
 ### Fixed

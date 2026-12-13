@@ -6,6 +6,7 @@ import ConfirmDialog from 'primevue/confirmdialog'
 import DataTable from 'primevue/datatable'
 import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
+import ProgressBar from 'primevue/progressbar'
 import Select from 'primevue/select'
 import Tag from 'primevue/tag'
 import { useConfirm } from 'primevue/useconfirm'
@@ -16,10 +17,12 @@ import {
   backupRestore,
   doctorRun,
   errorMessage,
+  onUpdateProgress,
   updateApply,
   updateCheck,
   updateSetSource,
 } from '../services/backend'
+import type { UpdateProgress } from '../services/backend'
 import type { DoctorCheck, DoctorReport, UpdateInfo, UpdateSourceName } from '../services/types'
 import { currencyOptions } from '../utils/currencies'
 import { useConfigStore } from '../stores/config'
@@ -51,6 +54,7 @@ const currentVersion = ref('')
 const checking = ref(false)
 const checkingFile = ref(false)
 const applying = ref(false)
+const downloadProgress = ref<UpdateProgress | null>(null)
 const manifestPath = ref('')
 const lastApplyPath = ref<string | null>(null)
 
@@ -71,6 +75,39 @@ const versionTag = computed(() => {
   }
   return currentVersion.value.length > 0 ? `v${currentVersion.value}` : 'версия неизвестна'
 })
+
+const downloadPercent = computed<number | null>(() => {
+  const progress = downloadProgress.value
+  if (progress === null || progress.total === null || progress.total <= 0) {
+    return null
+  }
+  return Math.min(100, Math.round((progress.downloaded / progress.total) * 100))
+})
+
+const downloadLabel = computed(() => {
+  const progress = downloadProgress.value
+  if (progress === null) {
+    return 'Скачивание…'
+  }
+  if (progress.total === null) {
+    return `Скачано ${formatBytes(progress.downloaded)}`
+  }
+  return `${formatBytes(progress.downloaded)} из ${formatBytes(progress.total)} · ${downloadPercent.value ?? 0}%`
+})
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) {
+    return `${bytes} Б`
+  }
+  const units = ['КБ', 'МБ', 'ГБ']
+  let value = bytes / 1024
+  let unit = 0
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024
+    unit += 1
+  }
+  return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[unit]}`
+}
 
 onMounted(async () => {
   try {
@@ -193,6 +230,10 @@ function confirmApply(): void {
     acceptProps: { severity: 'danger' },
     accept: async () => {
       applying.value = true
+      downloadProgress.value = null
+      const unlisten = await onUpdateProgress((progress) => {
+        downloadProgress.value = progress
+      })
       try {
         const path = await updateApply(null)
         lastApplyPath.value = path
@@ -200,6 +241,8 @@ function confirmApply(): void {
       } catch (cause: unknown) {
         showError('Не удалось установить обновление', cause)
       } finally {
+        unlisten()
+        downloadProgress.value = null
         applying.value = false
       }
     },
@@ -417,6 +460,15 @@ function confirmRestore(): void {
         </div>
       </div>
 
+      <div v-if="applying" class="settings-download">
+        <ProgressBar
+          :value="downloadPercent ?? 0"
+          :mode="downloadPercent === null ? 'indeterminate' : 'determinate'"
+          :show-value="false"
+        />
+        <span class="settings-hint">{{ downloadLabel }}</span>
+      </div>
+
       <Message v-if="lastApplyPath !== null" severity="success" :closable="false">
         Установщик запущен: <code>{{ lastApplyPath }}</code>
       </Message>
@@ -504,6 +556,16 @@ function confirmRestore(): void {
 </template>
 
 <style scoped>
+.settings-download {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.settings-download :deep(.p-progressbar) {
+  height: 0.5rem;
+}
+
 .settings-subtitle {
   margin: 0.25rem 0 0;
   max-width: 60rem;

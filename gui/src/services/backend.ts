@@ -406,6 +406,25 @@ export async function appVersion(): Promise<string> {
   return isTauri() ? invoke<string>('app_version') : mock.appVersion()
 }
 
+export interface UpdateProgress {
+  downloaded: number
+  total: number | null
+}
+
+/**
+ * Подписка на прогресс скачивания обновления (событие `update-progress`
+ * из `update_apply`). Возвращает функцию отписки; в браузере — пустая.
+ */
+export async function onUpdateProgress(
+  handler: (progress: UpdateProgress) => void,
+): Promise<() => void> {
+  if (!isTauri()) {
+    return () => {}
+  }
+  const { listen } = await import('@tauri-apps/api/event')
+  return listen<UpdateProgress>('update-progress', (event) => handler(event.payload))
+}
+
 export async function updateCheck(fromFile: string | null = null): Promise<UpdateInfo> {
   return isTauri()
     ? invoke<UpdateInfo>('update_check', { fromFile })

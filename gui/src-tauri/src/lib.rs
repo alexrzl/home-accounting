@@ -855,8 +855,16 @@ async fn update_check(
 
 /// Скачивает, проверяет sha256/подпись и запускает установщик (notify-only).
 /// С `from_file` запускает установщик по указанному пути без сетевых запросов.
+/// Прогресс скачивания обновления для UI (событие `update-progress`).
+#[derive(Clone, Serialize)]
+struct UpdateProgress {
+    downloaded: u64,
+    total: Option<u64>,
+}
+
 #[tauri::command]
 async fn update_apply(
+    app: tauri::AppHandle,
     from_file: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<String, String> {
@@ -878,8 +886,16 @@ async fn update_apply(
             info.current_version, info.manifest.version
         ));
     }
+    let mut progress = |downloaded: u64, total: Option<u64>| {
+        // UI может быть уже закрыт — ошибку отправки игнорируем.
+        let _ = tauri::Emitter::emit(
+            &app,
+            "update-progress",
+            UpdateProgress { downloaded, total },
+        );
+    };
     let downloaded = client
-        .download(&info.manifest, platform)
+        .download_with_progress(&info.manifest, platform, &mut progress)
         .await
         .map_err(|e| e.to_string())?;
     update::launch_installer(&downloaded.path).map_err(|e| e.to_string())?;

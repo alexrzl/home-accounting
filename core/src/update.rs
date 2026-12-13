@@ -383,6 +383,19 @@ impl UpdateClient {
         manifest: &UpdateManifest,
         platform: &str,
     ) -> Result<DownloadedUpdate, UpdateError> {
+        self.download_with_progress(manifest, platform, &mut |_, _| {})
+            .await
+    }
+
+    /// То же, но с прогрессом: `progress(принято_байт, ожидаемый_размер)`.
+    /// Ожидаемый размер приходит из `Content-Length` и известен не всегда —
+    /// тогда вторым аргументом `None` (UI показывает индикатор без процента).
+    pub async fn download_with_progress(
+        &self,
+        manifest: &UpdateManifest,
+        platform: &str,
+        progress: &mut (dyn FnMut(u64, Option<u64>) + Send),
+    ) -> Result<DownloadedUpdate, UpdateError> {
         let artifact = manifest
             .platforms
             .get(platform)
@@ -390,7 +403,7 @@ impl UpdateClient {
         let candidates = artifact_candidates(artifact, &manifest.mirrors);
         let mut errors = Vec::new();
         for url in candidates {
-            let (bytes, attempts) = match self.download_bytes(&url).await {
+            let (bytes, attempts) = match self.download_bytes(&url, progress).await {
                 Ok(result) => result,
                 Err(error) => {
                     errors.push(format!("{url}: {error}"));
@@ -423,11 +436,15 @@ impl UpdateClient {
     /// Скачивает артефакт с докачкой: при обрыве повторяет запрос с `Range` и
     /// продолжает с уже принятых байт (на медленном/нестабильном канале 388 MiB
     /// не докачивались одним запросом). Ошибки HTTP не повторяются.
-    async fn download_bytes(&self, url: &str) -> Result<(Vec<u8>, u32), UpdateError> {
+    async fn download_bytes(
+        &self,
+        url: &str,
+        progress: &mut (dyn FnMut(u64, Option<u64>) + Send),
+    ) -> Result<(Vec<u8>, u32), UpdateError> {
         let mut bytes: Vec<u8> = Vec::new();
         let mut last_error: Option<UpdateError> = None;
         for attempt in 1..=DOWNLOAD_ATTEMPTS {
-            match self.download_attempt(url, &mut bytes).await {
+            match self.download_attempt(url, &mut bytes, progress).await {
                 Ok(()) => return Ok((bytes, attempt)),
                 Err(error) => {
                     let retryable = matches!(error, UpdateError::Network(_));
@@ -445,7 +462,12 @@ impl UpdateClient {
     /// Одна попытка скачивания; `bytes` накапливаются между попытками.
     /// 206 — продолжаем с места обрыва; 200 — сервер не умеет Range, начинаем заново;
     /// 416 — сервер считает диапазон уже покрытым (полноту проверит sha256).
-    async fn download_attempt(&self, url: &str, bytes: &mut Vec<u8>) -> Result<(), UpdateError> {
+    async fn download_attempt(
+        &self,
+        url: &str,
+        bytes: &mut Vec<u8>,
+        progress: &mut (dyn FnMut(u64, Option<u64>) + Send),
+    ) -> Result<(), UpdateError> {
         let mut request = self.download_client.get(url);
         if !bytes.is_empty() {
             request = request.header(reqwest::header::RANGE, format!("bytes={}-", bytes.len()));
@@ -467,6 +489,11 @@ impl UpdateClient {
             }
             status => return Err(UpdateError::Http(status.as_u16())),
         }
+        // Для 206 Content-Length — это остаток; полный размер = уже принято + остаток.
+        let total = response
+            .content_length()
+            .map(|length| bytes.len() as u64 + length);
+        progress(bytes.len() as u64, total);
         while let Some(chunk) = response
             .chunk()
             .await
@@ -476,6 +503,7 @@ impl UpdateClient {
                 return Err(UpdateError::TooLarge);
             }
             bytes.extend_from_slice(&chunk);
+            progress(bytes.len() as u64, total);
         }
         if bytes.is_empty() {
             return Err(UpdateError::Network(format!("{url}: empty response")));
@@ -777,7 +805,7 @@ mod tests {
             },
         ]);
         let (bytes, attempts) = client()
-            .download_bytes(&server.url("/f.exe"))
+            .download_bytes(&server.url("/f.exe"), &mut |_, _| {})
             .await
             .unwrap();
         assert_eq!(bytes, payload, "докачка должна собрать полный файл");
@@ -786,10 +814,39 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn download_reports_progress() {
+        let payload: Vec<u8> = (0..128 * 1024).map(|index| (index % 251) as u8).collect();
+        let server = TestServer::spawn(vec![Reply::Cut {
+            body: payload.clone(),
+            cut: payload.len(),
+        }]);
+        let mut samples: Vec<(u64, Option<u64>)> = Vec::new();
+        let (bytes, attempts) = client()
+            .download_bytes(&server.url("/f.exe"), &mut |downloaded, total| {
+                samples.push((downloaded, total))
+            })
+            .await
+            .unwrap();
+        assert_eq!(bytes, payload);
+        assert_eq!(attempts, 1);
+        let total = Some(payload.len() as u64);
+        assert_eq!(samples.first().copied(), Some((0, total)));
+        assert_eq!(samples.last().copied(), Some((payload.len() as u64, total)));
+        assert!(
+            samples.iter().all(|(_, size)| *size == total),
+            "размер должен быть известен из Content-Length"
+        );
+        assert!(
+            samples.windows(2).all(|pair| pair[1].0 >= pair[0].0),
+            "прогресс не должен убывать"
+        );
+    }
+
+    #[tokio::test]
     async fn download_does_not_retry_http_errors() {
         let server = TestServer::spawn(vec![Reply::Status(404), Reply::Status(404)]);
         let error = client()
-            .download_bytes(&server.url("/missing.exe"))
+            .download_bytes(&server.url("/missing.exe"), &mut |_, _| {})
             .await
             .unwrap_err();
         assert!(matches!(error, UpdateError::Http(404)), "{error}");
@@ -811,7 +868,7 @@ mod tests {
             },
         ]);
         let (bytes, attempts) = client()
-            .download_bytes(&server.url("/f.exe"))
+            .download_bytes(&server.url("/f.exe"), &mut |_, _| {})
             .await
             .unwrap();
         assert_eq!(bytes, payload, "ответ 200 должен перезаписывать буфер");
