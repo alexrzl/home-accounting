@@ -493,6 +493,14 @@ Unverified после фиксов: CSP в живом Tauri-окне (прове
 - **Побочный эффект проверки:** после обрыва тела запроса повтор иногда брал из пула мёртвое соединение (лишние попытки, `Http(500)` в тестах). Манифест и артефакт теперь качаются с `Connection: close`; в тестовом сервере добавлены graceful shutdown после `flush` (иначе Windows присылал RST вместо ответа), fallback-ответ и мьютекс, сериализующий сетевые тесты.
 - **Проверка:** `cargo test -p finance-core` **164/164**, прогон 8/8 без флейков в параллельном режиме; clippy/fmt чисто. Живая проверка прогресса — см. `docs/PROGRESS.md` (release 0.8.10, локальный медленный сервер, скриншот индикатора).
 
+## 36. Android: production-подпись release-APK (2026-12-13, 0.8.11)
+
+- **Что сделано:** в GitHub заданы 4 секрета — `ANDROID_KEYSTORE_BASE64` (base64 от `~/.finance/keys/android-release.jks`, alias `finance`), `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Job `android` в `release.yml` декодирует keystore в `$RUNNER_TEMP/android-release.jks`, выставляет `FINANCE_ANDROID_KEYSTORE` и собирает `assembleRelease`; `build.gradle.kts` выбирает `signingConfigs.release` при наличии env и падает на debug только локально без него.
+- **Ключ:** `CN=Finance, O=Home Accounting, C=RU`, SHA-256 сертификата `96:D7:B3:FC:50:E9:D6:96:9A:92:CD:5E:A9:FB:04:AC:80:84:D7:22:CC:93:55:11:A4:7B:05:C6:3D:24:76:F3`, срок действия до 2054-04-27. **Хранить keystore и пароли обязательно**: смена ключа делает невозможным обновление уже установленных APK (Android не даст поставить APK с другим сертификатом), только удаление и установка заново.
+- **Проверка (0.8.11):** release-workflow `49100175795` **5/5**; скачанный из релиза `app-release.apk` — `apksigner verify --print-certs`: `V2 Signer` с тем же SHA-256 `96d7b3fc…76f3` (до 0.8.10 в APK был debug-сертификат); `aapt dump badging`: `versionCode=19`, `versionName=0.8.11`. Установлен на эмулятор `Medium_Phone_API_37.0` (`adb install -r`, перед этим uninstall debug-сборки) — приложение запускается, in-app «Проверить обновление» ходит в GitHub-манифест и показывает «Обновлений нет. Текущая версия: 0.8.11. Последняя версия: 0.8.11».
+- **Осталось:** install-prompt (переход к установке скачанного APK) на устройстве вручную не упражнялся — проверены только сборка/подпись/запуск/проверка версии; для Android 8+ нужен `REQUEST_INSTALL_PACKAGES` и подтверждение пользователя.
+
+
 
 
 

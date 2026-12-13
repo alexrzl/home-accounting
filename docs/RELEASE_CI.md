@@ -75,25 +75,30 @@ gh secret set FINANCE_UPDATE_KEY --body (Get-Content "$env:USERPROFILE\.finance\
 `release-unsigned`, но `manifest` не создаётся (job завершится успешно с
 предупреждением).
 
-### Android release-подпись (опционально)
+### Android release-подпись (задана 2026-12-13)
 
 | Секрет | Значение |
 |---|---|
-| `ANDROID_KEYSTORE_BASE64` | base64 от `android-release.jks` |
+| `ANDROID_KEYSTORE_BASE64` | base64 от `android-release.jks` (keystore вне репозитория) |
 | `ANDROID_STORE_PASSWORD` | store password |
-| `ANDROID_KEY_ALIAS` | alias (например `finance`) |
+| `ANDROID_KEY_ALIAS` | alias (`finance`) |
 | `ANDROID_KEY_PASSWORD` | key password |
 
 ```powershell
 $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\.finance\keys\android-release.jks"))
-gh secret set ANDROID_KEYSTORE_BASE64 --body $b64
-gh secret set ANDROID_STORE_PASSWORD
-gh secret set ANDROID_KEY_ALIAS
-gh secret set ANDROID_KEY_PASSWORD
+$b64 | gh secret set ANDROID_KEYSTORE_BASE64
+"<store-password>" | gh secret set ANDROID_STORE_PASSWORD
+"finance" | gh secret set ANDROID_KEY_ALIAS
+"<key-password>" | gh secret set ANDROID_KEY_PASSWORD
 ```
 
-Без них Gradle использует debug-ключ (APK устанавливается, но это не
-production-подпись).
+Сертификат: `CN=Finance, O=Home Accounting, C=RU`, SHA-256
+`96:D7:B3:FC:50:E9:D6:96:9A:92:CD:5E:A9:FB:04:AC:80:84:D7:22:CC:93:55:11:A4:7B:05:C6:3D:24:76:F3`
+(действует до 2054). **Keystore и пароли обязательно бэкапить:** Android не
+пустит APK с другим сертификатом поверх установленного — смена ключа означает
+только удаление и повторную установку.
+
+Без секретов Gradle падает на debug-ключ (локальная сборка без env-переменных).
 
 ## Что проверяет
 
@@ -106,6 +111,12 @@ production-подпись).
 - Publish: релиз помечен `latest`, assets на месте, а
   `https://github.com/<repo>/releases/latest/download/manifest.json` отдаёт
   опубликованную версию (с ретраями: GitHub отдаёт новую `latest` не мгновенно).
+
+## Проверка (2026-12-13, production-подпись Android)
+
+- **Run [`49100175795`](https://github.com/alexrzl/home-accounting/actions/runs/49100175795)** — **5/5 success**, релиз `v0.8.11`; job `android` выполнил `Decode release keystore` (секреты заданы) и собрал подписанный APK.
+- `app-release.apk` из релиза, `apksigner verify --print-certs`: **V2 Signer** `CN=Finance, O=Home Accounting, C=RU`, SHA-256 `96d7b3fc50e9d6969a92cd5ea9fb04ac8084d722cc935511a47b05c63d2476f3` — совпадает с сертификатом keystore (до 0.8.11 в APK был debug-сертификат); `aapt dump badging` → `versionCode=19`, `versionName=0.8.11`.
+- APK установлен на эмулятор `Medium_Phone_API_37.0` (после `adb uninstall` старой debug-сборки): приложение запускается, in-app «Проверить обновление» → «Обновлений нет. Текущая версия: 0.8.11. Последняя версия: 0.8.11».
 
 ## Проверка (2026-12-12, публикация)
 
@@ -145,12 +156,11 @@ Android SDK: `android-actions/setup-android@v3` больше не работае
   перезаливает assets в существующий релиз (`--clobber`), новых тегов не плодит.
 - GitHub отдаёт `releases/latest` с задержкой в несколько секунд после создания
   релиза — шаг `Verify published assets and latest manifest` делает до 6 попыток.
-- APK уровня production: пока не задан `ANDROID_KEYSTORE_BASE64`, CI-APK
-  подписан debug-ключом (file-level Ed25519-подпись при этом валидна).
+- APK подписан production-ключом (секреты заданы 2026-12-13); при их отсутствии
+  локальная сборка падает на debug-ключ, но CI без секретов соберёт debug-APK.
 - Ограничение GitHub на файл — 2 GB; текущий установщик 388 MiB, лимит не близко.
-- **Нет ретраев/докачки при скачивании обновления:** `update check --verify`/`apply`
-  качают артефакт одним запросом (таймаут 30 мин), кандидаты меняют только URL.
-  На нестабильном канале 388 MB может не докачаться — тогда установщик нужно
-  забрать из релиза вручную (ссылка в notes). Кандидат на улучшение: retry +
-  `Range`-докачка.
+- **Скачивание обновления:** с 0.8.7 — до 5 попыток с докачкой `Range`, с 0.8.8 —
+  повтор запроса манифеста (3 попытки). Остались только известные ограничения:
+  progress-bar считается по `Content-Length` и при его отсутствии показывается
+  без процента.
 
