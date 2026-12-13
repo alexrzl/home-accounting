@@ -20,7 +20,7 @@
 - `ui/HistoryScreen.kt` — заменён экраном «Чеки» и `StatusUi.kt`.
 
 ### Notes
-- Релиз `v0.9.0` собирается и публикуется workflow `release.yml` (тег `v0.9.0`, assets + `manifest.json`); см. `docs/PROGRESS.md`.
+- Релиз `v0.9.0` опубликован workflow `release.yml` (run `49122242086`, 13 assets + `manifest.json`); см. `docs/PROGRESS.md`.
 - «Чеки» показывают количество, а не сумму: в `BatchCard` нет сумм/категорий.
 - Прогресс отправки индетерминированный: `UploadWorker` не публикует счётчик файлов.
 
