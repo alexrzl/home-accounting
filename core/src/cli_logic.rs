@@ -1,8 +1,12 @@
 //! Общая логика команд для CLI и GUI (правило ТЗ: одно ядро, адаптеры тонкие).
 
+use crate::cloud::{KeyringStore, SecretStore};
 use crate::config::{Config, ConfigError};
 use crate::db::DbError;
 use std::path::Path;
+
+/// Псевдоключ конфига: значение не пишется в config.toml, а хранится в keyring.
+pub const OCR_AI_API_KEY_SETTING: &str = "ocr.ai.api_key";
 
 #[derive(Debug, thiserror::Error)]
 pub enum CoreError {
@@ -74,12 +78,28 @@ pub async fn init(data_dir: &Path, options: InitOptions) -> Result<Config, CoreE
 }
 
 pub fn config_get(data_dir: &Path, key: &str) -> Result<String, CoreError> {
+    if key == OCR_AI_API_KEY_SETTING {
+        return Ok(if crate::ocr::resolve_ai_api_key(&KeyringStore).is_some() {
+            "***".to_string()
+        } else {
+            String::new()
+        });
+    }
     let mut config = Config::load(data_dir)?;
     config.apply_env();
     Ok(config.get(key)?)
 }
 
 pub fn config_set(data_dir: &Path, key: &str, value: &str) -> Result<(), CoreError> {
+    if key == OCR_AI_API_KEY_SETTING {
+        let trimmed = value.trim();
+        if trimmed.is_empty() {
+            KeyringStore.delete(crate::ocr::AI_API_KEY_ID)?;
+        } else {
+            KeyringStore.put(crate::ocr::AI_API_KEY_ID, trimmed)?;
+        }
+        return Ok(());
+    }
     let mut config = Config::load(data_dir)?;
     config.set(key, value)?;
     config.save(data_dir)?;

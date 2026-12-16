@@ -137,6 +137,35 @@ impl Default for ImportConfig {
     }
 }
 
+/// Настройки AI-распознавания чеков: OpenAI-совместимый Vision API
+/// (`POST {base_url}/chat/completions`). API-ключ в конфиг не пишется —
+/// хранится в keyring (`ocr-ai-api-key`) или задаётся env
+/// `FINANCE_OCR_AI_API_KEY`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct OcrAiPrefs {
+    /// Включить AI как первичный движок (Tesseract остаётся фолбэком).
+    pub enabled: bool,
+    /// Базовый URL API, например https://api.openai.com/v1 или
+    /// http://127.0.0.1:1234/v1 (LM Studio/Ollama).
+    pub base_url: String,
+    /// Имя vision-модели, например gpt-4o-mini или qwen2.5-vl-7b-instruct.
+    pub model: String,
+    /// Таймаут одного запроса к модели, секунды.
+    pub timeout_secs: u64,
+}
+
+impl Default for OcrAiPrefs {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            base_url: String::new(),
+            model: String::new(),
+            timeout_secs: 120,
+        }
+    }
+}
+
 /// Настройки OCR (Спринт 5): Tesseract, язык, порог confidence.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -152,6 +181,8 @@ pub struct OcrPrefs {
     pub min_confidence: f64,
     /// Валюта чека, если не задана иначе; None — базовая валюта.
     pub currency: Option<String>,
+    /// AI-распознавание чеков (Unreleased): OpenAI-совместимый Vision API.
+    pub ai: OcrAiPrefs,
 }
 
 impl Default for OcrPrefs {
@@ -163,6 +194,7 @@ impl Default for OcrPrefs {
             psm: 6,
             min_confidence: 0.6,
             currency: None,
+            ai: OcrAiPrefs::default(),
         }
     }
 }
@@ -368,6 +400,30 @@ impl Config {
                         self.ocr.currency = Some(currency);
                     }
                 }
+                "FINANCE_OCR_AI_ENABLED" => {
+                    if let Ok(v) = value.parse() {
+                        self.ocr.ai.enabled = v;
+                    }
+                }
+                "FINANCE_OCR_AI_BASE_URL" => {
+                    let trimmed = value.trim().trim_end_matches('/');
+                    if trimmed.is_empty()
+                        || trimmed.starts_with("https://")
+                        || trimmed.starts_with("http://")
+                    {
+                        self.ocr.ai.base_url = trimmed.to_string();
+                    }
+                }
+                "FINANCE_OCR_AI_MODEL" => {
+                    self.ocr.ai.model = value.trim().to_string();
+                }
+                "FINANCE_OCR_AI_TIMEOUT_SECS" => {
+                    if let Ok(v) = value.parse::<u64>() {
+                        if (5..=600).contains(&v) {
+                            self.ocr.ai.timeout_secs = v;
+                        }
+                    }
+                }
                 _ => {}
             }
         }
@@ -418,6 +474,10 @@ impl Config {
             "ocr.psm" => Some("ocr.psm"),
             "ocr.min_confidence" => Some("ocr.min_confidence"),
             "ocr.currency" => Some("ocr.currency"),
+            "ocr.ai.enabled" => Some("ocr.ai.enabled"),
+            "ocr.ai.base_url" => Some("ocr.ai.base_url"),
+            "ocr.ai.model" => Some("ocr.ai.model"),
+            "ocr.ai.timeout_secs" => Some("ocr.ai.timeout_secs"),
             _ => None,
         }
     }
@@ -452,6 +512,10 @@ impl Config {
             "ocr.psm" => self.ocr.psm.to_string(),
             "ocr.min_confidence" => self.ocr.min_confidence.to_string(),
             "ocr.currency" => self.ocr.currency.clone().unwrap_or_default(),
+            "ocr.ai.enabled" => self.ocr.ai.enabled.to_string(),
+            "ocr.ai.base_url" => self.ocr.ai.base_url.clone(),
+            "ocr.ai.model" => self.ocr.ai.model.clone(),
+            "ocr.ai.timeout_secs" => self.ocr.ai.timeout_secs.to_string(),
             _ => unreachable!(),
         };
         Ok(value)
@@ -575,6 +639,24 @@ impl Config {
                     return Err(invalid());
                 }
             }
+            "ocr.ai.enabled" => self.ocr.ai.enabled = value.parse().map_err(|_| invalid())?,
+            "ocr.ai.base_url" => {
+                let trimmed = value.trim().trim_end_matches('/');
+                if !trimmed.is_empty()
+                    && !(trimmed.starts_with("https://") || trimmed.starts_with("http://"))
+                {
+                    return Err(invalid());
+                }
+                self.ocr.ai.base_url = trimmed.to_string();
+            }
+            "ocr.ai.model" => self.ocr.ai.model = value.trim().to_string(),
+            "ocr.ai.timeout_secs" => {
+                let parsed: u64 = value.parse().map_err(|_| invalid())?;
+                if !(5..=600).contains(&parsed) {
+                    return Err(invalid());
+                }
+                self.ocr.ai.timeout_secs = parsed;
+            }
             _ => unreachable!(),
         }
         Ok(())
@@ -605,6 +687,10 @@ mod tests {
         assert_eq!(cfg.ocr.lang, "rus+eng");
         assert_eq!(cfg.ocr.psm, 6);
         assert_eq!(cfg.ocr.min_confidence, 0.6);
+        assert!(!cfg.ocr.ai.enabled);
+        assert_eq!(cfg.ocr.ai.base_url, "");
+        assert_eq!(cfg.ocr.ai.model, "");
+        assert_eq!(cfg.ocr.ai.timeout_secs, 120);
     }
 
     #[test]
@@ -687,6 +773,90 @@ mod tests {
         );
         assert_eq!(cfg.ocr.psm, 4);
         assert_eq!(cfg.ocr.currency.as_deref(), Some("RUB"));
+    }
+
+    #[test]
+    fn ocr_ai_settings_roundtrip_and_guards() {
+        let mut cfg = Config::default();
+        cfg.set("ocr.ai.enabled", "true").unwrap();
+        cfg.set("ocr.ai.base_url", " https://api.openai.com/v1/ ")
+            .unwrap();
+        cfg.set("ocr.ai.model", " gpt-4o-mini ").unwrap();
+        cfg.set("ocr.ai.timeout_secs", "90").unwrap();
+        assert!(cfg.ocr.ai.enabled);
+        assert_eq!(cfg.ocr.ai.base_url, "https://api.openai.com/v1");
+        assert_eq!(cfg.ocr.ai.model, "gpt-4o-mini");
+        assert_eq!(cfg.ocr.ai.timeout_secs, 90);
+        assert_eq!(cfg.get("ocr.ai.enabled").unwrap(), "true");
+        assert_eq!(
+            cfg.get("ocr.ai.base_url").unwrap(),
+            "https://api.openai.com/v1"
+        );
+        assert_eq!(cfg.get("ocr.ai.model").unwrap(), "gpt-4o-mini");
+        assert_eq!(cfg.get("ocr.ai.timeout_secs").unwrap(), "90");
+
+        cfg.set("ocr.ai.base_url", "http://127.0.0.1:1234/v1")
+            .unwrap();
+        assert_eq!(cfg.ocr.ai.base_url, "http://127.0.0.1:1234/v1");
+        cfg.set("ocr.ai.base_url", "").unwrap();
+        assert_eq!(cfg.ocr.ai.base_url, "");
+        assert!(matches!(
+            cfg.set("ocr.ai.base_url", "api.openai.com/v1"),
+            Err(ConfigError::InvalidValue { .. })
+        ));
+        assert!(matches!(
+            cfg.set("ocr.ai.timeout_secs", "4"),
+            Err(ConfigError::InvalidValue { .. })
+        ));
+        assert!(matches!(
+            cfg.set("ocr.ai.timeout_secs", "601"),
+            Err(ConfigError::InvalidValue { .. })
+        ));
+    }
+
+    #[test]
+    fn ocr_ai_env_layer() {
+        let mut cfg = Config::default();
+        cfg.apply_env_from(
+            [
+                ("FINANCE_OCR_AI_ENABLED".to_string(), "true".to_string()),
+                (
+                    "FINANCE_OCR_AI_BASE_URL".to_string(),
+                    "http://127.0.0.1:1234/v1".to_string(),
+                ),
+                ("FINANCE_OCR_AI_MODEL".to_string(), "qwen-vl".to_string()),
+                ("FINANCE_OCR_AI_TIMEOUT_SECS".to_string(), "45".to_string()),
+            ]
+            .into_iter(),
+        );
+        assert!(cfg.ocr.ai.enabled);
+        assert_eq!(cfg.ocr.ai.base_url, "http://127.0.0.1:1234/v1");
+        assert_eq!(cfg.ocr.ai.model, "qwen-vl");
+        assert_eq!(cfg.ocr.ai.timeout_secs, 45);
+        cfg.apply_env_from(
+            [(
+                "FINANCE_OCR_AI_TIMEOUT_SECS".to_string(),
+                "9999".to_string(),
+            )]
+            .into_iter(),
+        );
+        assert_eq!(cfg.ocr.ai.timeout_secs, 45);
+        cfg.apply_env_from(
+            [(
+                "FINANCE_OCR_AI_BASE_URL".to_string(),
+                "not-a-url".to_string(),
+            )]
+            .into_iter(),
+        );
+        assert_eq!(cfg.ocr.ai.base_url, "http://127.0.0.1:1234/v1");
+        cfg.apply_env_from(
+            [(
+                "FINANCE_OCR_AI_BASE_URL".to_string(),
+                "https://api.openai.com/v1/".to_string(),
+            )]
+            .into_iter(),
+        );
+        assert_eq!(cfg.ocr.ai.base_url, "https://api.openai.com/v1");
     }
 
     #[test]

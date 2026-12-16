@@ -193,3 +193,16 @@ def read_qr(
                 warnings.append("qr_date_missing")
             return payload, warnings, boxes
     return None, ["qr_not_fns"], boxes
+
+
+def mask_qr(gray: np.ndarray, boxes: list[QrBox], padding: int = 12) -> np.ndarray:
+    """Закрасить QR белым: его пиксели не должны портить dHash/confidence."""
+    output = gray.copy()
+    height, width = output.shape[:2]
+    for left, top, box_width, box_height in boxes:
+        x0 = max(0, left - padding)
+        y0 = max(0, top - padding)
+        x1 = min(width - 1, left + box_width + padding)
+        y1 = min(height - 1, top + box_height + padding)
+        cv2.rectangle(output, (x0, y0), (x1, y1), 255, -1)
+    return output

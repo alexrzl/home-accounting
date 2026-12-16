@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finance — Android: камера и «Что за покупка?» (шаблон на утверждение)</title>
+<style>
+:root{
+  --ff: Inter, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --bg:#F6F4FB; --surface:#FFFFFF; --surface-2:#F1EEF9; --surface-3:#E9E4F7;
+  --border:#E7E2F3; --border-strong:#D6CFEA;
+  --text:#171326; --text-2:#5B5570; --text-3:#8A83A3;
+  --primary:#5B3DF5; --primary-press:#4A2EDB; --primary-soft:#EDE8FF;
+  --grad:linear-gradient(135deg,#6D4BFF 0%,#4B2FDB 100%);
+  --ok:#0E7C3E; --ok-soft:#E7F6EC; --ok-dot:#12A150;
+  --warn:#8A5A08; --warn-soft:#FDF1DC; --warn-dot:#F59E0B;
+  --bad:#C2261A; --bad-soft:#FDECEA; --bad-dot:#E5484D;
+  --info:#1F5FD0; --info-soft:#E8F0FE; --info-dot:#2E6BE6;
+  --shadow-card:0 1px 2px rgba(23,19,38,.04), 0 12px 26px -16px rgba(43,24,110,.28);
+  --shadow-cta:0 12px 24px -10px rgba(91,61,245,.55);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  font-family:var(--ff); color:var(--text); padding:46px 44px 90px;
+  background:
+    radial-gradient(760px 440px at 6% -8%, #EDE6FF 0%, rgba(237,230,255,0) 70%),
+    radial-gradient(700px 440px at 98% 2%, #E7F0FF 0%, rgba(231,240,255,0) 72%),
+    #F5F2FB;
+  -webkit-font-smoothing:antialiased;
+}
+.sprite{position:absolute;width:0;height:0;overflow:hidden}
+
+.board-head{max-width:1280px;margin:0 0 46px}
+.eyebrow{font-size:11.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--text-3)}
+.board-head h1{font-size:34px;line-height:1.14;letter-spacing:-.028em;margin:12px 0 12px;font-weight:800}
+.lead{font-size:15px;line-height:1.6;color:var(--text-2);max-width:900px;margin:0}
+.pills{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.pill{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 12px;border-radius:999px;background:#fff;border:1px solid var(--border);font-size:12px;font-weight:600;color:var(--text-2)}
+.pill b{color:var(--text);font-weight:700}
+.pill .dt{width:7px;height:7px;border-radius:50%}
+
+.sec{margin:0 0 66px}
+.sec-head{display:flex;align-items:flex-start;gap:14px;margin:0 0 22px;max-width:980px}
+.sec-num{flex:0 0 auto;font-size:12px;font-weight:800;letter-spacing:.02em;background:var(--primary-soft);color:var(--primary);border-radius:10px;padding:7px 10px;margin-top:1px}
+.sec-head h2{font-size:20px;letter-spacing:-.02em;margin:0;font-weight:750}
+.sec-head p{font-size:13px;line-height:1.55;color:var(--text-2);margin:5px 0 0}
+
+.row{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}
+.frame{width:390px;flex:0 0 auto}
+.frame-label{display:flex;align-items:baseline;gap:8px;margin:0 6px 10px;font-size:12.5px;color:var(--text-2)}
+.frame-label b{font-size:13.5px;color:var(--text);font-weight:700}
+.frame-label .n{font-size:11px;font-weight:800;color:var(--primary);background:var(--primary-soft);border-radius:7px;padding:3px 6px}
+.frame-note{font-size:12px;line-height:1.55;color:var(--text-3);margin:11px 6px 0;min-height:54px}
+
+.phone{
+  position:relative;width:390px;height:844px;flex:0 0 auto;display:flex;flex-direction:column;
+  border-radius:44px;background:var(--bg);border:1px solid rgba(23,19,38,.08);
+  box-shadow:0 34px 70px -34px rgba(36,20,96,.42), 0 8px 18px -14px rgba(36,20,96,.22);
+  overflow:hidden;color:var(--text);
+}
+.phone.dark{
+  --bg:#121018; --surface:#1B1725; --surface-2:#241F31; --surface-3:#2C2639;
+  --border:#2E2740; --border-strong:#3A3350;
+  --text:#F4F2FA; --text-2:#B6AFC9; --text-3:#877F9C;
+  --primary:#9B84FF; --primary-press:#7F63F0; --primary-soft:#2A2350;
+  --grad:linear-gradient(135deg,#8B72FF 0%,#6A4BE8 100%);
+  --ok:#5FD08A; --ok-soft:#123A24; --warn:#F3B45C; --warn-soft:#3A2A10;
+  --bad:#FF8A80; --bad-soft:#3A1512; --info:#8DB4FF; --info-soft:#16233F;
+  --shadow-card:0 1px 2px rgba(0,0,0,.45), 0 14px 30px -16px rgba(0,0,0,.7);
+  --shadow-cta:0 12px 26px -12px rgba(0,0,0,.65);
+  border-color:rgba(255,255,255,.07);
+}
+
+.statusbar{height:44px;flex:0 0 44px;display:flex;align-items:center;justify-content:space-between;padding:0 26px 0 28px;font-size:12px;font-weight:650;letter-spacing:.01em}
+.sbicons{display:flex;align-items:center;gap:6px;opacity:.95}
+.sbi{width:17px;height:11px;display:block}
+.batt{position:relative;width:21px;height:11px;border:1.4px solid currentColor;border-radius:3.2px;display:inline-block}
+.batt::after{content:"";position:absolute;right:-3.2px;top:3px;width:2px;height:5px;border-radius:0 1px 1px 0;background:currentColor;opacity:.7}
+.batt i{position:absolute;left:1.5px;top:1.5px;bottom:1.5px;width:72%;background:currentColor;border-radius:1.6px}
+
+.scr{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:12px;padding:6px 20px 0;overflow:hidden}
+.i24{width:24px;height:24px;flex:0 0 auto;display:block}
+.i20{width:20px;height:20px;flex:0 0 auto;display:block}
+.i16{width:16px;height:16px;flex:0 0 auto;display:block}
+.i14{width:14px;height:14px;flex:0 0 auto;display:block}
+
+.home-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:4px}
+.brand{font-size:23px;font-weight:800;letter-spacing:-.025em}
+.chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;font-size:11.5px;font-weight:650;white-space:nowrap}
+.chip .dt{width:6px;height:6px;border-radius:50%;background:currentColor;flex:0 0 auto}
+.chip-warn{background:var(--warn-soft);color:var(--warn)}
+.chip-mut{background:var(--surface-2);color:var(--text-2)}
+
+.card{background:var(--surface);border:1px solid var(--border);border-radius:24px;box-shadow:var(--shadow-card);padding:16px}
+
+.btn{height:56px;width:100%;border:0;border-radius:18px;display:inline-flex;align-items:center;justify-content:center;gap:10px;font-family:var(--ff);font-size:16px;font-weight:700;letter-spacing:-.01em}
+.btn-primary{background:var(--grad);color:#fff;box-shadow:var(--shadow-cta)}
+.btn-soft{background:var(--primary-soft);color:var(--primary)}
+.btn-sm{height:44px;font-size:14.5px;border-radius:14px}
+.btn-ghost{background:transparent;color:var(--text-2);border:1px solid var(--border-strong)}
+
+/* ---------- viewfinder ---------- */
+.viewfinder{position:relative;height:266px;flex:0 0 auto;border-radius:28px;overflow:hidden;display:grid;place-items:center;border:1px solid rgba(91,61,245,.12);
+  background:radial-gradient(120% 100% at 50% 0%,#F4F0FF 0%,#E9E1FF 48%,#DBD0F8 100%)}
+.phone.dark .viewfinder{background:radial-gradient(120% 100% at 50% 0%,#2A2440 0%,#211C33 48%,#191527 100%)}
+.viewfinder.on{background:linear-gradient(160deg,#231B2C 0%,#3B2F3D 46%,#17131D 100%)}
+.vf-ghost{position:absolute;width:132px;height:132px;color:var(--primary);opacity:.12}
+.vf-c{position:absolute;width:30px;height:30px;border:2.5px solid rgba(91,61,245,.5);z-index:2}
+.phone.dark .vf-c{border-color:rgba(155,132,255,.6)}
+.vf-c.tl{top:16px;left:16px;border-right:0;border-bottom:0;border-radius:14px 0 0 0}
+.vf-c.tr{top:16px;right:16px;border-left:0;border-bottom:0;border-radius:0 14px 0 0}
+.vf-c.bl{bottom:16px;left:16px;border-right:0;border-top:0;border-radius:0 0 0 14px}
+.vf-c.br{bottom:16px;right:16px;border-left:0;border-top:0;border-radius:0 0 14px 0}
+.vf-center{position:relative;z-index:3;display:grid;justify-items:center;gap:7px;text-align:center}
+.vf-hint{font-size:14px;font-weight:700;color:var(--text);background:var(--surface);opacity:.92;padding:8px 14px;border-radius:999px;box-shadow:0 2px 10px rgba(23,19,38,.08)}
+.vf-sub{font-size:11.5px;font-weight:600;color:var(--text-2)}
+.viewfinder.on .vf-hint{background:rgba(20,16,26,.66);color:#fff;box-shadow:none;backdrop-filter:blur(6px)}
+.viewfinder.on .vf-sub{color:rgba(255,255,255,.78)}
+
+.vf-receipt{position:absolute;width:142px;height:190px;background:#F8F2E6;border-radius:7px;transform:rotate(-4deg) translateY(10px);opacity:.94;box-shadow:0 12px 30px rgba(0,0,0,.35);overflow:hidden}
+.vf-receipt::before{content:"";position:absolute;inset:16px 14px;background:repeating-linear-gradient(180deg,#6c6253 0 2px,transparent 2px 14px);opacity:.32}
+.vf-receipt::after{content:"";position:absolute;right:14px;bottom:16px;width:38px;height:38px;border:3px solid #3c3529;opacity:.5;border-radius:3px}
+
+.scanline{position:absolute;left:22px;right:22px;top:60%;height:2px;border-radius:2px;z-index:2;background:linear-gradient(90deg,rgba(124,92,255,0),#7C5CFF 18%,#C6B6FF 50%,#7C5CFF 82%,rgba(124,92,255,0));box-shadow:0 0 24px 5px rgba(124,92,255,.38)}
+
+.vf-stop{position:absolute;top:14px;right:14px;z-index:4;display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.24);background:rgba(12,10,16,.58);color:#fff;font-family:var(--ff);font-size:12px;font-weight:650;backdrop-filter:blur(6px)}
+
+.seg{display:flex;height:48px;flex:0 0 48px;background:var(--surface-2);border-radius:16px;padding:4px;gap:4px}
+.seg div{flex:1;display:grid;place-items:center;font-size:13.5px;font-weight:650;color:var(--text-2);border-radius:12px}
+.seg .on{background:var(--surface);color:var(--text);box-shadow:0 1px 2px rgba(23,19,38,.06)}
+.phone.dark .seg .on{background:var(--surface-3)}
+
+.hintline{display:flex;align-items:center;gap:7px;font-size:11.5px;font-weight:550;color:var(--text-3)}
+.hintline svg{color:var(--text-3);opacity:.8}
+
+/* ---------- manual entry ---------- */
+.manual .manual-top{display:flex;align-items:center;justify-content:space-between}
+.manual .lbl{font-size:10px;letter-spacing:.07em;text-transform:uppercase;font-weight:700;color:var(--text-3)}
+.cur{font-size:10.5px;font-weight:650;color:var(--text-2);background:var(--surface-2);padding:3px 7px;border-radius:7px}
+.amount{font-size:34px;line-height:40px;font-weight:800;letter-spacing:-.02em;margin:6px 0 10px;font-variant-numeric:tabular-nums}
+.caret{display:inline-block;width:2px;height:26px;background:var(--primary);margin-left:3px;vertical-align:-4px;border-radius:1px}
+.manual-compact .amount{margin:4px 0 8px}
+
+.field-label{display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:650;color:var(--text-2);margin:2px 0 6px}
+.field-label em{font-style:normal;font-size:10.5px;font-weight:600;color:var(--text-3)}
+.field-wrap{display:flex;align-items:center;gap:8px;height:48px;padding:0 12px;border-radius:14px;border:1.5px solid var(--border-strong);background:var(--surface)}
+.field-wrap.focus{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-soft)}
+.field-wrap input{border:0;outline:0;background:transparent;font:inherit;font-size:14.5px;font-weight:600;color:var(--text);flex:1;min-width:0}
+.field-wrap input::placeholder{color:var(--text-3);font-weight:500}
+.field-clear{width:22px;height:22px;border-radius:50%;border:0;background:var(--surface-2);color:var(--text-2);display:grid;place-items:center;flex:0 0 auto}
+.field-hint{font-size:11.5px;color:var(--text-3);margin:6px 2px 0;line-height:1.45}
+
+.chips-label{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:650;color:var(--text-3);margin:10px 2px 6px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip-btn{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 11px;border-radius:999px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-2);font-family:var(--ff);font-size:12px;font-weight:600}
+.chip-btn .dot{width:5px;height:5px;border-radius:50%;background:var(--text-3)}
+.chip-btn.active{border-color:var(--primary);background:var(--primary-soft);color:var(--primary)}
+
+.suggest{margin-top:8px;border:1px solid var(--border);border-radius:16px;overflow:hidden;background:var(--surface);box-shadow:0 14px 26px -20px rgba(43,24,110,.5)}
+.suggest-head{padding:8px 12px 4px;font-size:10px;letter-spacing:.07em;text-transform:uppercase;font-weight:700;color:var(--text-3)}
+.suggest-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;font-size:14px;font-weight:600;color:var(--text);border-top:1px solid var(--border)}
+.suggest-item .meta{font-size:10.5px;font-weight:600;color:var(--text-3);white-space:nowrap}
+.suggest-item.on{background:var(--primary-soft);color:var(--primary)}
+.suggest-item.on .meta{color:var(--primary);opacity:.8}
+.suggest-item .left{display:flex;align-items:center;gap:8px;min-width:0}
+.suggest-item .left svg{flex:0 0 auto;opacity:.7}
+
+.snack{position:absolute;left:16px;right:16px;bottom:96px;min-height:44px;border-radius:14px;background:#1D1830;color:#fff;display:flex;align-items:center;gap:9px;padding:10px 13px;font-size:12.5px;font-weight:600;box-shadow:0 16px 30px -16px rgba(0,0,0,.55);z-index:6;line-height:1.35}
+.phone.dark .snack{background:#2D2740;border:1px solid var(--border-strong)}
+.snack .snack-ico{width:20px;height:20px;border-radius:50%;background:var(--ok-soft);color:var(--ok);display:grid;place-items:center;flex:0 0 auto}
+.snack .snack-ico svg{width:12px;height:12px}
+
+.nav{height:84px;flex:0 0 84px;display:flex;align-items:stretch;border-top:1px solid var(--border);background:var(--surface);padding:8px 10px 12px;gap:2px}
+.nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:10.5px;font-weight:600;color:var(--text-3)}
+.nav-item svg{width:24px;height:24px}
+.nav-item.on{color:var(--primary)}
+.nav-ico{position:relative;display:grid;place-items:center}
+.cnt{position:absolute;top:-4px;right:-10px;background:var(--bad-dot);color:#fff;font-size:9px;font-weight:700;border-radius:999px;min-width:15px;height:15px;display:grid;place-items:center;padding:0 3px}
+
+/* ---------- rules & questions ---------- */
+.rule-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:18px;max-width:1180px}
+.rule-card{background:#fff;border:1px solid var(--border);border-radius:20px;padding:18px 20px;box-shadow:0 1px 2px rgba(23,19,38,.03)}
+.rule-card h3{font-size:15px;font-weight:750;letter-spacing:-.01em;margin:0 0 10px}
+.rule-card ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}
+.rule-card li{position:relative;padding-left:16px;font-size:13px;line-height:1.5;color:var(--text-2)}
+.rule-card li::before{content:"";position:absolute;left:0;top:8px;width:6px;height:6px;border-radius:50%;background:var(--primary);opacity:.75}
+.rule-card b{color:var(--text);font-weight:650}
+.rule-card code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11.5px;background:var(--surface-2);border-radius:5px;padding:1px 4px;color:var(--text-2)}
+
+.q-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px;max-width:980px;counter-reset:q}
+.q-item{counter-increment:q;position:relative;background:#fff;border:1px solid var(--border);border-radius:18px;padding:14px 18px 14px 52px;font-size:13.5px;line-height:1.5;color:var(--text-2);box-shadow:0 1px 2px rgba(23,19,38,.03)}
+.q-item::before{content:counter(q);position:absolute;left:16px;top:13px;width:24px;height:24px;border-radius:9px;background:var(--primary-soft);color:var(--primary);font-size:12px;font-weight:800;display:grid;place-items:center}
+.q-item b{color:var(--text);font-weight:700}
+.q-item .rec{display:inline-block;margin-top:4px;font-size:12px;font-weight:600;color:var(--ok);background:var(--ok-soft);border-radius:999px;padding:2px 8px}
+
+.foot{max-width:980px;font-size:12.5px;color:var(--text-3);line-height:1.6;margin-top:24px}
+
+/* view modes for screenshots */
+body[data-view="camera"] .sec:not([data-sec="camera"]),
+body[data-view="purchase"] .sec:not([data-sec="purchase"]),
+body[data-view="rules"] .sec:not([data-sec="rules"]),
+body[data-view="questions"] .sec:not([data-sec="questions"]){display:none}
+</style>
+</head>
+<body>
+
+<svg class="sprite" aria-hidden="true">
+  <defs>
+    <symbol id="fi-receipt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6 5.4A2.4 2.4 0 0 1 8.4 3h7.2A2.4 2.4 0 0 1 18 5.4v14.1l-2 1.5-2-1.5-2 1.5-2-1.5-2 1.5Z"/>
+      <path d="M9.1 7.9h5.8"/><path d="M9.1 11.5h3.8"/>
+    </symbol>
+    <symbol id="fi-cloud" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M17.3 19H7.6a6.6 6.6 0 1 1 1.1-13.1 5.9 5.9 0 0 1 10.9 3.2 4.4 4.4 0 0 1-2.3 9.9Z"/>
+    </symbol>
+    <symbol id="fi-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 6.6h16"/><path d="M4 12h16"/><path d="M4 17.4h16"/>
+    </symbol>
+    <symbol id="fi-camera" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4.6 8.2h1.9l1.5-2.1h7.9l1.6 2.1h1.9a1.6 1.6 0 0 1 1.6 1.6v8.3a1.6 1.6 0 0 1-1.6 1.6H4.6A1.6 1.6 0 0 1 3 18.1V9.8a1.6 1.6 0 0 1 1.6-1.6Z"/>
+      <circle cx="12" cy="13.6" r="3.3"/>
+    </symbol>
+    <symbol id="fi-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6.2 6.2l11.6 11.6"/><path d="M17.8 6.2 6.2 17.8"/>
+    </symbol>
+    <symbol id="fi-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 12.5l4.4 4.4L19 6.8"/>
+    </symbol>
+    <symbol id="fi-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="11" cy="11" r="6.4"/><path d="M16 16l4.4 4.4"/>
+    </symbol>
+    <symbol id="fi-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="8.4"/><path d="M12 7.6V12l3 1.9"/>
+    </symbol>
+  </defs>
+</svg>
+
+<header class="board-head">
+  <div class="eyebrow">Finance · Android · шаблон на утверждение</div>
+  <h1>Камера после использования и поле «Что за покупка?»</h1>
+  <p class="lead">Два изменения на экране «Захват»: камера включается только по кнопке, может быть выключена вручную и автоматически выключается после снимка; ручной ввод получает поле «Что за покупка?» с подсказками из прошлых вводов. Ниже — макеты состояний и поведение. В конце — вопросы, которые нужно утвердить.</p>
+  <div class="pills">
+    <span class="pill"><b>Finance Capture</b> · 0.9.1 · Android</span>
+    <span class="pill"><span class="dt" style="background:var(--warn-dot)"></span>черновик на утверждение</span>
+    <span class="pill">светлая / тёмная тема</span>
+    <span class="pill">макет: <b>design/android-capture-v2</b></span>
+  </div>
+</header>
+
+<!-- ============================================================ 01 CAMERA -->
+<section class="sec" data-sec="camera">
+  <div class="sec-head">
+    <span class="sec-num">01</span>
+    <div>
+      <h2>Камера: выключить вручную и после снимка</h2>
+      <p>Сейчас предпросмотр стартует автоматически и остаётся включённым, пока открыт «Захват». Предлагаем: по умолчанию камера выключена; включает её только пользователь; после успешного снимка она выключается сама; пока камера включена, её можно выключить вручную кнопкой на видоискателе.</p>
+    </div>
+  </div>
+  <div class="row">
+
+    <!-- 1.1 camera off -->
+    <div class="frame">
+      <div class="frame-label"><span class="n">1.1</span><b>Захват · камера выключена</b><span>по умолчанию</span></div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6.5 6.5 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr">
+          <div class="home-top">
+            <div class="brand">Finance</div>
+            <span class="chip chip-warn"><i class="dt"></i>3 в очереди</span>
+          </div>
+
+          <div class="viewfinder">
+            <i class="vf-c tl"></i><i class="vf-c tr"></i><i class="vf-c bl"></i><i class="vf-c br"></i>
+            <svg class="vf-ghost" aria-hidden="true"><use href="#fi-receipt"/></svg>
+            <div class="vf-center">
+              <div class="vf-hint">Камера выключена</div>
+              <div class="vf-sub">Включите, чтобы сканировать чек</div>
+            </div>
+          </div>
+
+          <button class="btn btn-primary"><svg class="i24"><use href="#fi-camera"/></svg>Включить камеру</button>
+
+          <div class="seg"><div class="on">Один</div><div>Многостр.</div></div>
+
+          <div class="hintline"><svg class="i16"><use href="#fi-cloud"/></svg>Чеки уходят в облако автоматически</div>
+          <div class="hintline" style="margin-top:-2px"><svg class="i16"><use href="#fi-receipt"/></svg>Ручной ввод с полем «Что за покупка?» — ниже, раздел 02</div>
+        </div>
+        <nav class="nav">
+          <div class="nav-item on"><svg><use href="#fi-camera"/></svg><span>Захват</span></div>
+          <div class="nav-item"><svg><use href="#fi-receipt"/></svg><span>Чеки</span></div>
+          <div class="nav-item"><span class="nav-ico"><svg><use href="#fi-cloud"/></svg><i class="cnt">3</i></span><span>Синк</span></div>
+          <div class="nav-item"><svg><use href="#fi-menu"/></svg><span>Ещё</span></div>
+        </nav>
+      </div>
+      <div class="frame-note">Камера не запускается сама. Одна главная кнопка — «Включить камеру»; после разрешения (если его ещё нет) откроется предпросмотр.</div>
+    </div>
+
+    <!-- 1.2 camera on -->
+    <div class="frame">
+      <div class="frame-label"><span class="n">1.2</span><b>Захват · камера включена</b><span>есть кнопка «Выключить»</span></div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6.5 6.5 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr">
+          <div class="home-top">
+            <div class="brand">Finance</div>
+            <span class="chip chip-warn"><i class="dt"></i>3 в очереди</span>
+          </div>
+
+          <div class="viewfinder on">
+            <div class="vf-receipt"></div>
+            <i class="vf-c tl"></i><i class="vf-c tr"></i><i class="vf-c bl"></i><i class="vf-c br"></i>
+            <button class="vf-stop"><svg class="i14"><use href="#fi-close"/></svg>Выключить камеру</button>
+            <div class="vf-center" style="margin-top:24px">
+              <div class="vf-hint">Наведите на чек</div>
+            </div>
+            <div class="scanline"></div>
+          </div>
+
+          <button class="btn btn-primary"><svg class="i24"><use href="#fi-camera"/></svg>Сканировать чек</button>
+
+          <div class="seg"><div class="on">Один</div><div>Многостр.</div></div>
+
+          <div class="hintline"><svg class="i16"><use href="#fi-cloud"/></svg>Чеки уходят в облако автоматически</div>
+        </div>
+        <nav class="nav">
+          <div class="nav-item on"><svg><use href="#fi-camera"/></svg><span>Захват</span></div>
+          <div class="nav-item"><svg><use href="#fi-receipt"/></svg><span>Чеки</span></div>
+          <div class="nav-item"><span class="nav-ico"><svg><use href="#fi-cloud"/></svg><i class="cnt">3</i></span><span>Синк</span></div>
+          <div class="nav-item"><svg><use href="#fi-menu"/></svg><span>Ещё</span></div>
+        </nav>
+      </div>
+      <div class="frame-note">Пока камера включена, в правом верхнем углу видоискателя — «Выключить камеру»: CameraX освобождается, предпросмотр останавливается, экран возвращается в состояние 1.1.</div>
+    </div>
+
+    <!-- 1.3 after shot -->
+    <div class="frame">
+      <div class="frame-label"><span class="n">1.3</span><b>После снимка</b><span>камера выключилась сама</span></div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6.5 6.5 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr">
+          <div class="home-top">
+            <div class="brand">Finance</div>
+            <span class="chip chip-warn"><i class="dt"></i>1 в очереди</span>
+          </div>
+
+          <div class="viewfinder">
+            <i class="vf-c tl"></i><i class="vf-c tr"></i><i class="vf-c bl"></i><i class="vf-c br"></i>
+            <svg class="vf-ghost" aria-hidden="true"><use href="#fi-receipt"/></svg>
+            <div class="vf-center">
+              <div class="vf-hint">Камера выключена</div>
+              <div class="vf-sub">Фото уже в очереди</div>
+            </div>
+          </div>
+
+          <button class="btn btn-primary"><svg class="i24"><use href="#fi-camera"/></svg>Включить камеру</button>
+
+          <div class="seg"><div class="on">Один</div><div>Многостр.</div></div>
+
+          <div class="hintline"><svg class="i16"><use href="#fi-cloud"/></svg>Чеки уходят в облако автоматически</div>
+        </div>
+        <div class="snack"><span class="snack-ico"><svg><use href="#fi-check"/></svg></span><span>Фото добавлено в очередь · камера выключена</span></div>
+        <nav class="nav">
+          <div class="nav-item on"><svg><use href="#fi-camera"/></svg><span>Захват</span></div>
+          <div class="nav-item"><svg><use href="#fi-receipt"/></svg><span>Чеки</span></div>
+          <div class="nav-item"><span class="nav-ico"><svg><use href="#fi-cloud"/></svg><i class="cnt">1</i></span><span>Синк</span></div>
+          <div class="nav-item"><svg><use href="#fi-menu"/></svg><span>Ещё</span></div>
+        </nav>
+      </div>
+      <div class="frame-note">После успешного снимка камера выключается автоматически; показываем короткую плашку. Снимок, как и раньше, сразу уходит в очередь. Для следующего чека — снова «Включить камеру».</div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ============================================================ 02 PURCHASE -->
+<section class="sec" data-sec="purchase">
+  <div class="sec-head">
+    <span class="sec-num">02</span>
+    <div>
+      <h2>Ручной ввод: поле «Что за покупка?» и подсказки</h2>
+      <p>Под суммой появляется поле для короткого пояснения (например, «Продукты», «Закуски», «Такси»). Текст можно вводить свободно; приложение подсказывает варианты из прошлых вводов (и, опционально, названия категорий с ПК). Тап по подсказке заполняет поле; свой вариант сохраняется в историю после добавления.</p>
+    </div>
+  </div>
+  <div class="row">
+
+    <!-- 2.1 empty -->
+    <div class="frame">
+      <div class="frame-label"><span class="n">2.1</span><b>Ручной ввод · пустое поле</b><span>недавние чипы</span></div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6.5 6.5 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr">
+          <div class="home-top">
+            <div class="brand">Finance</div>
+            <span class="chip chip-warn"><i class="dt"></i>3 в очереди</span>
+          </div>
+          <div class="card manual">
+            <div class="manual-top"><span class="lbl">Ввести вручную</span><span class="cur">RUB</span></div>
+            <div class="amount">250&nbsp;₽<span class="caret"></span></div>
+
+            <label class="field-label">Что за покупка?<em>необязательно</em></label>
+            <div class="field-wrap focus">
+              <input type="text" placeholder="Например, Продукты или Закуски" readonly>
+            </div>
+            <div class="field-hint">Начните вводить — подскажем из прошлых вводов</div>
+
+            <div class="chips-label"><span>Недавние</span><span>нажмите, чтобы подставить</span></div>
+            <div class="chips">
+              <button class="chip-btn"><i class="dot"></i>Продукты</button>
+              <button class="chip-btn"><i class="dot"></i>Закуски</button>
+              <button class="chip-btn"><i class="dot"></i>Такси</button>
+              <button class="chip-btn"><i class="dot"></i>Прочее</button>
+            </div>
+
+            <div style="height:12px"></div>
+            <button class="btn btn-soft btn-sm">Добавить в очередь</button>
+          </div>
+          <div class="hintline"><svg class="i16"><use href="#fi-cloud"/></svg>Покупка уйдёт на ПК вместе с пояснением</div>
+        </div>
+        <nav class="nav">
+          <div class="nav-item on"><svg><use href="#fi-camera"/></svg><span>Захват</span></div>
+          <div class="nav-item"><svg><use href="#fi-receipt"/></svg><span>Чеки</span></div>
+          <div class="nav-item"><span class="nav-ico"><svg><use href="#fi-cloud"/></svg><i class="cnt">3</i></span><span>Синк</span></div>
+          <div class="nav-item"><svg><use href="#fi-menu"/></svg><span>Ещё</span></div>
+        </nav>
+      </div>
+      <div class="frame-note">Пока поле пустое, под ним видны недавние значения — как готовые подсказки. Сумма вводится как раньше; поле можно оставить пустым (см. вопрос 3).</div>
+    </div>
+
+    <!-- 2.2 typing -->
+    <div class="frame">
+      <div class="frame-label"><span class="n">2.2</span><b>Ручной ввод · ввод текста</b><span>выпадающие подсказки</span></div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6.5 6.5 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr">
+          <div class="home-top">
+            <div class="brand">Finance</div>
+            <span class="chip chip-warn"><i class="dt"></i>3 в очереди</span>
+          </div>
+          <div class="card manual">
+            <div class="manual-top"><span class="lbl">Ввести вручную</span><span class="cur">RUB</span></div>
+            <div class="amount">250&nbsp;₽<span class="caret"></span></div>
+
+            <label class="field-label">Что за покупка?</label>
+            <div class="field-wrap focus">
+              <input type="text" value="про" readonly>
+              <button class="field-clear"><svg class="i14"><use href="#fi-close"/></svg></button>
+            </div>
+
+            <div class="suggest">
+              <div class="suggest-head">Подсказки</div>
+              <div class="suggest-item on">
+                <span class="left"><svg class="i14"><use href="#fi-clock"/></svg>Продукты</span>
+                <span class="meta">недавно</span>
+              </div>
+              <div class="suggest-item">
+                <span class="left"><svg class="i14"><use href="#fi-clock"/></svg>Продукты на неделю</span>
+                <span class="meta">1 раз</span>
+              </div>
+              <div class="suggest-item">
+                <span class="left"><svg class="i14"><use href="#fi-search"/></svg>Прочее</span>
+                <span class="meta">из истории</span>
+              </div>
+            </div>
+            <div class="field-hint">Нет нужного? Просто допишите — сохраним как новое после добавления.</div>
+
+            <div style="height:12px"></div>
+            <button class="btn btn-soft btn-sm">Добавить в очередь</button>
+          </div>
+        </div>
+        <nav class="nav">
+          <div class="nav-item on"><svg><use href="#fi-camera"/></svg><span>Захват</span></div>
+          <div class="nav-item"><svg><use href="#fi-receipt"/></svg><span>Чеки</span></div>
+          <div class="nav-item"><span class="nav-ico"><svg><use href="#fi-cloud"/></svg><i class="cnt">3</i></span><span>Синк</span></div>
+          <div class="nav-item"><svg><use href="#fi-menu"/></svg><span>Ещё</span></div>
+        </nav>
+      </div>
+      <div class="frame-note">Подсказки фильтруются по введённому тексту (без учёта регистра): сначала совпадения с начала слова, затем недавние; до 5 пунктов. Свой текст не блокируется — можно ввести любой и сохранить.</div>
+    </div>
+
+    <!-- 2.3 after add -->
+    <div class="frame">
+      <div class="frame-label"><span class="n">2.3</span><b>После добавления</b><span>подсказка обновилась</span></div>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6.5 6.5 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr">
+          <div class="home-top">
+            <div class="brand">Finance</div>
+            <span class="chip chip-warn"><i class="dt"></i>4 в очереди</span>
+          </div>
+          <div class="card manual">
+            <div class="manual-top"><span class="lbl">Ввести вручную</span><span class="cur">RUB</span></div>
+            <div class="amount">0&nbsp;₽<span class="caret"></span></div>
+
+            <label class="field-label">Что за покупка?<em>необязательно</em></label>
+            <div class="field-wrap">
+              <input type="text" placeholder="Например, Продукты или Закуски" readonly>
+            </div>
+            <div class="chips-label"><span>Недавние</span><span>нажмите, чтобы подставить</span></div>
+            <div class="chips">
+              <button class="chip-btn active"><i class="dot"></i>Продукты</button>
+              <button class="chip-btn"><i class="dot"></i>Закуски</button>
+              <button class="chip-btn"><i class="dot"></i>Такси</button>
+              <button class="chip-btn"><i class="dot"></i>Прочее</button>
+            </div>
+
+            <div style="height:12px"></div>
+            <button class="btn btn-soft btn-sm">Добавить в очередь</button>
+          </div>
+        </div>
+        <div class="snack"><span class="snack-ico"><svg><use href="#fi-check"/></svg></span><span>Добавлено: 250 ₽ · Продукты</span></div>
+        <nav class="nav">
+          <div class="nav-item on"><svg><use href="#fi-camera"/></svg><span>Захват</span></div>
+          <div class="nav-item"><svg><use href="#fi-receipt"/></svg><span>Чеки</span></div>
+          <div class="nav-item"><span class="nav-ico"><svg><use href="#fi-cloud"/></svg><i class="cnt">4</i></span><span>Синк</span></div>
+          <div class="nav-item"><svg><use href="#fi-menu"/></svg><span>Ещё</span></div>
+        </nav>
+      </div>
+      <div class="frame-note">После добавления сумма и пояснение очищаются, а введённый текст попадает в начало «Недавних». В очереди — новая позиция.</div>
+    </div>
+
+    <!-- 2.4 dark -->
+    <div class="frame">
+      <div class="frame-label"><span class="n">2.4</span><b>Тёмная тема</b><span>то же состояние 2.2</span></div>
+      <div class="phone dark">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6.5 6.5 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr">
+          <div class="home-top">
+            <div class="brand">Finance</div>
+            <span class="chip chip-warn"><i class="dt"></i>3 в очереди</span>
+          </div>
+          <div class="card manual">
+            <div class="manual-top"><span class="lbl">Ввести вручную</span><span class="cur">RUB</span></div>
+            <div class="amount">250&nbsp;₽<span class="caret"></span></div>
+
+            <label class="field-label">Что за покупка?</label>
+            <div class="field-wrap focus">
+              <input type="text" value="про" readonly>
+              <button class="field-clear"><svg class="i14"><use href="#fi-close"/></svg></button>
+            </div>
+
+            <div class="suggest">
+              <div class="suggest-head">Подсказки</div>
+              <div class="suggest-item on">
+                <span class="left"><svg class="i14"><use href="#fi-clock"/></svg>Продукты</span>
+                <span class="meta">недавно</span>
+              </div>
+              <div class="suggest-item">
+                <span class="left"><svg class="i14"><use href="#fi-clock"/></svg>Продукты на неделю</span>
+                <span class="meta">1 раз</span>
+              </div>
+              <div class="suggest-item">
+                <span class="left"><svg class="i14"><use href="#fi-search"/></svg>Прочее</span>
+                <span class="meta">из истории</span>
+              </div>
+            </div>
+            <div class="field-hint">Нет нужного? Просто допишите — сохраним как новое после добавления.</div>
+
+            <div style="height:12px"></div>
+            <button class="btn btn-soft btn-sm">Добавить в очередь</button>
+          </div>
+        </div>
+        <nav class="nav">
+          <div class="nav-item on"><svg><use href="#fi-camera"/></svg><span>Захват</span></div>
+          <div class="nav-item"><svg><use href="#fi-receipt"/></svg><span>Чеки</span></div>
+          <div class="nav-item"><span class="nav-ico"><svg><use href="#fi-cloud"/></svg><i class="cnt">3</i></span><span>Синк</span></div>
+          <div class="nav-item"><svg><use href="#fi-menu"/></svg><span>Ещё</span></div>
+        </nav>
+      </div>
+      <div class="frame-note">Тёмная тема использует те же токены; подсказки и поле остаются контрастными. Скриншоты для проверки — `screens/`.</div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ============================================================ 03 RULES -->
+<section class="sec" data-sec="rules">
+  <div class="sec-head">
+    <span class="sec-num">03</span>
+    <div>
+      <h2>Поведение и данные</h2>
+      <p>Что именно меняем в приложении — чтобы утверждение было по существу.</p>
+    </div>
+  </div>
+  <div class="rule-grid">
+    <div class="rule-card">
+      <h3>Камера</h3>
+      <ul>
+        <li><b>По умолчанию выключена.</b> На «Захвате» — заглушка «Камера выключена», предпросмотр не стартует сам и не расходует батарею.</li>
+        <li><b>Включение — по кнопке.</b> «Включить камеру» (CTA или тап по карточке) запрашивает разрешение, если его ещё нет, и запускает предпросмотр.</li>
+        <li><b>Ручное выключение.</b> Пока камера включена, в правом верхнем углу видоискателя — «Выключить камеру»: сессия CameraX освобождается, предпросмотр останавливается.</li>
+        <li><b>После снимка — автоматически.</b> Успешный снимок останавливает камеру; в очереди появляется позиция, на экране короткая плашка «Фото добавлено в очередь · камера выключена».</li>
+        <li><b>Уход с вкладки / фон</b> — камера освобождается, как и сейчас. «Многостр.» (ML Kit) нашу камеру не требует; после возврата она выключена.</li>
+        <li><b>Нет разрешения</b> — поведение как сейчас: подсказка «Без камеры можно ввести сумму вручную» и ручной ввод.</li>
+      </ul>
+    </div>
+    <div class="rule-card">
+      <h3>Поле «Что за покупка?»</h3>
+      <ul>
+        <li><b>Где:</b> в карточке «Ввести вручную», под суммой, перед кнопкой «Добавить в очередь».</li>
+        <li><b>Ввод:</b> свободный текст, до 60 символов; обрезаем пробелы; без ограничений по алфавиту. Пустое поле допускается (см. вопрос 3).</li>
+        <li><b>Подсказки:</b> из локальной истории вводов: до 5 пунктов, без дублей; при вводе сначала совпадения с начала, потом недавние; регистр не важен. Опционально — названия категорий с ПК из outbox.</li>
+        <li><b>Недавние чипы:</b> при пустом поле показываем 4 последних значения; тап подставляет текст в поле.</li>
+        <li><b>Новое значение</b> сохраняется в историю после «Добавить в очередь» (не на каждый символ). Сразу в начало «Недавних».</li>
+        <li><b>После добавления</b> поля очищаются; плашка «Добавлено: 250 ₽ · Продукты».</li>
+      </ul>
+    </div>
+    <div class="rule-card">
+      <h3>Как это уходит на ПК</h3>
+      <ul>
+        <li>Текст пишется в <code>category_hint</code> (существующий контракт <code>expenses.jsonl</code>) и дублируется в <code>comment</code>, чтобы пояснение не потерялось, если категории с таким именем нет.</li>
+        <li>ПК при импорте ищет категорию с таким названием без учёта регистра среди своих категорий; если не находит — покупка остаётся без категории, но текст сохраняется в комментарии.</li>
+        <li>Категории на ПК автоматически <b>не создаются</b> — это осознанно (см. вопрос 5).</li>
+        <li>История подсказок — локальная Android-таблица (новая Room-таблица + миграция БД v5→v6); старые записи не меняются.</li>
+        <li>Если в истории пусто — показываем только placeholder и подсказку «Начните вводить»; примеры «Продукты / Закуски / Такси / Прочее» появятся после первых вводов (или придут с ПК).</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ 04 QUESTIONS -->
+<section class="sec" data-sec="questions">
+  <div class="sec-head">
+    <span class="sec-num">04</span>
+    <div>
+      <h2>Что нужно утвердить</h2>
+      <p>Рекомендуемый вариант указан в каждом пункте; если согласны со всеми — достаточно написать «ок».</p>
+    </div>
+  </div>
+  <ol class="q-list">
+    <li class="q-item"><b>Камера по умолчанию.</b> Оставляем её выключенной и включаем только по кнопке? Или оставить автозапуск при открытии «Захвата» и добавить только ручное «Выключить»?<br><span class="rec">Рекомендую: выключена по умолчанию + авто-выкл после снимка</span></li>
+    <li class="q-item"><b>Тумблер «Автозапуск камеры» в «Ещё».</b> Нужен ли отдельный переключатель для тех, кому удобно, чтобы предпросмотр запускался сразу?<br><span class="rec">Рекомендую: не добавлять в этом инкременте; если нужен — добавим позже</span></li>
+    <li class="q-item"><b>Обязательность поля «Что за покупка?».</b> Можно ли добавить покупку без пояснения?<br><span class="rec">Рекомендую: поле необязательное, но подсказки всегда на виду</span></li>
+    <li class="q-item"><b>Источник подсказок.</b> Только локальная история вводов или ещё названия категорий с ПК (из outbox)?<br><span class="rec">Рекомендую: локальная история; категории с ПК — вторым шагом</span></li>
+    <li class="q-item"><b>Куда сохранять текст.</b> В <code>category_hint</code> + <code>comment</code> или только в <code>category_hint</code>? Нужно ли создавать категорию на ПК, если такой нет?<br><span class="rec">Рекомендую: category_hint + comment; категории на ПК не создавать автоматически</span></li>
+    <li class="q-item"><b>«Прочее».</b> Это просто один из примеров/подсказок или отдельный фиксированный пункт, который всегда есть в конце списка?<br><span class="rec">Рекомендую: обычная подсказка из истории (после первого ввода)</span></li>
+  </ol>
+  <p class="foot">Макет: <code>design/android-capture-v2/preview.html</code> (открывается в браузере). После утверждения — реализация в Compose (камера: <code>EmbeddedCamera.kt</code>/<code>CaptureScreen.kt</code>; поле и история: <code>CaptureScreen.kt</code>, <code>PendingExpense</code>/Room, миграция v5→v6), тесты и пересборка APK. Ничего из этого ещё не менял — это только предложение.</p>
+</section>
+
+<script>
+  const view = new URLSearchParams(location.search).get('view');
+  if (view) document.body.dataset.view = view;
+</script>
+</body>
+</html>

@@ -27,6 +27,8 @@ import type {
   NewTxn,
   OutboxReport,
   OcrRunDto,
+  OcrAiSaveInput,
+  OcrAiSettings,
   PairDto,
   PayeeAddInput,
   PayeeDto,
@@ -53,7 +55,7 @@ import { roundAmount, roundRate } from '../utils/money'
 const DB_KEY = 'finance.mock.db'
 const CONFIG_KEY = 'finance.config'
 // Р В РІР‚в„ўР В Р’ВµР РЋР вЂљР РЋР С“Р В РЎвЂР РЋР РЏ Р В РўвЂР В Р’ВµР В РЎВР В РЎвЂў-Р РЋР С“Р В Р’В±Р В РЎвЂўР РЋР вЂљР В РЎвЂќР В РЎвЂ: update_check Р В Р вЂ  Р В Р’В±Р РЋР вЂљР В Р’В°Р РЋРЎвЂњР В Р’В·Р В Р’ВµР РЋР вЂљР В Р’Вµ Р В Р вЂ Р РЋР С“Р В Р’ВµР В РЎвЂ“Р В РўвЂР В Р’В° Р вЂ™Р’В«Р В РЎвЂўР В Р’В±Р В Р вЂ¦Р В РЎвЂўР В Р вЂ Р В Р’В»Р В Р’ВµР В Р вЂ¦Р В РЎвЂР В РІвЂћвЂ“ Р В Р вЂ¦Р В Р’ВµР РЋРІР‚С™Р вЂ™Р’В».
-const DEMO_VERSION = '0.9.1'
+const DEMO_VERSION = '0.10.0'
 
 interface MockDb {
   accounts: AccountDto[]
@@ -803,7 +805,53 @@ function rateOn(db: MockDb, quote: string, base: string, date: string): number {
   return row.rate
 }
 
+let mockOcrAi: OcrAiSettings = {
+  enabled: false,
+  base_url: '',
+  model: '',
+  timeout_secs: 120,
+  has_api_key: false,
+}
+
+function mockOcrAiResult(): OcrAiSettings {
+  return { ...mockOcrAi }
+}
+
 export const mock = {
+  ocrAiSettings(): OcrAiSettings {
+    return mockOcrAiResult()
+  },
+
+  ocrAiSave(input: OcrAiSaveInput): OcrAiSettings {
+    mockOcrAi = {
+      enabled: input.enabled,
+      base_url: input.base_url.trim().replace(/\/+$/, ''),
+      model: input.model.trim(),
+      timeout_secs: input.timeout_secs,
+      has_api_key:
+        input.api_key === undefined || input.api_key === null
+          ? mockOcrAi.has_api_key
+          : input.api_key.trim().length > 0,
+    }
+    return mockOcrAiResult()
+  },
+
+  ocrAiClearKey(): OcrAiSettings {
+    mockOcrAi = { ...mockOcrAi, has_api_key: false }
+    return mockOcrAiResult()
+  },
+
+  ocrAiTest(): string {
+    if (!mockOcrAi.enabled) {
+      throw new Error('AI is disabled')
+    }
+    return 'ok (demo)'
+  },
+
+  receiptReocr(): OcrRunDto {
+    throw new Error('demo: re-OCR unavailable')
+  },
+
   accountsList(): AccountDto[] {
     const db = readDb()
     recalcBalances(db)
@@ -1564,6 +1612,7 @@ export const mock = {
         db.accounts.find(
           (account) => !account.is_archived && account.currency === (receipt.currency ?? 'RUB'),
         )?.id ?? null,
+      ocr: null,
     }
   },
 

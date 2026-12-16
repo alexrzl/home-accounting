@@ -1,19 +1,17 @@
-"""OCR-конвейер: preprocess → QR → Tesseract → RecognizedReceipt (ТЗ §7.3)."""
+"""OCR-конвейер: AI (если включён) → предобработка → QR → Tesseract → RecognizedReceipt."""
 
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import shutil
 from pathlib import Path
 from typing import Any
 
-import cv2
-import numpy as np
 import pytesseract
 from pytesseract import Output
 
+from . import ai
 from .parse import (
     TextLine,
     extract_items,
@@ -24,8 +22,9 @@ from .parse import (
     lines_from_tesseract_data,
     parse_datetime,
 )
-from .preprocess import decode_image, prepare_image
-from .qr import QrBox, read_qr
+from .preprocess import decode_image, dhash, prepare_image
+from .qr import mask_qr, read_qr
+from .receipt import finalize_receipt
 
 
 class OcrError(Exception):
@@ -63,29 +62,6 @@ def resolve_tesseract(command: str | None = None) -> str:
     )
 
 
-def _dhash(gray: np.ndarray) -> str:
-    resized = cv2.resize(gray, (9, 8), interpolation=cv2.INTER_AREA)
-    bits = 0
-    differences = resized[:, 1:] > resized[:, :-1]
-    for value in differences.flatten():
-        bits = (bits << 1) | int(bool(value))
-    return f"{bits:016x}"
-
-
-def _mask_qr(gray: np.ndarray, boxes: list[QrBox]) -> np.ndarray:
-    """Закрасить QR белым: его пиксели не должны портить overall confidence."""
-    output = gray.copy()
-    height, width = output.shape[:2]
-    for left, top, box_width, box_height in boxes:
-        padding = 12
-        x0 = max(0, left - padding)
-        y0 = max(0, top - padding)
-        x1 = min(width - 1, left + box_width + padding)
-        y1 = min(height - 1, top + box_height + padding)
-        cv2.rectangle(output, (x0, y0), (x1, y1), 255, -1)
-    return output
-
-
 def _field_confidence(lines: list[TextLine], predicate: Any) -> float:
     for line in lines:
         if predicate(line.text):
@@ -93,24 +69,17 @@ def _field_confidence(lines: list[TextLine], predicate: Any) -> float:
     return 0.0
 
 
-def recognize_receipt(
-    image_path: str,
+def _recognize_tesseract(
+    path: Path,
+    image_sha256: str,
     *,
-    lang: str = "rus+eng",
-    tesseract_cmd: str | None = None,
-    psm: int = 6,
-    currency: str = "RUB",
-    min_confidence: float = 0.6,
+    lang: str,
+    tesseract_cmd: str | None,
+    psm: int,
+    currency: str,
+    min_confidence: float,
+    ai_error: str | None = None,
 ) -> str:
-    """Распознать чек и вернуть JSON RecognizedReceipt (контракт §7.3)."""
-    path = Path(image_path)
-    if not path.is_file():
-        raise OcrError(f"image not found: {image_path}")
-    raw = path.read_bytes()
-    if not raw:
-        raise OcrError(f"image is empty: {image_path}")
-    image_sha256 = hashlib.sha256(raw).hexdigest()
-
     resolve_tesseract(tesseract_cmd)
     image = decode_image(str(path))
     prepared, steps = prepare_image(image)
@@ -119,7 +88,7 @@ def recognize_receipt(
     if qr_payload is None:
         qr_payload, warnings = prepared_payload, prepared_warnings
     if prepared_boxes:
-        prepared = _mask_qr(prepared, prepared_boxes)
+        prepared = mask_qr(prepared, prepared_boxes)
 
     try:
         data = pytesseract.image_to_data(
@@ -144,63 +113,90 @@ def recognize_receipt(
     items = extract_items(lines)
     payment_type = find_payment_type(text)
 
-    if qr_payload is not None:
-        if qr_payload.total is not None:
-            if total is not None and abs(total - qr_payload.total) > 0.01:
-                warnings.append("qr_total_mismatch")
-            total = qr_payload.total
-            total_conf = 0.99
-        if qr_payload.purchased_at is not None:
-            purchased_at = qr_payload.purchased_at
-            date_conf = 0.99
-
-    if total is None and items:
-        total = round(sum(item["sum"] for item in items), 2)
-        total_conf = round(min(item["confidence"] for item in items), 4)
-        warnings.append("total_from_items")
-    if total is None:
-        warnings.append("total_missing")
-    if purchased_at is None:
-        warnings.append("date_missing")
-    if merchant is None:
-        warnings.append("merchant_missing")
-    if not items:
-        warnings.append("items_missing")
-
+    if ai_error:
+        warnings = [*warnings, "ai_failed"]
     confidences = [float(value) for value in data.get("conf", []) if float(value) >= 0]
     overall = round(sum(confidences) / (len(confidences) * 100.0), 4) if confidences else 0.0
     item_conf = (
         round(sum(item["confidence"] for item in items) / len(items), 4) if items else 0.0
     )
-    field_confidence = {
-        "merchant": round(merchant_conf, 4),
-        "inn": round(inn_conf, 4),
-        "purchased_at": round(date_conf, 4),
-        "total": round(total_conf, 4),
-        "items": item_conf,
-    }
-    for field, confidence in field_confidence.items():
-        if confidence and confidence < min_confidence:
-            warnings.append(f"low_confidence_{field}")
-    warnings = list(dict.fromkeys(warnings))
-
-    receipt = {
-        "schema_version": 1,
-        "receipt": {
-            "merchant": merchant,
-            "inn": inn,
-            "purchased_at": purchased_at,
-            "total": float(total or 0.0),
-            "currency": currency.upper(),
-            "payment_type": payment_type,
-            "qr": qr_payload.to_dict() if qr_payload is not None else None,
-            "items": items,
-            "image_sha256": image_sha256,
-            "image_phash": _dhash(prepared),
-            "overall_confidence": overall,
-            "field_confidence": field_confidence,
-            "warnings": warnings,
-            "preprocess_steps": steps,
+    return finalize_receipt(
+        merchant=merchant,
+        inn=inn,
+        purchased_at=purchased_at,
+        total=total,
+        currency=currency,
+        payment_type=payment_type,
+        qr_payload=qr_payload,
+        items=items,
+        image_sha256=image_sha256,
+        image_phash=dhash(prepared),
+        overall_confidence=overall,
+        field_confidence={
+            "merchant": round(merchant_conf, 4),
+            "inn": round(inn_conf, 4),
+            "purchased_at": round(date_conf, 4),
+            "total": round(total_conf, 4),
+            "items": item_conf,
         },
-    }
-    return json.dumps(receipt, ensure_ascii=False)
+        warnings=warnings,
+        preprocess_steps=steps,
+        min_confidence=min_confidence,
+        engine="tesseract",
+        ai_error=ai_error,
+    )
+
+
+def recognize_receipt(
+    image_path: str,
+    *,
+    lang: str = "rus+eng",
+    tesseract_cmd: str | None = None,
+    psm: int = 6,
+    currency: str = "RUB",
+    min_confidence: float = 0.6,
+    ai_enabled: bool = False,
+    ai_base_url: str = "",
+    ai_model: str = "",
+    ai_api_key: str = "",
+    ai_timeout_secs: float = 120.0,
+) -> str:
+    """Распознать чек и вернуть JSON RecognizedReceipt (контракт §7.3).
+
+    AI (OpenAI-совместимый Vision API) — первичный движок при `ai_enabled`;
+    при ошибке/недоступности запрос уходит в Tesseract-фолбэк, а причина
+    сохраняется в аддитивном поле `ai_error` и предупреждении `ai_failed`.
+    """
+    path = Path(image_path)
+    if not path.is_file():
+        raise OcrError(f"image not found: {image_path}")
+    raw = path.read_bytes()
+    if not raw:
+        raise OcrError(f"image is empty: {image_path}")
+    image_sha256 = hashlib.sha256(raw).hexdigest()
+
+    ai_error: str | None = None
+    if ai_enabled:
+        try:
+            return ai.recognize_receipt_ai(
+                str(path),
+                base_url=ai_base_url,
+                model=ai_model,
+                api_key=ai_api_key,
+                timeout=float(ai_timeout_secs),
+                currency=currency,
+                min_confidence=min_confidence,
+                image_sha256=image_sha256,
+            )
+        except ai.AiOcrError as error:
+            ai_error = str(error)
+    return _recognize_tesseract(
+        path,
+        image_sha256,
+        lang=lang,
+        tesseract_cmd=tesseract_cmd,
+        psm=psm,
+        currency=currency,
+        min_confidence=min_confidence,
+        ai_error=ai_error,
+    )

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import Button from 'primevue/button'
 import Column from 'primevue/column'
 import ConfirmDialog from 'primevue/confirmdialog'
@@ -12,7 +12,16 @@ import Skeleton from 'primevue/skeleton'
 import Tag from 'primevue/tag'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
-import { cloudAdd, cloudList, cloudPair, cloudRemove, cloudTest } from '../services/backend'
+import {
+  cloudAdd,
+  cloudList,
+  cloudPair,
+  cloudRemove,
+  cloudTest,
+  openExternalUrl,
+  yandexOAuthAuthorizeUrl,
+  yandexOAuthExchange,
+} from '../services/backend'
 import { errorMessage } from '../services/types'
 import type { CloudConfigRow, CloudProviderKind, PairDto } from '../services/types'
 
@@ -31,31 +40,70 @@ const form = ref({
   url: '',
   root: '',
   token: '',
+  auth: 'basic' as 'basic' | 'oauth',
+  clientId: '',
+  clientSecret: '',
+  code: '',
 })
+const oauthBusy = ref(false)
+const oauthUrl = ref('')
 
 const pairVisible = ref(false)
 const pair = ref<PairDto | null>(null)
 
 const providerOptions: { label: string; value: CloudProviderKind }[] = [
   { label: 'WebDAV', value: 'webdav' },
+  { label: 'Яндекс Диск (REST, папка приложения)', value: 'yandex' },
   { label: 'S3', value: 's3' },
   { label: 'Локальная папка', value: 'local' },
 ]
 
 const providerLabels: Record<CloudProviderKind, string> = {
   webdav: 'WebDAV',
+  yandex: 'Яндекс Диск',
   s3: 'S3',
   local: 'local',
 }
+
+const authOptions: { label: string; value: 'basic' | 'oauth' }[] = [
+  { label: 'Логин и пароль (Basic)', value: 'basic' },
+  { label: 'OAuth (Яндекс Диск)', value: 'oauth' },
+]
 
 // Конвенции токенов по провайдерам (DECISIONS §10 / AI_SPEC §8)
 const providerHints: Record<CloudProviderKind, string> = {
   local: 'url — путь к папке синхронизации; по умолчанию без шифрования (cloud.encrypt=true включает E2E).',
   webdav: 'url — адрес WebDAV; token в формате "user:password"; E2E включено всегда.',
+  yandex: 'REST API Яндекс Диска: доступ только к папке приложения /Приложения/<название приложения> (право cloud_api:disk.app_folder); URL — https://cloud-api.yandex.net; E2E включено всегда.',
   s3: 'url — endpoint; root — "bucket/prefix"; token в формате "access_key:secret_key"; E2E включено всегда.',
 }
 
-const providerHint = computed<string>(() => providerHints[form.value.provider])
+const isYandexRest = computed<boolean>(() => form.value.provider === 'yandex')
+const isYandexOAuth = computed<boolean>(
+  () =>
+    isYandexRest.value ||
+    (form.value.provider === 'webdav' && form.value.auth === 'oauth'),
+)
+
+const providerHint = computed<string>(() =>
+  isYandexOAuth.value
+    ? isYandexRest.value
+      ? 'Доступ только к папке приложения: в настройках приложения Яндекс OAuth нужно право «Доступ к папке приложения на Диске» (cloud_api:disk.app_folder). Root — необязательная подпапка внутри папки приложения. Client secret не сохраняется.'
+      : 'url — адрес WebDAV (для Яндекса: https://webdav.yandex.ru); E2E включено всегда. В приложении Яндекс OAuth нужны права cloud_api:disk.read и cloud_api:disk.write; Client secret не сохраняется.'
+    : providerHints[form.value.provider],
+)
+
+const urlPlaceholder = computed<string>(() => {
+  if (form.value.provider === 'local') return 'путь к папке синхронизации'
+  if (form.value.provider === 's3') return 'https://s3.example.com'
+  return isYandexOAuth.value ? 'https://webdav.yandex.ru' : 'https://disk.example.com/dav'
+})
+
+const rootPlaceholder = computed<string>(() =>
+  form.value.provider === 'yandex'
+    ? 'подпапка в папке приложения или пусто'
+    : 'bucket/prefix или пусто',
+)
 
 const pairSrc = computed<string>(() =>
   pair.value === null ? '' : `data:image/svg+xml;base64,${pair.value.qr_svg_base64}`,
@@ -79,17 +127,54 @@ async function load(): Promise<void> {
 onMounted(load)
 
 function openAdd(): void {
-  form.value = { provider: 'webdav', url: '', root: '', token: '' }
+  form.value = {
+    provider: 'webdav',
+    url: '',
+    root: '',
+    token: '',
+    auth: 'basic',
+    clientId: '',
+    clientSecret: '',
+    code: '',
+  }
+  oauthUrl.value = ''
   addVisible.value = true
 }
 
+// OAuth — только для WebDAV; при выборе OAuth подставляем адрес Яндекс Диска.
+watch(
+  () => form.value.provider,
+  (provider) => {
+    if (provider !== 'webdav') form.value.auth = 'basic'
+    if (provider === 'yandex') form.value.url = 'https://cloud-api.yandex.net'
+  },
+)
+watch(
+  () => form.value.auth,
+  (auth) => {
+    if (auth === 'oauth' && form.value.url.trim().length === 0) {
+      form.value.url = 'https://webdav.yandex.ru'
+    }
+  },
+)
+
 async function saveAdd(): Promise<void> {
-  const url = form.value.url.trim()
+  const url =
+    form.value.provider === 'yandex'
+      ? 'https://cloud-api.yandex.net'
+      : form.value.url.trim()
   if (url.length === 0) {
     showError('Заполните url (адрес или путь провайдера)')
     return
   }
-  const token = form.value.token.trim()
+  let token = form.value.token.trim()
+  if (isYandexOAuth.value) {
+    if (token.length === 0) {
+      showError('Получите OAuth-токен по коду подтверждения или вставьте готовый')
+      return
+    }
+    if (!token.startsWith('oauth:')) token = `oauth:${token}`
+  }
   saving.value = true
   try {
     await cloudAdd({
@@ -105,6 +190,61 @@ async function saveAdd(): Promise<void> {
     showError(errorMessage(cause))
   } finally {
     saving.value = false
+  }
+}
+
+async function startOAuth(): Promise<void> {
+  oauthBusy.value = true
+  try {
+    const url = await yandexOAuthAuthorizeUrl(form.value.clientId)
+    oauthUrl.value = url
+    await openExternalUrl(url)
+    toast.add({
+      severity: 'info',
+      summary: 'Открыта страница Яндекс OAuth',
+      detail: 'Подтвердите доступ и введите код подтверждения из браузера.',
+      life: 5000,
+    })
+  } catch (cause: unknown) {
+    showError(errorMessage(cause))
+  } finally {
+    oauthBusy.value = false
+  }
+}
+
+async function copyOAuthUrl(): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(oauthUrl.value)
+    toast.add({ severity: 'success', summary: 'Ссылка скопирована', life: 3000 })
+  } catch {
+    showError('Не удалось скопировать ссылку — выделите её вручную')
+  }
+}
+
+async function exchangeOAuthCode(): Promise<void> {
+  if (form.value.code.trim().length === 0) {
+    showError('Введите код подтверждения из браузера')
+    return
+  }
+  oauthBusy.value = true
+  try {
+    const tokens = await yandexOAuthExchange(
+      form.value.clientId,
+      form.value.clientSecret,
+      form.value.code,
+    )
+    form.value.token = `oauth:${tokens.access_token}`
+    form.value.code = ''
+    toast.add({
+      severity: 'success',
+      summary: 'OAuth-токен получен',
+      detail: 'Теперь можно сохранить провайдер',
+      life: 4000,
+    })
+  } catch (cause: unknown) {
+    showError(errorMessage(cause))
+  } finally {
+    oauthBusy.value = false
   }
 }
 
@@ -237,15 +377,81 @@ async function openPair(row: CloudConfigRow): Promise<void> {
             option-value="value"
           />
         </label>
-        <label class="form-field">
+        <label v-if="form.provider === 'webdav'" class="form-field">
+          <span>Авторизация</span>
+          <Select
+            v-model="form.auth"
+            :options="authOptions"
+            option-label="label"
+            option-value="value"
+          />
+        </label>
+        <label v-if="form.provider !== 'yandex'" class="form-field">
           <span>URL</span>
-          <InputText v-model="form.url" autofocus placeholder="https://disk.example.com/dav" />
+          <InputText v-model="form.url" autofocus :placeholder="urlPlaceholder" />
         </label>
         <label class="form-field">
           <span>Root (префикс)</span>
-          <InputText v-model="form.root" placeholder="bucket/prefix или пусто" />
+          <InputText v-model="form.root" :placeholder="rootPlaceholder" />
         </label>
-        <label class="form-field">
+        <template v-if="isYandexOAuth">
+          <label class="form-field">
+            <span>ClientID</span>
+            <InputText v-model="form.clientId" placeholder="ClientID приложения Яндекс OAuth" />
+          </label>
+          <label class="form-field">
+            <span>Client secret</span>
+            <Password v-model="form.clientSecret" :feedback="false" toggle-mask fluid />
+          </label>
+          <div class="oauth-block">
+            <span class="oauth-step-label">Шаг 1. Подтвердите доступ на странице Яндекса</span>
+            <p class="oauth-redirect">
+              Redirect URI приложения: <code>https://oauth.yandex.ru/verification_code</code>
+            </p>
+            <div class="oauth-actions">
+              <Button
+                size="small"
+                label="Открыть Яндекс и получить код"
+                :loading="oauthBusy"
+                @click="startOAuth"
+              />
+              <Button
+                v-if="oauthUrl.length > 0"
+                size="small"
+                text
+                label="Копировать ссылку"
+                @click="copyOAuthUrl"
+              />
+            </div>
+            <InputText
+              v-if="oauthUrl.length > 0"
+              :model-value="oauthUrl"
+              readonly
+              class="oauth-url"
+            />
+            <span class="oauth-step-label">Шаг 2. Введите код из браузера и получите токен</span>
+            <div class="oauth-actions">
+              <InputText v-model="form.code" placeholder="код из браузера" class="oauth-code" />
+              <Button
+                size="small"
+                label="Получить токен"
+                :loading="oauthBusy"
+                @click="exchangeOAuthCode"
+              />
+            </div>
+          </div>
+          <label class="form-field form-field-wide">
+            <span>OAuth-токен</span>
+            <Password
+              v-model="form.token"
+              :feedback="false"
+              toggle-mask
+              fluid
+              placeholder="Заполнится после обмена кода; можно вставить готовый access token"
+            />
+          </label>
+        </template>
+        <label v-else class="form-field">
           <span>Токен (секрет)</span>
           <Password v-model="form.token" :feedback="false" toggle-mask fluid />
         </label>
@@ -279,6 +485,47 @@ async function openPair(row: CloudConfigRow): Promise<void> {
 </template>
 
 <style scoped>
+.oauth-block {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.oauth-step-label {
+  font-size: 0.875rem;
+  color: var(--p-text-muted-color);
+}
+
+.oauth-redirect {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--p-text-muted-color);
+  overflow-wrap: anywhere;
+}
+
+.oauth-redirect code {
+  font-size: 0.75rem;
+  word-break: break-all;
+}
+
+.oauth-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.oauth-url {
+  width: 100%;
+  font-size: 0.75rem;
+  font-family: monospace;
+}
+
+.oauth-code {
+  max-width: 9rem;
+}
+
 .pair-body {
   display: flex;
   flex-direction: column;

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import Button from 'primevue/button'
+import Checkbox from 'primevue/checkbox'
 import Column from 'primevue/column'
 import ConfirmDialog from 'primevue/confirmdialog'
 import DataTable from 'primevue/datatable'
@@ -17,13 +18,23 @@ import {
   backupRestore,
   doctorRun,
   errorMessage,
+  ocrAiClearKey,
+  ocrAiSave,
+  ocrAiSettings,
+  ocrAiTest,
   onUpdateProgress,
   updateApply,
   updateCheck,
   updateSetSource,
 } from '../services/backend'
 import type { UpdateProgress } from '../services/backend'
-import type { DoctorCheck, DoctorReport, UpdateInfo, UpdateSourceName } from '../services/types'
+import type {
+  DoctorCheck,
+  DoctorReport,
+  OcrAiSettings,
+  UpdateInfo,
+  UpdateSourceName,
+} from '../services/types'
 import { currencyOptions } from '../utils/currencies'
 import { useConfigStore } from '../stores/config'
 
@@ -68,6 +79,16 @@ const restorePath = ref('')
 const restoreLoading = ref(false)
 const restoreMessage = ref<string | null>(null)
 
+const ocrAi = ref<OcrAiSettings | null>(null)
+const aiEnabled = ref(false)
+const aiBaseUrl = ref('')
+const aiModel = ref('')
+const aiTimeout = ref('120')
+const aiApiKey = ref('')
+const aiSaving = ref(false)
+const aiTesting = ref(false)
+const aiClearing = ref(false)
+
 const versionTag = computed(() => {
   const info = updateInfo.value
   if (info !== null) {
@@ -110,12 +131,106 @@ function formatBytes(bytes: number): string {
 }
 
 onMounted(async () => {
+  void loadOcrAi()
   try {
     currentVersion.value = await appVersion()
   } catch {
     // версия — вспомогательная информация, без тоста
   }
 })
+
+function applyOcrAi(settings: OcrAiSettings): void {
+  ocrAi.value = settings
+  aiEnabled.value = settings.enabled
+  aiBaseUrl.value = settings.base_url
+  aiModel.value = settings.model
+  aiTimeout.value = String(settings.timeout_secs)
+  aiApiKey.value = ''
+}
+
+async function loadOcrAi(): Promise<void> {
+  try {
+    applyOcrAi(await ocrAiSettings())
+  } catch {
+    // Настройки AI-OCR — вспомогательный блок; остальной экран должен работать.
+  }
+}
+
+async function saveOcrAi(): Promise<void> {
+  const timeout = Number(aiTimeout.value)
+  if (!Number.isFinite(timeout)) {
+    showError('Настройки AI-OCR', 'Таймаут должен быть числом')
+    return
+  }
+  aiSaving.value = true
+  try {
+    const key = aiApiKey.value.trim()
+    const settings = await ocrAiSave({
+      enabled: aiEnabled.value,
+      base_url: aiBaseUrl.value,
+      model: aiModel.value,
+      timeout_secs: timeout,
+      api_key: key.length > 0 ? key : null,
+    })
+    applyOcrAi(settings)
+    showSuccess(
+      'Настройки AI-OCR сохранены',
+      settings.enabled ? 'AI используется первым, Tesseract — фолбэк' : 'AI выключен',
+    )
+  } catch (cause: unknown) {
+    showError('Не удалось сохранить настройки AI-OCR', cause)
+  } finally {
+    aiSaving.value = false
+  }
+}
+
+async function clearOcrAiKey(): Promise<void> {
+  aiClearing.value = true
+  try {
+    applyOcrAi(await ocrAiClearKey())
+    showSuccess('API-ключ удалён')
+  } catch (cause: unknown) {
+    showError('Не удалось удалить API-ключ', cause)
+  } finally {
+    aiClearing.value = false
+  }
+}
+
+async function testOcrAi(): Promise<void> {
+  const timeout = Number(aiTimeout.value)
+  if (!Number.isFinite(timeout)) {
+    showError('Проверка AI-модели', 'Таймаут должен быть числом')
+    return
+  }
+  if (!aiEnabled.value) {
+    showError('Проверка AI-модели', 'Сначала включите AI-распознавание')
+    return
+  }
+  aiTesting.value = true
+  try {
+    const key = aiApiKey.value.trim()
+    const saved = await ocrAiSave({
+      enabled: true,
+      base_url: aiBaseUrl.value,
+      model: aiModel.value,
+      timeout_secs: timeout,
+      api_key: key.length > 0 ? key : null,
+    })
+    applyOcrAi(saved)
+  } catch (cause: unknown) {
+    showError('Не удалось сохранить настройки AI-OCR', cause)
+    aiTesting.value = false
+    return
+  }
+  try {
+    const answer = await ocrAiTest()
+    showSuccess('AI-модель доступна', answer)
+  } catch (cause: unknown) {
+    showError('AI-модель недоступна', cause)
+  } finally {
+    aiTesting.value = false
+  }
+}
 
 const canApply = computed(() => updateInfo.value !== null && updateInfo.value.available)
 
@@ -321,6 +436,85 @@ function confirmRestore(): void {
           данных.
         </p>
       </div>
+    </div>
+
+    <div class="settings-card">
+      <div class="settings-card-header">
+        <div>
+          <h2>Распознавание чеков (AI)</h2>
+          <p class="settings-hint">
+            OpenAI-совместимый Vision API: если AI недоступен или вернул ошибку, чек распознаётся
+            прежним конвейером Tesseract + QR.
+          </p>
+        </div>
+        <Tag
+          :value="aiEnabled ? 'AI первым' : 'Tesseract'"
+          :severity="aiEnabled ? 'success' : 'secondary'"
+        />
+      </div>
+
+      <label class="settings-check">
+        <Checkbox v-model="aiEnabled" binary />
+        <span>Использовать AI-модель для распознавания чеков</span>
+      </label>
+
+      <div class="settings-row">
+        <label class="form-field settings-grow">
+          <span>Base URL API</span>
+          <InputText
+            v-model="aiBaseUrl"
+            placeholder="https://api.openai.com/v1 или http://127.0.0.1:1234/v1"
+          />
+        </label>
+        <label class="form-field settings-grow">
+          <span>Модель (vision)</span>
+          <InputText v-model="aiModel" placeholder="gpt-4o-mini / qwen2.5-vl-7b-instruct" />
+        </label>
+        <label class="form-field settings-timeout">
+          <span>Таймаут, с</span>
+          <InputText v-model="aiTimeout" placeholder="120" />
+        </label>
+      </div>
+
+      <div class="settings-row">
+        <label class="form-field settings-grow">
+          <span>API-ключ</span>
+          <InputText
+            v-model="aiApiKey"
+            type="password"
+            autocomplete="new-password"
+            :placeholder="
+              ocrAi?.has_api_key
+                ? 'Ключ сохранён — оставьте пустым, чтобы не менять'
+                : 'Необязателен для локальных моделей'
+            "
+          />
+        </label>
+        <div class="filter-actions">
+          <Button label="Сохранить" :loading="aiSaving" @click="saveOcrAi" />
+          <Button
+            label="Проверить подключение"
+            outlined
+            :loading="aiTesting"
+            :disabled="!aiEnabled"
+            @click="testOcrAi"
+          />
+          <Button
+            label="Удалить ключ"
+            outlined
+            :loading="aiClearing"
+            :disabled="!ocrAi?.has_api_key"
+            @click="clearOcrAiKey"
+          />
+        </div>
+      </div>
+
+      <Message severity="info" :closable="false">
+        Примеры: OpenAI — <code>https://api.openai.com/v1</code>, LM Studio —
+        <code>http://127.0.0.1:1234/v1</code>. API-ключ хранится в системном хранилище (keyring),
+        а не в config.toml. Фото чека отправляется на выбранный AI-эндпоинт. «Проверить
+        подключение» делает реальный мини-запрос с картинкой к модели.
+      </Message>
     </div>
 
     <div class="settings-card">
@@ -611,6 +805,17 @@ function confirmRestore(): void {
 
 .settings-grow {
   flex: 1 1 18rem;
+}
+
+.settings-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.settings-timeout {
+  flex: 0 1 9rem;
 }
 
 .settings-grid {

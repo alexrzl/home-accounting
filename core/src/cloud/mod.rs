@@ -9,13 +9,15 @@ use std::sync::Mutex;
 
 pub mod crypto;
 pub mod local;
+pub mod oauth;
 pub mod pairing;
 pub mod s3;
 pub mod webdav;
+pub mod yandex;
 
 use crypto::FamilyKey;
 
-pub const PROVIDERS: [&str; 3] = ["local", "webdav", "s3"];
+pub const PROVIDERS: [&str; 4] = ["local", "webdav", "s3", "yandex"];
 /// Префикс структуры облака (ТЗ 8.1): <root>/home-finance/inbox|outbox/...
 pub const CLOUD_ROOT: &str = "home-finance";
 
@@ -49,6 +51,10 @@ pub enum CloudError {
     InvalidUrl(String),
     #[error("invalid token format: {0}")]
     InvalidToken(String),
+    #[error("oauth error: {0}")]
+    OAuth(String),
+    #[error("unexpected response: {0}")]
+    Unexpected(String),
     #[error("cloud config selection: {0}")]
     ConfigSelection(String),
     #[error("missing secret for config: {0}")]
@@ -159,17 +165,31 @@ fn hex_value(byte: u8) -> Option<u8> {
     }
 }
 
-/// Формат токенов по конвенции DECISIONS §10: WebDAV — `user:password`,
+/// Формат токенов по конвенции DECISIONS §10: WebDAV — `user:password`
+/// (Basic) или `oauth:<access_token>` (OAuth Яндекса, заголовок `Authorization: OAuth`),
 /// S3 — `access_key:secret_key` (hardening Спринта 4).
 pub fn validate_token(provider: &str, token: Option<&str>) -> Result<(), CloudError> {
+    if provider == "yandex" {
+        // REST-провайдеру Яндекса нужен именно OAuth-токен из папки приложения.
+        let value = token.filter(|value| !value.is_empty()).ok_or_else(|| {
+            CloudError::InvalidToken("yandex token must be oauth:<access_token>".to_string())
+        })?;
+        let access = oauth::oauth_access_token(value).ok_or_else(|| {
+            CloudError::InvalidToken("yandex token must be oauth:<access_token>".to_string())
+        })?;
+        oauth::validate_access_token(access)?;
+        return Ok(());
+    }
     let Some(value) = token.filter(|value| !value.is_empty()) else {
         return Ok(());
     };
     match provider {
         "webdav" => {
-            if value.split_once(':').is_none() {
+            if let Some(access) = oauth::oauth_access_token(value) {
+                oauth::validate_access_token(access)?;
+            } else if value.split_once(':').is_none() {
                 return Err(CloudError::InvalidToken(
-                    "webdav token must be user:password".to_string(),
+                    "webdav token must be user:password or oauth:<access_token>".to_string(),
                 ));
             }
         }
@@ -379,7 +399,7 @@ fn validate_config(provider: &str, url: &str, root: &str) -> Result<(), CloudErr
     }
     match provider {
         "local" => Ok(()),
-        "webdav" | "s3" => {
+        "webdav" | "s3" | "yandex" => {
             let parsed =
                 reqwest::Url::parse(url).map_err(|e| CloudError::InvalidUrl(e.to_string()))?;
             match parsed.scheme() {
@@ -403,6 +423,13 @@ fn validate_config(provider: &str, url: &str, root: &str) -> Result<(), CloudErr
             if provider == "s3" && root.trim_matches('/').is_empty() {
                 return Err(CloudError::InvalidUrl(
                     "s3 root must contain bucket name".to_string(),
+                ));
+            }
+            if provider == "yandex"
+                && (parsed.scheme() != "https" || parsed.host_str() != Some("cloud-api.yandex.net"))
+            {
+                return Err(CloudError::InvalidUrl(
+                    "yandex url must be https://cloud-api.yandex.net".to_string(),
                 ));
             }
             Ok(())
@@ -502,6 +529,11 @@ pub fn build_provider(
     let inner: Box<dyn CloudProvider> = match config.provider.as_str() {
         "local" => Box::new(local::LocalProvider::new(&config.url, &config.root)),
         "webdav" => Box::new(webdav::WebDavProvider::new(
+            &config.url,
+            &config.root,
+            token.as_deref(),
+        )?),
+        "yandex" => Box::new(yandex::YandexDiskProvider::new(
             &config.url,
             &config.root,
             token.as_deref(),
@@ -646,6 +678,7 @@ mod tests {
         let prefs = Config::default(); // cloud.encrypt = false
         assert!(encryption_enabled("webdav", &prefs));
         assert!(encryption_enabled("s3", &prefs));
+        assert!(encryption_enabled("yandex", &prefs));
         assert!(!encryption_enabled("local", &prefs));
         let mut with_flag = Config::default();
         with_flag.cloud.encrypt = true;
@@ -685,13 +718,39 @@ mod tests {
     #[test]
     fn token_format_validation() {
         assert!(validate_token("webdav", Some("user:pass")).is_ok());
+        assert!(validate_token("webdav", Some("oauth:AQAAA_token")).is_ok());
         assert!(validate_token("webdav", None).is_ok());
         assert!(validate_token("webdav", Some("")).is_ok());
+        for bad in ["oauth:", "oauth:bad token"] {
+            assert!(
+                matches!(
+                    validate_token("webdav", Some(bad)),
+                    Err(CloudError::InvalidToken(_))
+                ),
+                "expected reject: {bad}"
+            );
+        }
         assert!(matches!(
             validate_token("webdav", Some("bare-token")),
             Err(CloudError::InvalidToken(_))
         ));
         assert!(validate_token("s3", Some("ak:sk")).is_ok());
+        assert!(validate_token("yandex", Some("oauth:AQAAA_token")).is_ok());
+        for bad in [
+            None,
+            Some(""),
+            Some("user:pass"),
+            Some("oauth:"),
+            Some("oauth:bad token"),
+        ] {
+            assert!(
+                matches!(
+                    validate_token("yandex", bad),
+                    Err(CloudError::InvalidToken(_))
+                ),
+                "expected reject: {bad:?}"
+            );
+        }
         for bad in ["ak", "ak:", ":sk"] {
             assert!(
                 matches!(

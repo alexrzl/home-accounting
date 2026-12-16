@@ -27,6 +27,8 @@ pub enum ReceiptsError {
     Json(#[from] serde_json::Error),
     #[error("unknown receipt: {0}")]
     Unknown(String),
+    #[error("receipt cannot be re-recognized in status {status}: {id}")]
+    NotReprocessable { id: String, status: String },
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
@@ -72,6 +74,57 @@ pub struct ReceiptItemRow {
     pub category_id: Option<String>,
     pub confidence: Option<f64>,
     pub matched_transaction_id: Option<String>,
+}
+
+/// Метаданные OCR из `ocr_json`: движок, ошибка AI-фолбэка, предупреждения.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ReceiptOcrMeta {
+    pub engine: Option<String>,
+    pub ai_error: Option<String>,
+    pub warnings: Vec<String>,
+}
+
+pub async fn ocr_meta(
+    pool: &SqlitePool,
+    receipt_id: &str,
+) -> Result<Option<ReceiptOcrMeta>, ReceiptsError> {
+    let raw: Option<String> = sqlx::query_scalar("SELECT ocr_json FROM receipts WHERE id = ?1")
+        .bind(receipt_id)
+        .fetch_optional(pool)
+        .await?;
+    let Some(raw) = raw else {
+        return Ok(None);
+    };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return Ok(None);
+    };
+    let Some(receipt) = value.get("receipt") else {
+        return Ok(None);
+    };
+    let engine = receipt
+        .get("engine")
+        .and_then(|value| value.as_str())
+        .map(str::to_string);
+    let ai_error = receipt
+        .get("ai_error")
+        .and_then(|value| value.as_str())
+        .map(str::to_string);
+    let warnings = receipt
+        .get("warnings")
+        .and_then(|value| value.as_array())
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| item.as_str())
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok(Some(ReceiptOcrMeta {
+        engine,
+        ai_error,
+        warnings,
+    }))
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -129,13 +182,30 @@ pub async fn process_pending(
     process_with(pool, prefs, limit, &PyReceiptRecognizer).await
 }
 
+/// Пере-распознать до `limit` чеков в статусе needs_review.
+pub async fn process_review(
+    pool: &SqlitePool,
+    prefs: &Config,
+    limit: usize,
+) -> Result<OcrReport, ReceiptsError> {
+    process_review_with(pool, prefs, limit, &PyReceiptRecognizer).await
+}
+
+/// Пере-распознать один чек (downloaded/ocr_failed/needs_review/recognized).
+pub async fn reprocess(
+    pool: &SqlitePool,
+    prefs: &Config,
+    receipt_id: &str,
+) -> Result<OcrReport, ReceiptsError> {
+    reprocess_with(pool, prefs, receipt_id, &PyReceiptRecognizer).await
+}
+
 pub async fn process_with(
     pool: &SqlitePool,
     prefs: &Config,
     limit: usize,
     recognizer: &dyn ReceiptRecognizer,
 ) -> Result<OcrReport, ReceiptsError> {
-    let config = OcrConfig::from_prefs(prefs);
     let limit = limit.clamp(1, 500) as i64;
     let pending: Vec<PendingReceipt> = sqlx::query_as(
         "SELECT id, image_path, batch_id FROM receipts WHERE status IN (?1, ?2) AND image_path IS NOT NULL AND (status = ?1 OR attempts < ?3) ORDER BY created_at LIMIT ?4",
@@ -146,7 +216,73 @@ pub async fn process_with(
     .bind(limit)
     .fetch_all(pool)
     .await?;
+    process_list(pool, prefs, pending, recognizer).await
+}
 
+async fn process_review_with(
+    pool: &SqlitePool,
+    prefs: &Config,
+    limit: usize,
+    recognizer: &dyn ReceiptRecognizer,
+) -> Result<OcrReport, ReceiptsError> {
+    let limit = limit.clamp(1, 500) as i64;
+    let pending: Vec<PendingReceipt> = sqlx::query_as(
+        "SELECT id, image_path, batch_id FROM receipts WHERE status = ?1 AND image_path IS NOT NULL ORDER BY created_at LIMIT ?2",
+    )
+    .bind(RECEIPT_NEEDS_REVIEW)
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+    process_list(pool, prefs, pending, recognizer).await
+}
+
+async fn reprocess_with(
+    pool: &SqlitePool,
+    prefs: &Config,
+    receipt_id: &str,
+    recognizer: &dyn ReceiptRecognizer,
+) -> Result<OcrReport, ReceiptsError> {
+    let status: Option<String> = sqlx::query_scalar("SELECT status FROM receipts WHERE id = ?1")
+        .bind(receipt_id)
+        .fetch_optional(pool)
+        .await?;
+    let Some(status) = status else {
+        return Err(ReceiptsError::Unknown(receipt_id.to_string()));
+    };
+    const REPROCESSABLE: [&str; 4] = [
+        RECEIPT_DOWNLOADED,
+        RECEIPT_OCR_FAILED,
+        RECEIPT_NEEDS_REVIEW,
+        RECEIPT_RECOGNIZED,
+    ];
+    if !REPROCESSABLE.contains(&status.as_str()) {
+        return Err(ReceiptsError::NotReprocessable {
+            id: receipt_id.to_string(),
+            status,
+        });
+    }
+    let row: Option<PendingReceipt> = sqlx::query_as(
+        "SELECT id, image_path, batch_id FROM receipts WHERE id = ?1 AND image_path IS NOT NULL",
+    )
+    .bind(receipt_id)
+    .fetch_optional(pool)
+    .await?;
+    let Some(row) = row else {
+        return Err(ReceiptsError::NotReprocessable {
+            id: receipt_id.to_string(),
+            status: "no_image".to_string(),
+        });
+    };
+    process_list(pool, prefs, vec![row], recognizer).await
+}
+
+async fn process_list(
+    pool: &SqlitePool,
+    prefs: &Config,
+    pending: Vec<PendingReceipt>,
+    recognizer: &dyn ReceiptRecognizer,
+) -> Result<OcrReport, ReceiptsError> {
+    let config = OcrConfig::from_prefs(prefs);
     let mut report = OcrReport::default();
     for receipt in pending {
         report.scanned += 1;
@@ -210,9 +346,11 @@ fn requires_review(receipt: &RecognizedReceipt, min_confidence: f64) -> bool {
         warning.starts_with("low_confidence")
             || warning == "total_missing"
             || warning == "date_missing"
+            || warning == "merchant_missing"
             || warning == "items_missing"
             || warning == "qr_total_mismatch"
             || warning == "qr_incomplete"
+            || warning == "ai_total_unverified"
     })
 }
 
@@ -433,6 +571,8 @@ mod tests {
                 field_confidence: None,
                 warnings,
                 preprocess_steps: vec![],
+                engine: Some("tesseract".to_string()),
+                ai_error: None,
             },
         }
     }
@@ -481,6 +621,60 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(batch, STATUS_RECOGNIZED);
+    }
+
+    #[tokio::test]
+    async fn reprocess_review_receipt_reruns_recognizer() {
+        let (_dir, pool, receipt_id, _batch_id) = setup().await;
+        sqlx::query("UPDATE receipts SET status = ?1 WHERE id = ?2")
+            .bind(RECEIPT_NEEDS_REVIEW)
+            .bind(&receipt_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let fake = FakeRecognizer {
+            result: Ok(envelope(0.9, vec![])),
+        };
+        let report = reprocess_with(&pool, &Config::default(), &receipt_id, &fake)
+            .await
+            .unwrap();
+        assert_eq!(report.scanned, 1);
+        assert_eq!(report.recognized, 1);
+        let row = get(&pool, &receipt_id).await.unwrap();
+        assert_eq!(row.status, RECEIPT_RECOGNIZED);
+    }
+
+    #[tokio::test]
+    async fn reprocess_rejects_committed_receipt() {
+        let (_dir, pool, receipt_id, _batch_id) = setup().await;
+        sqlx::query("UPDATE receipts SET status = 'committed' WHERE id = ?1")
+            .bind(&receipt_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let fake = FakeRecognizer {
+            result: Ok(envelope(0.9, vec![])),
+        };
+        let error = reprocess_with(&pool, &Config::default(), &receipt_id, &fake)
+            .await
+            .unwrap_err();
+        assert!(matches!(error, ReceiptsError::NotReprocessable { .. }));
+    }
+
+    #[test]
+    fn merchant_missing_and_unverified_ai_total_require_review() {
+        assert!(requires_review(
+            &envelope(0.9, vec!["merchant_missing".to_string()]).receipt,
+            0.6
+        ));
+        assert!(requires_review(
+            &envelope(0.9, vec!["ai_total_unverified".to_string()]).receipt,
+            0.6
+        ));
+        assert!(!requires_review(
+            &envelope(0.9, vec!["ai_failed".to_string()]).receipt,
+            0.6
+        ));
     }
 
     #[tokio::test]

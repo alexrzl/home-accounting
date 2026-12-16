@@ -137,3 +137,13 @@ def prepare_image(image: np.ndarray) -> tuple[np.ndarray, list[str]]:
     steps.append("denoise")
     steps.append("clahe")
     return enhanced, steps
+
+
+def dhash(gray: np.ndarray) -> str:
+    """dHash 9x8 (64 бита) для дедупа фото; та же функция, что у Tesseract-конвейера."""
+    resized = cv2.resize(gray, (9, 8), interpolation=cv2.INTER_AREA)
+    bits = 0
+    differences = resized[:, 1:] > resized[:, :-1]
+    for value in differences.flatten():
+        bits = (bits << 1) | int(bool(value))
+    return f"{bits:016x}"

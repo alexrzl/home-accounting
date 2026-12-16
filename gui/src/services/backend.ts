@@ -24,8 +24,11 @@ import type {
   MatchingConfig,
   NewRuleInput,
   NewTxn,
+  OAuthTokensDto,
   OutboxReport,
   OcrRunDto,
+  OcrAiSaveInput,
+  OcrAiSettings,
   PairDto,
   PayeeAddInput,
   PayeeDto,
@@ -326,6 +329,54 @@ export async function cloudPair(id: string): Promise<PairDto> {
   return isTauri() ? invoke<PairDto>('cloud_pair', { id }) : mock.cloudPair(id)
 }
 
+/// Ссылка авторизации Яндекс OAuth (поток «код подтверждения»).
+export async function yandexOAuthAuthorizeUrl(clientId: string): Promise<string> {
+  const id = clientId.trim()
+  if (id.length === 0) {
+    throw new Error('Укажите ClientID приложения Яндекс OAuth')
+  }
+  if (isTauri()) {
+    return invoke<string>('yandex_oauth_authorize_url', { clientId: id })
+  }
+  const params = new URLSearchParams({
+    response_type: 'code',
+    client_id: id,
+    redirect_uri: 'https://oauth.yandex.ru/verification_code',
+  })
+  return `https://oauth.yandex.ru/authorize?${params.toString()}`
+}
+
+/// Открыть ссылку авторизации в системном браузере (в демо — новая вкладка).
+export async function openExternalUrl(url: string): Promise<void> {
+  if (isTauri()) {
+    await invoke('open_external_url', { url })
+    return
+  }
+  window.open(url, '_blank', 'noopener')
+}
+
+/// Обмен кода подтверждения на OAuth-токен Яндекса (в демо-режиме недоступен).
+export async function yandexOAuthExchange(
+  clientId: string,
+  clientSecret: string,
+  code: string,
+): Promise<OAuthTokensDto> {
+  const id = clientId.trim()
+  const secret = clientSecret.trim()
+  const verificationCode = code.trim()
+  if (id.length === 0) throw new Error('Укажите ClientID приложения Яндекс OAuth')
+  if (secret.length === 0) throw new Error('Укажите Client secret приложения Яндекс OAuth')
+  if (verificationCode.length === 0) throw new Error('Введите код подтверждения из браузера')
+  if (!isTauri()) {
+    throw new Error('Обмен кода на токен доступен только в приложении Finance')
+  }
+  return invoke<OAuthTokensDto>('yandex_oauth_exchange', {
+    clientId: id,
+    clientSecret: secret,
+    code: verificationCode,
+  })
+}
+
 export async function receiptsList(status: string | null = null): Promise<ReceiptDto[]> {
   return isTauri() ? invoke<ReceiptDto[]>('receipts_list', { status }) : mock.receiptsList(status)
 }
@@ -389,6 +440,35 @@ export async function ocrAvailable(): Promise<boolean> {
 
 export async function ocrRun(limit = 100): Promise<OcrRunDto> {
   return isTauri() ? invoke<OcrRunDto>('ocr_run', { limit }) : mock.ocrRun()
+}
+
+export async function ocrAiSettings(): Promise<OcrAiSettings> {
+  return isTauri() ? invoke<OcrAiSettings>('ocr_ai_settings') : mock.ocrAiSettings()
+}
+
+export async function ocrAiSave(input: OcrAiSaveInput): Promise<OcrAiSettings> {
+  if (isTauri()) {
+    return invoke<OcrAiSettings>('ocr_ai_save', {
+      enabled: input.enabled,
+      baseUrl: input.base_url,
+      model: input.model,
+      timeoutSecs: input.timeout_secs,
+      apiKey: input.api_key ?? null,
+    })
+  }
+  return mock.ocrAiSave(input)
+}
+
+export async function ocrAiClearKey(): Promise<OcrAiSettings> {
+  return isTauri() ? invoke<OcrAiSettings>('ocr_ai_clear_key') : mock.ocrAiClearKey()
+}
+
+export async function ocrAiTest(): Promise<string> {
+  return isTauri() ? invoke<string>('ocr_ai_test') : mock.ocrAiTest()
+}
+
+export async function receiptReocr(id: string): Promise<OcrRunDto> {
+  return isTauri() ? invoke<OcrRunDto>('receipt_reocr', { id }) : mock.receiptReocr()
 }
 
 export async function importFinalize(): Promise<BatchReport[]> {

@@ -5,6 +5,7 @@
 //! RecognizedReceipt (ТЗ §7.3). Все вызовы — в `spawn_blocking`, чтобы не
 //! блокировать async-реактор/UI (FR-OCR-07).
 
+use crate::cloud::{KeyringStore, SecretStore};
 use crate::config::Config;
 #[cfg(feature = "ocr")]
 use pyo3::prelude::*;
@@ -40,10 +41,46 @@ pub struct OcrConfig {
     pub psm: u32,
     pub min_confidence: f64,
     pub currency: String,
+    /// AI-распознавание (OpenAI-совместимый Vision API); None — только Tesseract.
+    pub ai: Option<OcrAiConfig>,
+}
+
+#[derive(Debug, Clone)]
+pub struct OcrAiConfig {
+    pub base_url: String,
+    pub model: String,
+    pub api_key: Option<String>,
+    pub timeout_secs: u64,
+}
+
+/// Идентификатор API-ключа AI-OCR в keyring (сервис `finance`).
+pub const AI_API_KEY_ID: &str = "ocr-ai-api-key";
+
+/// Ключ AI-OCR: env `FINANCE_OCR_AI_API_KEY` приоритетнее keyring.
+pub fn resolve_ai_api_key(secrets: &dyn SecretStore) -> Option<String> {
+    if let Ok(value) = std::env::var("FINANCE_OCR_AI_API_KEY") {
+        let trimmed = value.trim();
+        if !trimmed.is_empty() {
+            return Some(trimmed.to_string());
+        }
+    }
+    secrets
+        .get(AI_API_KEY_ID)
+        .ok()
+        .flatten()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
 }
 
 impl OcrConfig {
     pub fn from_prefs(prefs: &Config) -> Self {
+        let ai_prefs = &prefs.ocr.ai;
+        let ai = ai_prefs.enabled.then(|| OcrAiConfig {
+            base_url: ai_prefs.base_url.trim().to_string(),
+            model: ai_prefs.model.trim().to_string(),
+            api_key: resolve_ai_api_key(&KeyringStore),
+            timeout_secs: ai_prefs.timeout_secs.clamp(5, 600),
+        });
         Self {
             tesseract_cmd: prefs.ocr.tesseract_cmd.clone(),
             lang: prefs.ocr.lang.clone(),
@@ -54,6 +91,7 @@ impl OcrConfig {
                 .currency
                 .clone()
                 .unwrap_or_else(|| prefs.general.base_currency.clone()),
+            ai,
         }
     }
 }
@@ -87,6 +125,12 @@ pub struct RecognizedReceipt {
     pub warnings: Vec<String>,
     #[serde(default)]
     pub preprocess_steps: Vec<String>,
+    /// Движок распознавания: "ai" или "tesseract" (аддитивно, Unreleased).
+    #[serde(default)]
+    pub engine: Option<String>,
+    /// Причина перехода с AI на Tesseract-фолбэк (аддитивно, Unreleased).
+    #[serde(default)]
+    pub ai_error: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -269,6 +313,25 @@ pub fn recognize(path: &Path, config: &OcrConfig) -> Result<RecognizedReceiptEnv
             kwargs
                 .set_item("min_confidence", config.min_confidence)
                 .map_err(|error| OcrError::Python(error.to_string()))?;
+            if let Some(ai) = &config.ai {
+                kwargs
+                    .set_item("ai_enabled", true)
+                    .map_err(|error| OcrError::Python(error.to_string()))?;
+                kwargs
+                    .set_item("ai_base_url", ai.base_url.as_str())
+                    .map_err(|error| OcrError::Python(error.to_string()))?;
+                kwargs
+                    .set_item("ai_model", ai.model.as_str())
+                    .map_err(|error| OcrError::Python(error.to_string()))?;
+                kwargs
+                    .set_item("ai_timeout_secs", ai.timeout_secs as f64)
+                    .map_err(|error| OcrError::Python(error.to_string()))?;
+                if let Some(key) = &ai.api_key {
+                    kwargs
+                        .set_item("ai_api_key", key.as_str())
+                        .map_err(|error| OcrError::Python(error.to_string()))?;
+                }
+            }
             if let Some(command) = &config.tesseract_cmd {
                 kwargs
                     .set_item("tesseract_cmd", command.as_str())
@@ -294,6 +357,69 @@ pub async fn recognize_async(
     config: OcrConfig,
 ) -> Result<RecognizedReceiptEnvelope, OcrError> {
     let joined = tokio::task::spawn_blocking(move || recognize(&path, &config))
+        .await
+        .map_err(|error| OcrError::Worker(error.to_string()))?;
+    joined
+}
+
+/// Проверить подключение к AI-эндпоинту крошечным vision-запросом
+/// (синхронно; вызывать из spawn_blocking/выделенного потока).
+pub fn test_ai(config: &OcrConfig) -> Result<String, OcrError> {
+    configure_bundled_runtime();
+    #[cfg(not(feature = "ocr"))]
+    {
+        let _ = config;
+        Err(OcrError::Disabled)
+    }
+    #[cfg(feature = "ocr")]
+    {
+        let Some(ai) = &config.ai else {
+            return Err(OcrError::Worker(
+                "AI-распознавание выключено в настройках".to_string(),
+            ));
+        };
+        ensure_python()?;
+        let result = pyo3::Python::attach(|py| -> Result<String, OcrError> {
+            let module = py
+                .import("finance_ocr")
+                .map_err(|error| OcrError::Python(error.to_string()))?;
+            let kwargs = pyo3::types::PyDict::new(py);
+            kwargs
+                .set_item("base_url", ai.base_url.as_str())
+                .map_err(|error| OcrError::Python(error.to_string()))?;
+            kwargs
+                .set_item("model", ai.model.as_str())
+                .map_err(|error| OcrError::Python(error.to_string()))?;
+            kwargs
+                .set_item("timeout", ai.timeout_secs as f64)
+                .map_err(|error| OcrError::Python(error.to_string()))?;
+            if let Some(key) = &ai.api_key {
+                kwargs
+                    .set_item("api_key", key.as_str())
+                    .map_err(|error| OcrError::Python(error.to_string()))?;
+            }
+            module
+                .getattr("test_ai_connection")
+                .map_err(|error| OcrError::Python(error.to_string()))?
+                .call((), Some(&kwargs))
+                .map_err(|error| {
+                    let text = error.to_string();
+                    OcrError::Python(
+                        text.strip_prefix("AiOcrError: ")
+                            .unwrap_or(&text)
+                            .to_string(),
+                    )
+                })?
+                .extract::<String>()
+                .map_err(|error| OcrError::Python(error.to_string()))
+        });
+        result
+    }
+}
+
+/// Асинхронная обёртка проверки AI-подключения (PyO3/GIL — не в tokio worker).
+pub async fn test_ai_async(config: OcrConfig) -> Result<String, OcrError> {
+    let joined = tokio::task::spawn_blocking(move || test_ai(&config))
         .await
         .map_err(|error| OcrError::Worker(error.to_string()))?;
     joined
@@ -406,6 +532,18 @@ fn validate_receipt(path: &Path, envelope: &RecognizedReceiptEnvelope) -> Result
     if receipt.preprocess_steps.len() > 20 {
         return Err(OcrError::Contract("too many preprocess_steps".to_string()));
     }
+    if let Some(engine) = &receipt.engine {
+        if !matches!(engine.as_str(), "ai" | "tesseract") {
+            return Err(OcrError::Contract(format!("unknown engine: {engine}")));
+        }
+    }
+    if receipt
+        .ai_error
+        .as_deref()
+        .is_some_and(|error| error.chars().count() > 500)
+    {
+        return Err(OcrError::Contract("ai_error is too long".to_string()));
+    }
     if receipt.items.len() > 500 {
         return Err(OcrError::Contract("too many receipt items".to_string()));
     }
@@ -462,6 +600,7 @@ mod tests {
             psm: 6,
             min_confidence: 0.6,
             currency: "RUB".to_string(),
+            ai: None,
         };
         let envelope = recognize(&path, &config).unwrap();
         let qr = envelope.receipt.qr.expect("qr");
@@ -502,6 +641,8 @@ mod tests {
                 field_confidence: Some(HashMap::from([("total".to_string(), 0.99)])),
                 warnings: vec![],
                 preprocess_steps: vec!["denoise".to_string()],
+                engine: Some("tesseract".to_string()),
+                ai_error: None,
             },
         }
     }
@@ -537,6 +678,45 @@ mod tests {
         let mut long_merchant = envelope;
         long_merchant.receipt.merchant = Some("x".repeat(501));
         assert!(validate_receipt(&path, &long_merchant).is_err());
+
+        let mut bad_engine = envelope_with(sha.clone(), "0123456789abcdef".to_string());
+        bad_engine.receipt.engine = Some("other".to_string());
+        assert!(validate_receipt(&path, &bad_engine).is_err());
+
+        let mut long_ai_error = envelope_with(sha, "0123456789abcdef".to_string());
+        long_ai_error.receipt.ai_error = Some("x".repeat(501));
+        assert!(validate_receipt(&path, &long_ai_error).is_err());
+    }
+
+    #[test]
+    fn ai_key_resolves_from_secret_store() {
+        use crate::cloud::{MemoryStore, SecretStore};
+
+        let secrets = MemoryStore::default();
+        secrets.put(AI_API_KEY_ID, " sk-test ").unwrap();
+        if std::env::var_os("FINANCE_OCR_AI_API_KEY").is_none() {
+            assert_eq!(resolve_ai_api_key(&secrets).as_deref(), Some("sk-test"));
+        }
+        secrets.delete(AI_API_KEY_ID).unwrap();
+        if std::env::var_os("FINANCE_OCR_AI_API_KEY").is_none() {
+            assert!(resolve_ai_api_key(&secrets).is_none());
+        }
+    }
+
+    #[test]
+    fn from_prefs_maps_ai_settings() {
+        let mut prefs = Config::default();
+        prefs.set("ocr.ai.enabled", "true").unwrap();
+        prefs
+            .set("ocr.ai.base_url", "http://127.0.0.1:1234/v1")
+            .unwrap();
+        prefs.set("ocr.ai.model", "qwen-vl").unwrap();
+        prefs.set("ocr.ai.timeout_secs", "45").unwrap();
+        let config = OcrConfig::from_prefs(&prefs);
+        let ai = config.ai.expect("ai config");
+        assert_eq!(ai.base_url, "http://127.0.0.1:1234/v1");
+        assert_eq!(ai.model, "qwen-vl");
+        assert_eq!(ai.timeout_secs, 45);
     }
 
     #[test]
@@ -558,6 +738,8 @@ mod tests {
                 field_confidence: None,
                 warnings: vec![],
                 preprocess_steps: vec![],
+                engine: None,
+                ai_error: None,
             },
         };
         assert!(validate_receipt(Path::new("missing.jpg"), &envelope).is_err());

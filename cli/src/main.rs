@@ -3,7 +3,7 @@ use finance_core::cli_logic::{self, InitOptions};
 use finance_core::config::resolve_data_dir;
 use finance_core::matching::commit::{self as receipt_commit, CommitInput, SplitInput};
 use finance_core::matching::rules::{self as matching_rules, NewRule};
-use finance_core::ocr::{self, receipts, OcrConfig};
+use finance_core::ocr::{self, receipts, OcrAiConfig, OcrConfig};
 use finance_core::{
     accounts, backup, budgets, categories, cloud, doctor, export, matching, outbox, payees, rates,
     reports, tags, transactions, update,
@@ -131,6 +131,12 @@ enum Command {
         tesseract_cmd: Option<String>,
         #[arg(long)]
         currency: Option<String>,
+        /// Не использовать AI-движок для этого чека (только Tesseract/QR)
+        #[arg(long)]
+        no_ai: bool,
+        /// Использовать AI-движок принудительно (иначе — ocr.ai.enabled)
+        #[arg(long, conflicts_with = "no_ai")]
+        ai: bool,
     },
     /// Чеки: список, OCR, матчинг, ручное решение (Спринты 5–6)
     Receipts {
@@ -295,10 +301,16 @@ enum ReceiptsAction {
         #[arg(long)]
         status: Option<String>,
     },
-    /// Распознать чеки в статусе downloaded/ocr_failed
+    /// Распознать чеки в статусе downloaded/ocr_failed (--review — needs_review; --id — один чек)
     Ocr {
         #[arg(long, default_value_t = 50)]
         limit: usize,
+        /// Пере-распознать чеки в статусе needs_review
+        #[arg(long, conflicts_with = "id")]
+        review: bool,
+        /// Пере-распознать один чек по id (downloaded/ocr_failed/needs_review/recognized)
+        #[arg(long)]
+        id: Option<String>,
     },
     /// Матчинг: дедуп, транзакции, правила, авто-коммит (FR-MAT-01..05)
     Match {
@@ -391,6 +403,18 @@ enum CloudAction {
         id: String,
         #[arg(long)]
         qr: bool,
+    },
+    /// Получить OAuth-токен Яндекса по коду подтверждения (для `cloud add --token oauth:...`)
+    YandexToken {
+        /// ClientID приложения Яндекс OAuth
+        #[arg(long)]
+        client_id: String,
+        /// Client secret приложения Яндекс OAuth
+        #[arg(long)]
+        client_secret: String,
+        /// Код подтверждения из браузера; без флага читается из stdin
+        #[arg(long)]
+        code: Option<String>,
     },
 }
 
@@ -708,7 +732,20 @@ async fn run_no_db(
             psm,
             tesseract_cmd,
             currency,
-        } => run_ocr(data_dir, image, lang, psm, tesseract_cmd, currency)?,
+            no_ai,
+            ai,
+        } => run_ocr(
+            data_dir,
+            image,
+            OcrRunOptions {
+                lang,
+                psm,
+                tesseract_cmd,
+                currency,
+                no_ai,
+                ai,
+            },
+        )?,
         Command::Backup {
             action: BackupAction::Restore { path },
         } => {
@@ -720,17 +757,42 @@ async fn run_no_db(
     Ok(())
 }
 
-fn run_ocr(
-    data_dir: &std::path::Path,
-    image: PathBuf,
+struct OcrRunOptions {
     lang: Option<String>,
     psm: Option<u32>,
     tesseract_cmd: Option<String>,
     currency: Option<String>,
+    no_ai: bool,
+    ai: bool,
+}
+
+fn run_ocr(
+    data_dir: &std::path::Path,
+    image: PathBuf,
+    options: OcrRunOptions,
 ) -> Result<(), cli_logic::CoreError> {
+    let OcrRunOptions {
+        lang,
+        psm,
+        tesseract_cmd,
+        currency,
+        no_ai,
+        ai,
+    } = options;
     let mut config = finance_core::config::Config::load(data_dir)?;
     config.apply_env();
     let mut ocr_config = OcrConfig::from_prefs(&config);
+    if no_ai {
+        ocr_config.ai = None;
+    } else if ai && ocr_config.ai.is_none() {
+        let ai_prefs = &config.ocr.ai;
+        ocr_config.ai = Some(OcrAiConfig {
+            base_url: ai_prefs.base_url.clone(),
+            model: ai_prefs.model.clone(),
+            api_key: ocr::resolve_ai_api_key(&finance_core::cloud::KeyringStore),
+            timeout_secs: ai_prefs.timeout_secs.clamp(5, 600),
+        });
+    }
     if let Some(lang) = lang {
         ocr_config.lang = lang;
     }
@@ -1141,8 +1203,14 @@ async fn run(
             ReceiptsAction::List { status } => {
                 print_json(&receipts::list(&pool, status.as_deref()).await?)?
             }
-            ReceiptsAction::Ocr { limit } => {
-                let report = receipts::process_pending(&pool, &config, limit).await?;
+            ReceiptsAction::Ocr { limit, review, id } => {
+                let report = if let Some(id) = id {
+                    receipts::reprocess(&pool, &config, &id).await?
+                } else if review {
+                    receipts::process_review(&pool, &config, limit).await?
+                } else {
+                    receipts::process_pending(&pool, &config, limit).await?
+                };
                 if let Some(provider) = cloud::optional_provider(&pool, &config).await {
                     let _ = outbox::publish_changed_statuses(&pool, provider.as_ref(), 500).await;
                 }
@@ -1466,6 +1534,30 @@ async fn run(
                     println!("{}", cloud::pairing::render_ascii(&payload)?);
                 }
                 print_json(&payload)?;
+            }
+            CloudAction::YandexToken {
+                client_id,
+                client_secret,
+                code,
+            } => {
+                let code = match code {
+                    Some(code) => code,
+                    None => {
+                        let url = cloud::oauth::yandex_authorize_url(&client_id)?;
+                        eprintln!("Откройте в браузере: {url}");
+                        eprintln!("Код подтверждения (7 цифр):");
+                        let mut line = String::new();
+                        std::io::stdin().read_line(&mut line)?;
+                        line.trim().to_string()
+                    }
+                };
+                let tokens =
+                    cloud::oauth::exchange_yandex_code(&client_id, &client_secret, &code).await?;
+                print_json(&serde_json::json!({
+                    "token": cloud::oauth::encode_oauth_token(&tokens.access_token),
+                    "expires_in": tokens.expires_in,
+                    "scope": tokens.scope,
+                }))?;
             }
         },
     }

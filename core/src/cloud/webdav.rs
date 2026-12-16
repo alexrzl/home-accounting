@@ -1,4 +1,5 @@
-//! WebDAV-провайдер (FR-CLD-01): reqwest, Basic auth (token = "user:password").
+//! WebDAV-провайдер (FR-CLD-01): reqwest, Basic auth (token = "user:password")
+//! или OAuth Яндекса (token = "oauth:<access_token>", заголовок `Authorization: OAuth`).
 
 use super::{CloudError, CloudProvider, ListEntry};
 
@@ -8,6 +9,7 @@ pub struct WebDavProvider {
     root: String,
     user: Option<String>,
     password: Option<String>,
+    oauth_token: Option<String>,
 }
 
 const PROPFIND_BODY: &str = r#"<?xml version="1.0" encoding="utf-8"?>
@@ -17,13 +19,18 @@ const PROPFIND_BODY: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 
 impl WebDavProvider {
     pub fn new(url: &str, root: &str, token: Option<&str>) -> Result<Self, CloudError> {
-        let (user, password) = match token {
+        let (user, password, oauth_token) = match token {
+            Some(value) if super::oauth::oauth_access_token(value).is_some() => {
+                let access = super::oauth::oauth_access_token(value).unwrap_or("");
+                super::oauth::validate_access_token(access)?;
+                (None, None, Some(access.to_string()))
+            }
             Some(value) if value.contains(':') => {
                 let (user, password) = value.split_once(':').unwrap();
-                (Some(user.to_string()), Some(password.to_string()))
+                (Some(user.to_string()), Some(password.to_string()), None)
             }
-            Some(value) => (None, Some(value.to_string())),
-            None => (None, None),
+            Some(value) => (None, Some(value.to_string()), None),
+            None => (None, None, None),
         };
         let root = root.trim_matches('/').to_string();
         super::validate_path(&root)?;
@@ -38,6 +45,7 @@ impl WebDavProvider {
             root,
             user,
             password,
+            oauth_token,
         })
     }
 
@@ -64,6 +72,11 @@ impl WebDavProvider {
     }
 
     fn auth(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+        // OAuth Яндекса: `Authorization: OAuth <access_token>` (WebDAV API,
+        // https://www.yandex.ru/dev/yandex-360/disk/webdav/ru/concepts/quickstart).
+        if let Some(token) = &self.oauth_token {
+            return request.header("Authorization", format!("OAuth {token}"));
+        }
         match (&self.user, &self.password) {
             (Some(user), Some(password)) => request.basic_auth(user, Some(password)),
             (None, Some(password)) => request.basic_auth("", Some(password)),
@@ -338,6 +351,47 @@ mod tests {
         );
         assert_eq!(provider.user.as_deref(), Some("u"));
         assert_eq!(provider.password.as_deref(), Some("p"));
+    }
+
+    #[test]
+    fn oauth_token_sends_oauth_authorization_header() {
+        let provider =
+            WebDavProvider::new("https://webdav.yandex.ru", "", Some("oauth:AQAAA_token")).unwrap();
+        assert_eq!(provider.oauth_token.as_deref(), Some("AQAAA_token"));
+        assert!(provider.user.is_none());
+        assert!(provider.password.is_none());
+        let request = provider
+            .auth(provider.client.get("https://webdav.yandex.ru/"))
+            .build()
+            .unwrap();
+        assert_eq!(
+            request.headers().get("Authorization").unwrap(),
+            "OAuth AQAAA_token"
+        );
+
+        let basic =
+            WebDavProvider::new("https://disk.example/webdav", "", Some("user:pass")).unwrap();
+        assert!(basic.oauth_token.is_none());
+        let request = basic
+            .auth(basic.client.get("https://disk.example/webdav/"))
+            .build()
+            .unwrap();
+        assert!(request
+            .headers()
+            .get("Authorization")
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .starts_with("Basic "));
+
+        assert!(matches!(
+            WebDavProvider::new("https://webdav.yandex.ru", "", Some("oauth:")),
+            Err(CloudError::InvalidToken(_))
+        ));
+        assert!(matches!(
+            WebDavProvider::new("https://webdav.yandex.ru", "", Some("oauth:bad token")),
+            Err(CloudError::InvalidToken(_))
+        ));
     }
 
     #[test]

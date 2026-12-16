@@ -87,6 +87,7 @@ class CloudSettingsStore(context: Context) {
     companion object {
         const val PROVIDER_LOCAL = "local"
         const val PROVIDER_WEBDAV = "webdav"
+        const val PROVIDER_YANDEX = "yandex"
         const val DEFAULT_MEMBER_ID = "member-default"
 
         private const val PREFS = "cloud_settings"

@@ -318,9 +318,10 @@ onMounted(async () => {
     </div>
 
     <Message v-if="ocrEnabled" severity="info" :closable="false">
-      OCR доступен: portable Python + Tesseract. «Распознать чеки» обработает
-      скачанные фото и обновит статусы; импорт запускает OCR автоматически.
-      Разбор — в разделе
+      OCR доступен: AI-модель (если включена в «Настройках») или portable Python +
+      Tesseract как фолбэк. «Распознать чеки» обработает скачанные фото и обновит
+      статусы; импорт запускает OCR автоматически. Уже распознанные чеки можно
+      перераспознать кнопкой «Распознать» в разделе
       <RouterLink to="/receipts">«Чеки»</RouterLink>.
     </Message>
     <Message v-else severity="warn" :closable="false">

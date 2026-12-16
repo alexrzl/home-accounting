@@ -113,6 +113,28 @@ pub async fn run(pool: &SqlitePool, prefs: &Config, data_dir: &Path) -> DoctorRe
             .map(|path| path.display().to_string())
             .unwrap_or_else(|| "finance_ocr not found (FINANCE_OCR_DIR)".to_string()),
     );
+    let ai = &prefs.ocr.ai;
+    let ai_configured = !ai.base_url.trim().is_empty() && !ai.model.trim().is_empty();
+    let ai_key = ocr::resolve_ai_api_key(&cloud::KeyringStore).is_some();
+    report.push(
+        "ocr_ai",
+        !ai.enabled || ai_configured,
+        format!(
+            "enabled={} base_url={} model={} api_key={}",
+            ai.enabled,
+            if ai.base_url.is_empty() {
+                "-"
+            } else {
+                ai.base_url.as_str()
+            },
+            if ai.model.is_empty() {
+                "-"
+            } else {
+                ai.model.as_str()
+            },
+            if ai_key { "set" } else { "none" }
+        ),
+    );
 
     let rates: Result<(i64, Option<String>), _> =
         sqlx::query_as("SELECT COUNT(*), MAX(date) FROM exchange_rates")

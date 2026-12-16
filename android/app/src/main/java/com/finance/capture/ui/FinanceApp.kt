@@ -52,6 +52,7 @@ import com.finance.capture.cloud.UploadScheduler
 import com.finance.capture.cloud.UploadWorker
 import com.finance.capture.data.CaptureDatabase
 import com.finance.capture.data.ExpenseQueueRepository
+import com.finance.capture.data.PurchaseHint
 import com.finance.capture.data.ReceiptRepository
 import com.finance.capture.media.ReceiptImporter
 import com.finance.capture.ui.icons.FinanceIcons
@@ -98,6 +99,7 @@ fun FinanceRoot(database: CaptureDatabase) {
     val expenseRepository = remember(settingsEpoch) {
         ExpenseQueueRepository(
             dao = database.pendingExpenseDao(),
+            purchaseHintDao = database.purchaseHintDao(),
             memberId = settings.memberId,
             deviceId = settings.deviceId,
         )
@@ -148,6 +150,7 @@ private fun FinanceApp(
     var workState by remember { mutableStateOf<WorkInfo.State?>(null) }
     var progressDone by remember { mutableIntStateOf(-1) }
     var progressTotal by remember { mutableIntStateOf(0) }
+    var purchaseHints by remember { mutableStateOf<List<PurchaseHint>>(emptyList()) }
 
     fun notify(message: String) {
         scope.launch { snackbarHostState.showSnackbar(message) }
@@ -158,6 +161,7 @@ private fun FinanceApp(
         pendingPhotos = receiptRepository.photoCount()
         totalExpenses = expenseRepository.totalCount()
         totalPhotos = receiptRepository.totalPhotoCount()
+        purchaseHints = expenseRepository.purchaseHints()
     }
 
     LaunchedEffect(expenseRepository, receiptRepository) {
@@ -285,26 +289,36 @@ private fun FinanceApp(
                 Tab.Capture -> CaptureScreen(
                     pendingCount = pendingExpenses + pendingPhotos,
                     workState = workState,
+                    hintHistory = purchaseHints,
                     onPhotoCaptured = { file ->
                         scope.launch {
                             receiptRepository.addCapturedReceipt(file)
                             refreshCounts()
                             UploadScheduler.schedule(context)
-                            notify("Чек добавлен в очередь")
+                            notify("Фото добавлено в очередь · камера выключена")
                         }
                     },
                     onOpenFullScreen = { overlay = Overlay.Camera },
                     onScanMulti = scanPages,
-                    onManualAdd = { amount ->
-                        scope.launch {
-                            runCatching { expenseRepository.addManualExpense(amount) }
-                                .onSuccess {
-                                    refreshCounts()
-                                    UploadScheduler.schedule(context)
-                                    notify("Добавлено в очередь: ${formatAmount(amount)} ₽")
-                                }
-                                .onFailure { notify("Не удалось добавить: ${it.message}") }
+                    onManualAdd = { amount, purchaseHint ->
+                        runCatching {
+                            expenseRepository.addManualExpense(
+                                amount = amount,
+                                purchaseHint = purchaseHint,
+                            )
                         }
+                            .onSuccess {
+                                refreshCounts()
+                                UploadScheduler.schedule(context)
+                                val suffix = purchaseHint
+                                    ?.trim()
+                                    ?.takeIf { it.isNotEmpty() }
+                                    ?.let { " · $it" }
+                                    .orEmpty()
+                                notify("Добавлено: ${formatAmount(amount)} ₽$suffix")
+                            }
+                            .onFailure { notify("Не удалось добавить: ${it.message}") }
+                            .isSuccess
                     },
                 )
 

@@ -5,11 +5,15 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,15 +22,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,18 +45,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.work.WorkInfo
 import androidx.core.content.ContextCompat
+import androidx.work.WorkInfo
+import com.finance.capture.data.PurchaseHint
+import com.finance.capture.data.PurchaseHintRules
 import com.finance.capture.media.ReceiptCompressor
 import com.finance.capture.ui.camera.CameraState
 import com.finance.capture.ui.camera.EmbeddedCameraController
@@ -61,6 +74,7 @@ import com.finance.capture.ui.icons.FinanceIcons
 import com.finance.capture.ui.status.StatusKind
 import com.finance.capture.ui.theme.LocalFinanceColors
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -68,15 +82,19 @@ import java.io.File
 /**
  * Домашний экран «Захват»: видоискатель-карточка, одна главная CTA,
  * переключатель «Один/Многостр.» и вторичный ручной ввод (макет 1).
+ *
+ * Камера по умолчанию выключена, включается кнопкой, останавливается вручную
+ * и автоматически после успешного снимка (утверждено 2026-12-14).
  */
 @Composable
 fun CaptureScreen(
     pendingCount: Int,
     workState: WorkInfo.State?,
+    hintHistory: List<PurchaseHint>,
     onPhotoCaptured: (File) -> Unit,
     onOpenFullScreen: () -> Unit,
     onScanMulti: () -> Unit,
-    onManualAdd: (Double) -> Unit,
+    onManualAdd: suspend (Double, String?) -> Boolean,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -87,6 +105,7 @@ fun CaptureScreen(
                 PackageManager.PERMISSION_GRANTED,
         )
     }
+    var cameraOn by remember { mutableStateOf(false) }
     var capturing by remember { mutableStateOf(false) }
     var cameraMessage by remember { mutableStateOf<String?>(null) }
     val controller = remember { EmbeddedCameraController(context) }
@@ -95,11 +114,29 @@ fun CaptureScreen(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         permissionGranted = granted
-        cameraMessage = if (granted) null else "Без камеры можно ввести сумму вручную"
+        if (granted) {
+            cameraOn = true
+            cameraMessage = null
+        } else {
+            cameraMessage = "Без камеры можно ввести сумму вручную"
+        }
     }
 
     fun requestCameraPermission() {
         permissionLauncher.launch(Manifest.permission.CAMERA)
+    }
+
+    fun startCamera() {
+        cameraMessage = null
+        if (permissionGranted) {
+            cameraOn = true
+        } else {
+            requestCameraPermission()
+        }
+    }
+
+    fun stopCamera() {
+        cameraOn = false
     }
 
     fun captureInline() {
@@ -115,6 +152,11 @@ fun CaptureScreen(
                 val file = controller.capture()
                 withContext(Dispatchers.IO) { ReceiptCompressor.compress(file) }
                 onPhotoCaptured(file)
+            }.onSuccess {
+                // Камера выключается после использования; предпросмотр
+                // освобождается при выходе EmbeddedCameraPreview из композиции.
+                cameraOn = false
+                cameraMessage = null
             }.onFailure { error ->
                 cameraMessage = "Не удалось снять фото: ${error.message}"
             }
@@ -124,19 +166,22 @@ fun CaptureScreen(
 
     fun primaryAction() {
         when {
-            multiPage -> onScanMulti()
-            !permissionGranted -> requestCameraPermission()
+            multiPage -> {
+                cameraOn = false
+                onScanMulti()
+            }
+            !cameraOn -> startCamera()
             cameraState is CameraState.Error -> onOpenFullScreen()
             else -> captureInline()
         }
     }
 
-    val cameraReady = cameraState is CameraState.Ready
-    val ctaEnabled = multiPage || !permissionGranted || cameraReady || cameraState is CameraState.Error
+    val cameraReady = cameraOn && cameraState is CameraState.Ready
+    val ctaEnabled = multiPage || !cameraOn || cameraReady || cameraState is CameraState.Error
     val ctaLabel = when {
         capturing -> "Снимаю…"
         multiPage -> "Сканировать чек"
-        !permissionGranted -> "Включить камеру"
+        !cameraOn -> "Включить камеру"
         cameraState is CameraState.Error -> "Открыть камеру"
         cameraReady -> "Сканировать чек"
         else -> "Камера запускается…"
@@ -172,14 +217,20 @@ fun CaptureScreen(
         Spacer(modifier = Modifier.height(14.dp))
         ViewfinderCard(
             permissionGranted = permissionGranted,
+            cameraOn = cameraOn,
             cameraState = cameraState,
             capturing = capturing,
             controller = controller,
             onClick = {
                 if (!capturing) {
-                    if (!permissionGranted) requestCameraPermission() else onOpenFullScreen()
+                    when {
+                        !permissionGranted -> requestCameraPermission()
+                        !cameraOn -> cameraOn = true
+                        else -> onOpenFullScreen()
+                    }
                 }
             },
+            onStopCamera = { stopCamera() },
         )
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -203,11 +254,15 @@ fun CaptureScreen(
         Segmented(
             options = listOf("Один", "Многостр."),
             selectedIndex = if (multiPage) 1 else 0,
-            onSelect = { multiPage = it == 1 },
+            onSelect = { index ->
+                multiPage = index == 1
+                // ML Kit-сканер нашу камеру не использует; после возврата она должна быть выключена.
+                if (multiPage) cameraOn = false
+            },
         )
 
         Spacer(modifier = Modifier.height(12.dp))
-        ManualEntryCard(onAdd = onManualAdd)
+        ManualEntryCard(hints = hintHistory, onAdd = onManualAdd)
 
         Spacer(modifier = Modifier.height(18.dp))
         Row(
@@ -233,10 +288,12 @@ fun CaptureScreen(
 @Composable
 private fun ViewfinderCard(
     permissionGranted: Boolean,
+    cameraOn: Boolean,
     cameraState: CameraState,
     capturing: Boolean,
     controller: EmbeddedCameraController,
     onClick: () -> Unit,
+    onStopCamera: () -> Unit,
 ) {
     val colors = LocalFinanceColors.current
     val density = LocalDensity.current
@@ -251,7 +308,8 @@ private fun ViewfinderCard(
             ),
         ),
     )
-    val showPreview = permissionGranted && cameraState !is CameraState.Error
+    val showPreview = cameraOn && permissionGranted && cameraState !is CameraState.Error
+    val errorState = cameraState as? CameraState.Error
 
     Box(
         modifier = Modifier
@@ -316,8 +374,8 @@ private fun ViewfinderCard(
             verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             val hint = when {
-                !permissionGranted -> "Включить камеру"
-                cameraState is CameraState.Error -> "Камера недоступна"
+                errorState != null -> "Камера недоступна"
+                !cameraOn -> "Камера выключена"
                 cameraState is CameraState.Starting -> "Камера запускается…"
                 else -> "Наведите на чек"
             }
@@ -336,13 +394,40 @@ private fun ViewfinderCard(
             if (!showPreview) {
                 Text(
                     text = when {
-                        !permissionGranted -> "Нажмите, чтобы разрешить доступ к камере"
-                        cameraState is CameraState.Error ->
-                            cameraState.message.take(70)
+                        errorState != null -> errorState.message.take(70)
+                        !cameraOn && !permissionGranted ->
+                            "Нажмите, чтобы разрешить доступ к камере"
+                        !cameraOn -> "Включите, чтобы сканировать чек"
                         else -> "QR ФНС распознаётся автоматически"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        if (showPreview && !capturing) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(12.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
+                    .clickable(onClick = onStopCamera)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = FinanceIcons.Close,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = "Выключить камеру",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
             }
         }
@@ -394,11 +479,37 @@ private fun ViewfinderCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Suppress("DEPRECATION")
 @Composable
-private fun ManualEntryCard(onAdd: (Double) -> Unit) {
+private fun ManualEntryCard(
+    hints: List<PurchaseHint>,
+    onAdd: suspend (Double, String?) -> Boolean,
+) {
+    val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
     var amount by rememberSaveable { mutableStateOf("") }
+    var purchaseHint by rememberSaveable { mutableStateOf("") }
+    var hintFocused by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
     var showError by rememberSaveable { mutableStateOf(false) }
+
+    val recent = remember(hints) { PurchaseHintRules.recent(hints) }
+    val suggestions = remember(hints, purchaseHint) {
+        PurchaseHintRules.suggest(hints, purchaseHint)
+    }
+    val resultsRequester = remember { BringIntoViewRequester() }
+    val showRecent = purchaseHint.isBlank() && recent.isNotEmpty()
+    val showSuggestions = hintFocused && suggestions.isNotEmpty()
+    LaunchedEffect(hintFocused, purchaseHint, hints) {
+        if (hintFocused && (showRecent || showSuggestions)) {
+            // Подсказки должны быть видны над клавиатурой: прокручиваем
+            // карточку так, чтобы блок подсказок попал в видимую область.
+            delay(120)
+            resultsRequester.bringIntoView()
+        }
+    }
+
     FinanceCard(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -460,19 +571,237 @@ private fun ManualEntryCard(onAdd: (Double) -> Unit) {
             Spacer(modifier = Modifier.height(10.dp))
         }
 
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "Что за покупка?",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = "необязательно",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(
+                    width = 1.5.dp,
+                    color = if (hintFocused) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                )
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicTextField(
+                value = purchaseHint,
+                onValueChange = { input ->
+                    purchaseHint = input.take(PurchaseHintRules.MAX_LENGTH)
+                    showError = false
+                },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                modifier = Modifier
+                    .weight(1f)
+                    .onFocusChanged { hintFocused = it.isFocused },
+                decorationBox = { innerTextField ->
+                    Box {
+                        if (purchaseHint.isEmpty()) {
+                            Text(
+                                text = "Например, Продукты или Закуски",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                            )
+                        }
+                        innerTextField()
+                    }
+                },
+            )
+            if (purchaseHint.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .clickable { purchaseHint = "" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = FinanceIcons.Close,
+                        contentDescription = "Очистить",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = when {
+                purchaseHint.isBlank() -> "Начните вводить — подскажем из прошлых вводов"
+                suggestions.isEmpty() -> "Нет совпадений — сохраним как новое после добавления"
+                else -> "Нет нужного? Просто допишите — сохраним как новое"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+        )
+
+        if (showRecent || showSuggestions) {
+            Column(modifier = Modifier.bringIntoViewRequester(resultsRequester)) {
+                if (showRecent) {
+                    Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "Недавние",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "нажмите, чтобы подставить",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                recent.forEach { hint ->
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .border(
+                                width = 1.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                                shape = RoundedCornerShape(999.dp),
+                            )
+                            .clickable {
+                                purchaseHint = hint.text
+                                hintFocused = false
+                                focusManager.clearFocus()
+                            }
+                            .padding(horizontal = 11.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)),
+                        )
+                        Text(
+                            text = hint.text,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+                } else {
+                    Spacer(modifier = Modifier.height(8.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        shape = RoundedCornerShape(14.dp),
+                    ),
+            ) {
+                suggestions.forEachIndexed { index, hint ->
+                    if (index > 0) {
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                purchaseHint = hint.text
+                                hintFocused = false
+                                focusManager.clearFocus()
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = hint.text,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = hintMeta(hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
         SoftButton(
-            text = "Добавить в очередь",
+            text = if (saving) "Добавляю…" else "Добавить в очередь",
+            enabled = !saving,
             onClick = {
                 val value = amount.replace(',', '.').toDoubleOrNull()
                 if (value != null && value.isFinite() && value > 0.0) {
-                    onAdd(value)
-                    amount = ""
+                    saving = true
                     showError = false
+                    scope.launch {
+                        val ok = onAdd(value, purchaseHint.takeIf { it.isNotBlank() })
+                        saving = false
+                        if (ok) {
+                            amount = ""
+                            purchaseHint = ""
+                            hintFocused = false
+                            focusManager.clearFocus()
+                        }
+                    }
                 } else {
                     showError = true
                 }
             },
             modifier = Modifier.fillMaxWidth(),
         )
+    }
+}
+
+private fun hintMeta(hint: PurchaseHint): String {
+    val ageMs = System.currentTimeMillis() - hint.lastUsedAt
+    return when {
+        hint.useCount <= 1 -> "1 раз"
+        ageMs in 0..86_400_000 -> "недавно"
+        else -> "${hint.useCount} раз"
     }
 }

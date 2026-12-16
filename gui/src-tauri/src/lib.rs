@@ -1,9 +1,10 @@
 use base64::Engine as _;
+use finance_core::cloud::SecretStore;
 use finance_core::config::{self, Config};
 use finance_core::matching::commit::{CommitInput, CommitResult};
 use finance_core::matching::rules::{NewRule, RuleRow};
 use finance_core::matching::{self, ReceiptDetail};
-use finance_core::ocr::receipts;
+use finance_core::ocr::{self, receipts};
 use finance_core::{
     accounts, backup, budgets, categories, cloud, doctor, export, import, outbox, payees, rates,
     reports, tags, transactions, update,
@@ -462,6 +463,62 @@ async fn cloud_pair(id: String, state: State<'_, AppState>) -> Result<PairDto, S
     })
 }
 
+#[tauri::command]
+fn yandex_oauth_authorize_url(client_id: String) -> Result<String, String> {
+    cloud::oauth::yandex_authorize_url(&client_id).map_err(|e| e.to_string())
+}
+
+/// Открыть ссылку в системном браузере. Разрешена только страница авторизации
+/// Яндекс OAuth: команда не должна превращаться в запуск произвольного URL.
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    let url = url.trim();
+    let allowed = url.starts_with("https://oauth.yandex.ru/authorize?")
+        && !url
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || c == '"');
+    if !allowed {
+        return Err("разрешено открывать только ссылку авторизации Яндекс OAuth".to_string());
+    }
+    spawn_browser(url).map_err(|e| format!("не удалось открыть браузер: {e}"))
+}
+
+#[cfg(target_os = "windows")]
+fn spawn_browser(url: &str) -> std::io::Result<()> {
+    use std::os::windows::process::CommandExt;
+    std::process::Command::new("cmd")
+        .raw_arg(format!("/C start \"\" \"{url}\""))
+        .spawn()
+        .map(|_| ())
+}
+
+#[cfg(target_os = "macos")]
+fn spawn_browser(url: &str) -> std::io::Result<()> {
+    std::process::Command::new("open")
+        .arg(url)
+        .spawn()
+        .map(|_| ())
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn spawn_browser(url: &str) -> std::io::Result<()> {
+    std::process::Command::new("xdg-open")
+        .arg(url)
+        .spawn()
+        .map(|_| ())
+}
+
+#[tauri::command]
+async fn yandex_oauth_exchange(
+    client_id: String,
+    client_secret: String,
+    code: String,
+) -> Result<cloud::oauth::OAuthTokens, String> {
+    cloud::oauth::exchange_yandex_code(&client_id, &client_secret, &code)
+        .await
+        .map_err(|e| e.to_string())
+}
+
 fn current_prefs(state: &State<'_, AppState>) -> Result<Config, String> {
     state
         .config
@@ -723,6 +780,105 @@ fn ocr_available() -> bool {
     finance_core::ocr::available()
 }
 
+#[derive(Serialize)]
+struct OcrAiSettingsDto {
+    enabled: bool,
+    base_url: String,
+    model: String,
+    timeout_secs: u64,
+    has_api_key: bool,
+}
+
+fn ocr_ai_settings_dto(config: &Config, secrets: &cloud::KeyringStore) -> OcrAiSettingsDto {
+    OcrAiSettingsDto {
+        enabled: config.ocr.ai.enabled,
+        base_url: config.ocr.ai.base_url.clone(),
+        model: config.ocr.ai.model.clone(),
+        timeout_secs: config.ocr.ai.timeout_secs,
+        has_api_key: ocr::resolve_ai_api_key(secrets).is_some(),
+    }
+}
+
+#[tauri::command]
+fn ocr_ai_settings(state: State<'_, AppState>) -> Result<OcrAiSettingsDto, String> {
+    let config = current_prefs(&state)?;
+    Ok(ocr_ai_settings_dto(&config, &state.secrets))
+}
+
+#[tauri::command]
+fn ocr_ai_save(
+    enabled: bool,
+    base_url: String,
+    model: String,
+    timeout_secs: u64,
+    api_key: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<OcrAiSettingsDto, String> {
+    let trimmed_url = base_url.trim().trim_end_matches('/').to_string();
+    let trimmed_model = model.trim().to_string();
+    if enabled && (trimmed_url.is_empty() || trimmed_model.is_empty()) {
+        return Err("Для включения AI укажите Base URL и модель".to_string());
+    }
+    if !trimmed_url.is_empty()
+        && !(trimmed_url.starts_with("https://") || trimmed_url.starts_with("http://"))
+    {
+        return Err("Base URL должен начинаться с http:// или https://".to_string());
+    }
+    if !(5..=600).contains(&timeout_secs) {
+        return Err("Таймаут должен быть от 5 до 600 секунд".to_string());
+    }
+    for (key, value) in [
+        ("ocr.ai.enabled", enabled.to_string()),
+        ("ocr.ai.base_url", trimmed_url),
+        ("ocr.ai.model", trimmed_model),
+        ("ocr.ai.timeout_secs", timeout_secs.to_string()),
+    ] {
+        finance_core::cli_logic::config_set(&state.data_dir, key, &value)
+            .map_err(|e| e.to_string())?;
+    }
+    if let Some(key) = api_key {
+        let trimmed = key.trim();
+        if trimmed.is_empty() {
+            state
+                .secrets
+                .delete(ocr::AI_API_KEY_ID)
+                .map_err(|e| e.to_string())?;
+        } else {
+            state
+                .secrets
+                .put(ocr::AI_API_KEY_ID, trimmed)
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    let mut config = state.config.lock().map_err(|e| e.to_string())?;
+    *config = Config::load(&state.data_dir).map_err(|e| e.to_string())?;
+    config.apply_env();
+    Ok(ocr_ai_settings_dto(&config, &state.secrets))
+}
+
+#[tauri::command]
+fn ocr_ai_clear_key(state: State<'_, AppState>) -> Result<OcrAiSettingsDto, String> {
+    state
+        .secrets
+        .delete(ocr::AI_API_KEY_ID)
+        .map_err(|e| e.to_string())?;
+    let config = current_prefs(&state)?;
+    Ok(ocr_ai_settings_dto(&config, &state.secrets))
+}
+
+#[tauri::command]
+async fn ocr_ai_test(state: State<'_, AppState>) -> Result<String, String> {
+    if !finance_core::ocr::available() {
+        return Err("OCR недоступен в этой сборке (Windows-сборка с Python)".to_string());
+    }
+    let prefs = current_prefs(&state)?;
+    let config = ocr::OcrConfig::from_prefs(&prefs);
+    if config.ai.is_none() {
+        return Err("AI-распознавание выключено в настройках".to_string());
+    }
+    ocr::test_ai_async(config).await.map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 async fn ocr_run(limit: Option<usize>, state: State<'_, AppState>) -> Result<OcrRunDto, String> {
     if !finance_core::ocr::available() {
@@ -730,6 +886,29 @@ async fn ocr_run(limit: Option<usize>, state: State<'_, AppState>) -> Result<Ocr
     }
     let prefs = current_prefs(&state)?;
     let report = receipts::process_pending(&state.pool, &prefs, limit.unwrap_or(100))
+        .await
+        .map_err(|e| e.to_string())?;
+    let (outbox, outbox_error) = match cloud::optional_provider(&state.pool, &prefs).await {
+        Some(provider) => match outbox::publish_all(&state.pool, provider.as_ref()).await {
+            Ok(report) => (Some(report), None),
+            Err(error) => (None, Some(error.to_string())),
+        },
+        None => (None, None),
+    };
+    Ok(OcrRunDto {
+        report,
+        outbox,
+        outbox_error,
+    })
+}
+
+#[tauri::command]
+async fn receipt_reocr(id: String, state: State<'_, AppState>) -> Result<OcrRunDto, String> {
+    if !finance_core::ocr::available() {
+        return Err("OCR недоступен в этой сборке (Windows-сборка с Python)".to_string());
+    }
+    let prefs = current_prefs(&state)?;
+    let report = receipts::reprocess(&state.pool, &prefs, &id)
         .await
         .map_err(|e| e.to_string())?;
     let (outbox, outbox_error) = match cloud::optional_provider(&state.pool, &prefs).await {
@@ -1076,6 +1255,9 @@ pub fn run() {
             cloud_remove,
             cloud_test,
             cloud_pair,
+            yandex_oauth_authorize_url,
+            yandex_oauth_exchange,
+            open_external_url,
             receipts_list,
             receipt_detail,
             receipt_commit,
@@ -1097,7 +1279,12 @@ pub fn run() {
             import_run,
             import_finalize,
             ocr_available,
+            ocr_ai_settings,
+            ocr_ai_save,
+            ocr_ai_clear_key,
+            ocr_ai_test,
             ocr_run,
+            receipt_reocr,
             outbox_publish,
             update_check,
             update_apply,

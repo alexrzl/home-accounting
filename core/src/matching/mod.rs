@@ -17,7 +17,7 @@ use crate::categories;
 use crate::cloud::CloudProvider;
 use crate::config::Config;
 use crate::import::{self, ImportError};
-use crate::ocr::receipts::{self, ReceiptItemRow, ReceiptRow, ReceiptsError};
+use crate::ocr::receipts::{self, ReceiptItemRow, ReceiptOcrMeta, ReceiptRow, ReceiptsError};
 use crate::payees;
 use crate::rates;
 use crate::transactions::{self, NewTxn, TransactionsError, TxnLink};
@@ -134,6 +134,8 @@ pub struct ReceiptDetail {
     pub candidates: Vec<TxnCandidate>,
     pub suggested_rule: Option<rules::RuleRow>,
     pub suggested_account_id: Option<String>,
+    /// Движок/ошибка AI/предупреждения из ocr_json (None у старых чеков).
+    pub ocr: Option<ReceiptOcrMeta>,
 }
 
 /// Один проход матчинга: чеки `recognized`/`needs_review`, ещё не матчившиеся.
@@ -885,6 +887,7 @@ pub async fn detail(
 ) -> Result<ReceiptDetail, MatchError> {
     let receipt = receipts::get(pool, receipt_id).await?;
     let items = receipts::items(pool, receipt_id).await?;
+    let ocr = receipts::ocr_meta(pool, receipt_id).await?;
     let candidates = txn_candidates(pool, prefs, &receipt).await?;
     let suggested_rule = match receipt
         .merchant
@@ -916,6 +919,7 @@ pub async fn detail(
         candidates,
         suggested_rule,
         suggested_account_id,
+        ocr,
     })
 }
 

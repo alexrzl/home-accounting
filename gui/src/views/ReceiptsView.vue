@@ -23,6 +23,7 @@ import {
   receiptDetail,
   receiptImage,
   receiptLink,
+  receiptReocr,
   receiptsList,
   receiptReject,
   ruleAdd,
@@ -105,6 +106,7 @@ const imageData = ref<string | null>(null)
 const imageLoading = ref(false)
 const commitSaving = ref(false)
 const linkingId = ref<string | null>(null)
+const reprocessingId = ref<string | null>(null)
 const commitForm = ref<CommitFormState>(emptyCommitForm())
 const ruleForm = ref<RuleFormState>(emptyRuleForm())
 
@@ -141,6 +143,12 @@ const ruleMatchLabels: Record<RuleMatchType, string> = {
 }
 
 const reviewStatuses: ReceiptStatus[] = ['new_item', 'needs_review', 'recognized', 'ocr_failed']
+const reprocessStatuses: ReceiptStatus[] = [
+  'downloaded',
+  'ocr_failed',
+  'needs_review',
+  'recognized',
+]
 
 const filterStatuses: ReceiptStatus[] = [
   'new_item',
@@ -427,6 +435,10 @@ function canReview(status: ReceiptStatus): boolean {
   return reviewStatuses.includes(status)
 }
 
+function canReprocess(status: ReceiptStatus): boolean {
+  return reprocessStatuses.includes(status)
+}
+
 function rejectMessage(receipt: ReceiptDto): string {
   const merchant = receipt.merchant ?? 'без продавца'
   return `Отклонить чек «${merchant}» от ${receiptDisplayDate(receipt)}?`
@@ -440,6 +452,37 @@ async function loadReceipts(): Promise<void> {
     showError('Не удалось загрузить чеки', cause)
   } finally {
     loading.value = false
+  }
+}
+
+async function reprocessReceipt(receipt: ReceiptDto): Promise<void> {
+  reprocessingId.value = receipt.id
+  try {
+    const result = await receiptReocr(receipt.id)
+    const outcome = result.report.outcomes[0]
+    if (outcome === undefined) {
+      showError('Распознавание чека', 'Сервер не вернул результат OCR')
+    } else if (outcome.status === 'ocr_failed') {
+      showError('Не удалось распознать чек', outcome.error ?? 'ошибка OCR')
+    } else {
+      toast.add({
+        severity: outcome.status === 'recognized' ? 'success' : 'warn',
+        summary: 'Чек распознан заново',
+        detail:
+          outcome.status === 'recognized'
+            ? 'Статус: распознан'
+            : 'Статус: требует проверки',
+        life: 5000,
+      })
+    }
+    await loadReceipts()
+    if (dialogVisible.value && selectedReceipt.value?.id === receipt.id) {
+      await loadDetail(receipt.id)
+    }
+  } catch (cause: unknown) {
+    showError('Не удалось распознать чек заново', cause)
+  } finally {
+    reprocessingId.value = null
   }
 }
 
@@ -870,6 +913,14 @@ onMounted(async () => {
           <template #body="{ data }: { data: ReceiptDto }">
             <div class="row-actions">
               <Button
+                v-if="canReprocess(data.status)"
+                text
+                size="small"
+                label="Распознать"
+                :loading="reprocessingId === data.id"
+                @click="reprocessReceipt(data)"
+              />
+              <Button
                 v-if="canReview(data.status)"
                 text
                 size="small"
@@ -1083,11 +1134,23 @@ onMounted(async () => {
                 <dt>Уверенность OCR</dt>
                 <dd>{{ formatPercent(detail.receipt.confidence) }}</dd>
               </div>
+              <div v-if="detail.ocr !== null && detail.ocr.engine !== null">
+                <dt>Движок OCR</dt>
+                <dd>{{ detail.ocr.engine === 'ai' ? 'AI-модель' : 'Tesseract' }}</dd>
+              </div>
             </dl>
             <div>
               <Tag
                 :value="receiptStatusLabels[detail.receipt.status]"
                 :severity="receiptStatusSeverity[detail.receipt.status]"
+              />
+              <Button
+                v-if="canReprocess(detail.receipt.status)"
+                text
+                size="small"
+                label="Распознать заново"
+                :loading="reprocessingId === detail.receipt.id"
+                @click="reprocessReceipt(detail.receipt)"
               />
             </div>
             <Message
@@ -1096,6 +1159,9 @@ onMounted(async () => {
               :closable="false"
             >
               {{ detail.receipt.error }}
+            </Message>
+            <Message v-if="detail.ocr?.ai_error" severity="warn" :closable="false">
+              AI не сработал, использован Tesseract: {{ detail.ocr.ai_error }}
             </Message>
           </section>
 

@@ -151,7 +151,7 @@ export interface RateSetInput {
   rate: number
 }
 
-export type CloudProviderKind = 'local' | 'webdav' | 's3'
+export type CloudProviderKind = 'local' | 'webdav' | 's3' | 'yandex'
 
 export interface CloudConfigRow {
   id: string
@@ -166,6 +166,14 @@ export interface CloudAddInput {
   url: string
   root: string
   token: string | null
+}
+
+export interface OAuthTokensDto {
+  access_token: string
+  refresh_token?: string | null
+  expires_in?: number | null
+  token_type?: string | null
+  scope?: string | null
 }
 
 export interface PairDto {
@@ -265,6 +273,13 @@ export interface ReceiptDetailDto {
   candidates: TxnCandidateDto[]
   suggested_rule: RuleDto | null
   suggested_account_id: string | null
+  ocr: ReceiptOcrInfo | null
+}
+
+export interface ReceiptOcrInfo {
+  engine: string | null
+  ai_error: string | null
+  warnings: string[]
 }
 
 export interface SplitInput {
@@ -484,6 +499,22 @@ export interface OcrRunDto {
   report: OcrReport
   outbox: OutboxReport | null
   outbox_error: string | null
+}
+
+export interface OcrAiSettings {
+  enabled: boolean
+  base_url: string
+  model: string
+  timeout_secs: number
+  has_api_key: boolean
+}
+
+export interface OcrAiSaveInput {
+  enabled: boolean
+  base_url: string
+  model: string
+  timeout_secs: number
+  api_key?: string | null
 }
 
 export interface MatchingConfig {

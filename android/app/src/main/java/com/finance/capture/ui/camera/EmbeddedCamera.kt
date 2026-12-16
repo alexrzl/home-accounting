@@ -25,6 +25,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 sealed interface CameraState {
+    data object Off : CameraState
     data object Starting : CameraState
     data object Ready : CameraState
     data class Error(val message: String) : CameraState
@@ -47,7 +48,7 @@ class EmbeddedCameraController(private val context: Context) {
 
     private var provider: ProcessCameraProvider? = null
 
-    var state: CameraState by mutableStateOf(CameraState.Starting)
+    var state: CameraState by mutableStateOf(CameraState.Off)
         private set
 
     fun bind(provider: ProcessCameraProvider, lifecycleOwner: LifecycleOwner) {
@@ -77,7 +78,7 @@ class EmbeddedCameraController(private val context: Context) {
     fun release() {
         provider?.unbindAll()
         provider = null
-        state = CameraState.Starting
+        state = CameraState.Off
     }
 
     /** Снимок в `filesDir/receipts`; сжатие делает вызывающая сторона. */

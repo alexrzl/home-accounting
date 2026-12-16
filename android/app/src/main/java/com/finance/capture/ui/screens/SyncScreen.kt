@@ -228,5 +228,6 @@ private fun queueHint(
 private fun providerLabel(provider: String): String = when (provider) {
     "local" -> "локальная папка"
     "webdav" -> "WebDAV"
+    "yandex" -> "Яндекс Диск"
     else -> provider
 }

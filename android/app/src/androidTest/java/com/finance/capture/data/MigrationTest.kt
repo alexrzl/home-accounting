@@ -68,6 +68,14 @@ class MigrationTest {
             cursor.moveToFirst()
             assertEquals(0, cursor.getInt(0))
         }
+        // v5 → v6: история подсказок «Что за покупка?».
+        db.query("SELECT COUNT(*) FROM purchase_hints", null).use { cursor ->
+            cursor.moveToFirst()
+            assertEquals(0, cursor.getInt(0))
+        }
+        db.query("SELECT normalized, text, lastUsedAt, useCount FROM purchase_hints", null).use { cursor ->
+            assertEquals(4, cursor.columnCount)
+        }
         db.query("SELECT COUNT(*) FROM pending_expenses", null).use { cursor ->
             cursor.moveToFirst()
             assertEquals(1, cursor.getInt(0))

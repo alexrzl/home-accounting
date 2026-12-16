@@ -13,8 +13,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PendingPhoto::class,
         BatchStatusEntity::class,
         ExpenseSummaryEntity::class,
+        PurchaseHint::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class CaptureDatabase : RoomDatabase() {
@@ -26,6 +27,8 @@ abstract class CaptureDatabase : RoomDatabase() {
     abstract fun batchStatusDao(): BatchStatusDao
 
     abstract fun expenseSummaryDao(): ExpenseSummaryDao
+
+    abstract fun purchaseHintDao(): PurchaseHintDao
 
     companion object {
         private const val DB_NAME = "capture.db"
@@ -95,11 +98,29 @@ abstract class CaptureDatabase : RoomDatabase() {
             }
         }
 
+        /** v5 → v6: история подсказок для поля «Что за покупка?» (ручной ввод). */
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `purchase_hints` (
+                        `normalized` TEXT NOT NULL,
+                        `text` TEXT NOT NULL,
+                        `lastUsedAt` INTEGER NOT NULL,
+                        `useCount` INTEGER NOT NULL,
+                        PRIMARY KEY(`normalized`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         internal val MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_1_2,
             MIGRATION_2_3,
             MIGRATION_3_4,
             MIGRATION_4_5,
+            MIGRATION_5_6,
         )
 
         @Volatile
