@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Checkbox from 'primevue/checkbox'
 import Column from 'primevue/column'
@@ -41,6 +42,11 @@ import { useConfigStore } from '../stores/config'
 const toast = useToast()
 const confirm = useConfirm()
 const configStore = useConfigStore()
+const router = useRouter()
+
+function openWizard(): void {
+  void router.push({ name: 'wizard', query: { reopen: '1' } })
+}
 
 const baseCurrency = ref(configStore.config?.base_currency ?? 'RUB')
 const savingBaseCurrency = ref(false)
@@ -435,6 +441,9 @@ function confirmRestore(): void {
           Базовая валюта учёта, обновления приложения, диагностика окружения и резервные копии базы
           данных.
         </p>
+      </div>
+      <div class="page-header-actions">
+        <Button label="Мастер настройки" outlined @click="openWizard" />
       </div>
     </div>
 

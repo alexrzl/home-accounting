@@ -1509,7 +1509,39 @@ export const mock = {
   },
 
   importRun(): ImportRunDto {
-    throw new Error('Р В Р’ВР В РЎВР В РЎвЂ”Р В РЎвЂўР РЋР вЂљР РЋРІР‚С™ Р В Р вЂ¦Р В Р’ВµР В РўвЂР В РЎвЂўР РЋР С“Р РЋРІР‚С™Р РЋРЎвЂњР В РЎвЂ”Р В Р’ВµР В Р вЂ¦ Р В Р вЂ  demo-Р РЋР вЂљР В Р’ВµР В Р’В¶Р В РЎвЂР В РЎВР В Р’Вµ: Р В РЎвЂўР В Р’В±Р В Р’В»Р В Р’В°Р В РЎвЂќР В РЎвЂў Р В Р вЂ¦Р В Р’Вµ Р В Р вЂ¦Р В Р’В°Р РЋР С“Р РЋРІР‚С™Р РЋР вЂљР В РЎвЂўР В Р’ВµР В Р вЂ¦Р В РЎвЂў')
+    if (mockCloud.rows.length === 0) {
+      throw new Error('Импорт недоступен в demo-режиме: облако не настроено')
+    }
+    return {
+      report: {
+        scanned_batches: 0,
+        skipped_batches: 0,
+        processed_batches: 0,
+        imported_transactions: 0,
+        duplicates: 0,
+        deferred_photos: 0,
+        errors: 0,
+        deleted_batches: 0,
+        batches: [],
+      },
+      ocr: null,
+      ocr_error: null,
+      matching: {
+        scanned: 0,
+        matched_transactions: 0,
+        auto_committed: 0,
+        new_items: 0,
+        duplicates: 0,
+        needs_review: 0,
+        rejected: 0,
+        cloud_deleted: 0,
+        errors: 0,
+        receipts: [],
+        batches: [],
+      },
+      outbox: null,
+      outbox_error: null,
+    }
   },
 
   ocrAvailable(): boolean {

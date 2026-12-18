@@ -41,7 +41,12 @@ router.beforeEach(async (to) => {
   if (config !== null && !config.first_run_done && to.name !== 'wizard') {
     return { name: 'wizard' }
   }
-  if (config !== null && config.first_run_done && to.name === 'wizard') {
+  if (
+    config !== null &&
+    config.first_run_done &&
+    to.name === 'wizard' &&
+    to.query.reopen !== '1'
+  ) {
     return { name: 'dashboard' }
   }
   return true
