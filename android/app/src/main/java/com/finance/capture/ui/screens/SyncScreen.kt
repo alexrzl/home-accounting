@@ -37,6 +37,7 @@ import com.finance.capture.ui.UpdateCheckButton
 fun SyncScreen(
     pendingExpenses: Int,
     pendingPhotos: Int,
+    pendingNotes: Int = 0,
     workState: WorkInfo.State?,
     progressDone: Int = -1,
     progressTotal: Int = 0,
@@ -45,7 +46,7 @@ fun SyncScreen(
     onSend: () -> Unit,
     onScanQr: () -> Unit,
 ) {
-    val queueEmpty = pendingExpenses == 0 && pendingPhotos == 0
+    val queueEmpty = pendingExpenses == 0 && pendingPhotos == 0 && pendingNotes == 0
     val running = workState == WorkInfo.State.RUNNING
     val failed = workState == WorkInfo.State.FAILED
 
@@ -89,6 +90,7 @@ fun SyncScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(30.dp)) {
                 StatBlock(value = pendingExpenses.toString(), label = "позиции")
                 StatBlock(value = pendingPhotos.toString(), label = "фото")
+                StatBlock(value = pendingNotes.toString(), label = "заметки")
             }
 
             if (running) {

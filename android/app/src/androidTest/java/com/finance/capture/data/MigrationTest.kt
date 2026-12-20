@@ -84,6 +84,13 @@ class MigrationTest {
             cursor.moveToFirst()
             assertEquals(1, cursor.getInt(0))
         }
+        // v6 → v7: таблицы заметок, пунктов и отправок.
+        for (table in listOf("notes", "note_items", "note_sends")) {
+            db.query("SELECT COUNT(*) FROM $table", null).use { cursor ->
+                cursor.moveToFirst()
+                assertEquals("table $table must exist after v6→v7", 0, cursor.getInt(0))
+            }
+        }
 
         db.close()
     }

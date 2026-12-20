@@ -34,6 +34,7 @@ class UploadWorker(
             client = client,
             settings = settings,
             appVersion = appVersion,
+            noteDao = database.noteDao(),
         )
         return try {
             uploader.uploadPending { done, total ->

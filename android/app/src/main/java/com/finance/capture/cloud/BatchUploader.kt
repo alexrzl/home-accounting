@@ -4,6 +4,8 @@ import com.finance.capture.data.PendingExpense
 import com.finance.capture.data.PendingExpenseDao
 import com.finance.capture.data.PendingPhoto
 import com.finance.capture.data.PendingPhotoDao
+import com.finance.capture.data.NoteDao
+import com.finance.capture.data.NoteSendEntity
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -35,6 +37,7 @@ class BatchUploader(
     private val client: CloudClient,
     private val settings: CloudSettings,
     private val appVersion: String,
+    private val noteDao: NoteDao? = null,
 ) {
 
     suspend fun uploadPending(
@@ -42,6 +45,7 @@ class BatchUploader(
     ): UploadResult {
         val expenses = expenseDao.pending()
         val photos = photoDao.pending()
+        val noteSends = noteDao?.pendingSends().orEmpty()
         val existingPhotos = photos.filter { File(it.filePath).exists() }
         val missingPhotos = photos.filterNot { File(it.filePath).exists() }
 
@@ -50,17 +54,33 @@ class BatchUploader(
             photoDao.markStatus(missingPhotos.map { it.id }, PendingPhoto.STATUS_FAILED, null)
         }
 
-        if (expenses.isEmpty() && existingPhotos.isEmpty()) {
+        if (expenses.isEmpty() && existingPhotos.isEmpty() && noteSends.isEmpty()) {
             return UploadResult.NothingToUpload
         }
 
         // Retry переиспользует назначенный batch_id; новый — только если его ещё нет.
         val knownBatchIds = (expenses.mapNotNull { it.batchId } +
-            existingPhotos.mapNotNull { it.batchId }).distinct()
+            existingPhotos.mapNotNull { it.batchId } +
+            noteSends.mapNotNull { it.batchId }).distinct()
         val batchId = knownBatchIds.singleOrNull() ?: UUID.randomUUID().toString()
 
         expenseDao.assignPendingBatch(batchId)
         if (existingPhotos.isNotEmpty()) photoDao.assignPendingBatch(batchId)
+        if (noteSends.isNotEmpty() && noteDao != null) {
+            noteDao.assignSendBatch(noteSends.map { it.id }, batchId)
+        }
+        val noteItemsBySend: Map<String, List<com.finance.capture.data.NoteItemEntity>> =
+            if (noteSends.isNotEmpty() && noteDao != null) {
+                noteSends.associate { send ->
+                    send.id to if (send.kind == NoteSendEntity.KIND_PURCHASE) {
+                        noteDao.itemsForSend(send.id)
+                    } else {
+                        emptyList()
+                    }
+                }
+            } else {
+                emptyMap()
+            }
 
         val files = buildList {
             existingPhotos.forEachIndexed { index, photo ->
@@ -83,6 +103,18 @@ class BatchUploader(
                     type = "expense",
                 )
             )
+            if (noteSends.isNotEmpty() && noteDao != null) {
+                add(
+                    UploadFile(
+                        name = NoteUploadFormat.FILE_NAME,
+                        bytes = NoteUploadFormat
+                            .jsonl(noteSends, noteItemsBySend)
+                            .toByteArray(Charsets.UTF_8),
+                        mime = "application/jsonl",
+                        type = "note",
+                    )
+                )
+            }
         }
 
         val batchPath = "$CLOUD_ROOT/inbox/${settings.deviceId}/$batchId"
@@ -99,6 +131,13 @@ class BatchUploader(
 
         expenseDao.markStatus(expenses.map { it.clientTxId }, PendingExpense.STATUS_UPLOADED, batchId)
         photoDao.markStatus(existingPhotos.map { it.id }, PendingPhoto.STATUS_UPLOADED, batchId)
+        if (noteSends.isNotEmpty() && noteDao != null) {
+            noteDao.markSendStatus(
+                noteSends.map { it.id },
+                NoteSendEntity.STATUS_UPLOADED,
+                batchId,
+            )
+        }
         return UploadResult.Uploaded(batchId, files.size)
     }
 

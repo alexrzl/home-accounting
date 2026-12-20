@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,6 +51,9 @@ import com.finance.capture.cloud.StatusRepository
 import com.finance.capture.data.CategoryExpense
 import com.finance.capture.data.ExpenseSummary
 import com.finance.capture.data.MonthExpenses
+import com.finance.capture.data.NoteRepository
+import com.finance.capture.data.NoteRules
+import com.finance.capture.data.NoteSendEntity
 import com.finance.capture.ui.components.FinanceCard
 import com.finance.capture.ui.components.GradientButton
 import com.finance.capture.ui.components.IconTile
@@ -66,6 +71,7 @@ import com.finance.capture.ui.status.statusGroup
 import com.finance.capture.ui.status.statusKind
 import com.finance.capture.ui.status.statusLabel
 import com.finance.capture.ui.status.statusPalette
+import com.finance.capture.ui.theme.LocalFinanceColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -88,6 +94,7 @@ fun ReceiptsScreen(
     repository: StatusRepository?,
     onScan: () -> Unit,
     onOpenDetail: (BatchCard) -> Unit,
+    noteRepository: NoteRepository? = null,
 ) {
     val source = remember(repository) {
         repository?.observeBatches() ?: flowOf(emptyList<BatchCard>())
@@ -97,6 +104,10 @@ fun ReceiptsScreen(
         repository?.observeSummary() ?: flowOf<ExpenseSummary?>(null)
     }
     val summary by summarySource.collectAsState(initial = null)
+    val noteSource = remember(noteRepository) {
+        noteRepository?.observeSends() ?: flowOf(emptyList<NoteSendEntity>())
+    }
+    val noteSends by noteSource.collectAsState(initial = emptyList())
     val monthKey = remember { LocalDate.now().toString().take(7) }
     val month = remember(summary, monthKey) { summary?.forMonth(monthKey) }
     val monthReceiptCount = remember(batches, monthKey) {
@@ -296,6 +307,34 @@ fun ReceiptsScreen(
             }
         }
 
+        if (noteSends.isNotEmpty()) {
+            val notePurchases = noteSends.filter { it.kind == NoteSendEntity.KIND_PURCHASE }
+            val noteTotal = notePurchases.sumOf { NoteRules.currentAmount(it, noteSends) }
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "Из заметок · ${noteSends.size}",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "итого ${formatMoney(noteTotal, "RUB")}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                items(noteSends.sortedBy { it.createdAt }, key = { it.id }) { send ->
+                    NoteDocCard(send)
+                }
+            }
+        }
+
         Spacer(modifier = Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             ReceiptFilter.entries.forEach { option ->
@@ -348,6 +387,76 @@ fun ReceiptsScreen(
                 }
                 item { Spacer(modifier = Modifier.height(88.dp)) }
             }
+        }
+    }
+}
+
+@Composable
+private fun NoteDocCard(send: NoteSendEntity) {
+    val correction = send.kind == NoteSendEntity.KIND_CORRECTION
+    val finance = LocalFinanceColors.current
+    val palette = if (correction) finance.warning else finance.info
+    val uploaded = send.uploadStatus == NoteSendEntity.STATUS_UPLOADED
+    val failed = send.uploadStatus == NoteSendEntity.STATUS_FAILED
+    val badgeKind = when {
+        failed -> StatusKind.Danger
+        !uploaded -> StatusKind.Warning
+        correction -> StatusKind.Info
+        else -> StatusKind.Success
+    }
+    val badgeText = when {
+        failed -> "Ошибка"
+        !uploaded -> "В очереди"
+        correction -> "Скорректировано"
+        else -> "Отправлено"
+    }
+    val amount = if (correction) send.delta ?: 0.0 else send.amount
+    val title = if (correction) "Корректировка · ${send.noteTitle}" else send.noteTitle
+    Row(
+        modifier = Modifier
+            .width(312.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surface)
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant,
+                shape = MaterialTheme.shapes.medium,
+            )
+            .padding(horizontal = 11.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        IconTile(
+            icon = if (correction) FinanceIcons.Edit else FinanceIcons.Note,
+            tint = palette.fg,
+            background = palette.bg,
+            size = 40.dp,
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = formatBatchDate(send.createdAt),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = formatMoney(amount, "RUB"),
+                style = MaterialTheme.typography.titleSmall,
+                color = if (correction) palette.fg else MaterialTheme.colorScheme.onSurface,
+            )
+            StatusBadge(kind = badgeKind, text = badgeText)
         }
     }
 }

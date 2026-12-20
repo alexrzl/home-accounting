@@ -21,7 +21,7 @@ use chrono::{DateTime, NaiveDate};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 pub const INBOX_DIR: &str = "inbox";
@@ -29,6 +29,8 @@ pub const MANIFEST_FILE: &str = "manifest.json";
 pub const EXPENSES_FILE: &str = "expenses.jsonl";
 pub const MANIFEST_SCHEMA_VERSION: u32 = 1;
 pub const EXPENSE_SCHEMA_VERSION: u32 = 1;
+pub const NOTES_FILE: &str = "notes.jsonl";
+pub const NOTE_SCHEMA_VERSION: u32 = 1;
 /// Защита от OOM при чтении облачных файлов (фото Android ~1–5 МБ).
 pub const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
 pub const MAX_BATCH_FILES: usize = 200;
@@ -118,6 +120,64 @@ pub struct ManifestItem {
     pub size: u64,
     #[serde(default)]
     pub mime: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct NoteDocumentLine {
+    schema_version: u32,
+    #[serde(rename = "type")]
+    kind: String,
+    doc_id: String,
+    #[serde(default)]
+    parent_id: Option<String>,
+    #[serde(default)]
+    note_id: Option<String>,
+    #[serde(default)]
+    note_title: Option<String>,
+    amount: f64,
+    currency: String,
+    date: String,
+    #[serde(default)]
+    created_at: Option<String>,
+    #[serde(default)]
+    group: Option<String>,
+    #[serde(default)]
+    tags: Vec<String>,
+    #[serde(default)]
+    items: Vec<NoteDocumentItem>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct NoteDocumentItem {
+    name: String,
+}
+
+#[derive(Debug, Clone)]
+struct NormalizedNoteDocument {
+    doc_id: String,
+    kind: String,
+    parent_id: Option<String>,
+    note_id: Option<String>,
+    note_title: Option<String>,
+    amount: f64,
+    currency: String,
+    date: String,
+    created_at: String,
+    group_name: Option<String>,
+    tags_json: String,
+    items_json: String,
+    item_names: Vec<String>,
+}
+
+#[derive(Debug, sqlx::FromRow)]
+struct NoteParentRow {
+    transaction_id: String,
+    currency: String,
+    note_id: Option<String>,
+    note_title: Option<String>,
+    group_name: Option<String>,
+    tags_json: String,
+    items_json: String,
 }
 
 /// Контракт expenses.jsonl (ТЗ §7.2).
@@ -624,6 +684,89 @@ async fn process_batch(
         });
     }
 
+    // notes.jsonl: покупки из заметок и корректировки их суммы (FR-AND, notes).
+    let mut note_docs: Vec<NormalizedNoteDocument> = Vec::new();
+    let mut note_file_name: Option<String> = None;
+    for (item, bytes, _) in &downloaded {
+        if item.kind != "note" {
+            continue;
+        }
+        note_file_name = Some(item.file.clone());
+        let text = match std::str::from_utf8(bytes) {
+            Ok(text) => text,
+            Err(_) => {
+                line_errors.push(format!("{} is not valid UTF-8", item.file));
+                continue;
+            }
+        };
+        for (number, raw) in text.lines().enumerate() {
+            let line = raw.trim();
+            if line.is_empty() {
+                continue;
+            }
+            if line.len() > MAX_JSONL_LINE_BYTES {
+                line_errors.push(format!(
+                    "{}:{} line is too long ({} bytes)",
+                    item.file,
+                    number + 1,
+                    line.len()
+                ));
+                continue;
+            }
+            let parsed: NoteDocumentLine = match serde_json::from_str(line) {
+                Ok(parsed) => parsed,
+                Err(error) => {
+                    line_errors.push(format!("{}:{} parse error: {error}", item.file, number + 1));
+                    continue;
+                }
+            };
+            match normalize_note_document(&parsed) {
+                Ok(doc) => note_docs.push(doc),
+                Err(message) => {
+                    line_errors.push(format!("{}:{} {message}", item.file, number + 1));
+                }
+            }
+        }
+    }
+    // В одном батче покупка должна быть применена раньше своей корректировки.
+    note_docs.sort_by_key(|doc| if doc.kind == "purchase" { 0u8 } else { 1u8 });
+
+    let mut note_purchase_context: HashMap<String, (String, f64)> = HashMap::new();
+    for doc in &note_docs {
+        if doc.kind != "purchase" {
+            continue;
+        }
+        let account_id = match resolve_account(ctx.pool, ctx.account_id, &doc.currency).await {
+            Ok(Some(account_id)) => account_id,
+            Ok(None) => {
+                line_errors.push(format!(
+                    "note {}: no active {} account for {:.2} {}",
+                    doc.doc_id, doc.currency, doc.amount, doc.currency
+                ));
+                continue;
+            }
+            Err(message) => {
+                line_errors.push(format!("note {}: {message}", doc.doc_id));
+                continue;
+            }
+        };
+        let date = match rates::parse_date(&doc.date) {
+            Ok(date) => date,
+            Err(error) => {
+                line_errors.push(format!("note {}: {error}", doc.doc_id));
+                continue;
+            }
+        };
+        let fx_rate = match rates::rate_on(ctx.pool, ctx.base, &doc.currency, date).await {
+            Ok(rate) => rate,
+            Err(error) => {
+                line_errors.push(format!("note {}: rate unavailable: {error}", doc.doc_id));
+                continue;
+            }
+        };
+        note_purchase_context.insert(doc.doc_id.clone(), (account_id, money::round_rate(fx_rate)));
+    }
+
     let now = chrono::Utc::now().to_rfc3339();
     let mut tx = ctx.pool.begin().await?;
     let mut imported = 0usize;
@@ -656,6 +799,131 @@ async fn process_batch(
         imported += 1;
     }
 
+    for doc in &note_docs {
+        let exists: Option<String> =
+            sqlx::query_scalar("SELECT doc_id FROM note_documents WHERE doc_id = ?1")
+                .bind(&doc.doc_id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        if exists.is_some() {
+            duplicates += 1;
+            continue;
+        }
+        if doc.kind == "purchase" {
+            let Some((account_id, fx_rate)) = note_purchase_context.get(&doc.doc_id) else {
+                continue;
+            };
+            let transaction_id = uuid::Uuid::new_v4().to_string();
+            let comment = note_document_comment(doc);
+            sqlx::query(
+                "INSERT INTO transactions (id, household_id, account_id, category_id, payee_id, type, amount, currency, fx_rate, date, comment, source_device, batch_id, client_tx_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+            )
+            .bind(&transaction_id)
+            .bind(accounts::HOUSEHOLD_ID)
+            .bind(account_id)
+            .bind(Option::<String>::None)
+            .bind(Option::<String>::None)
+            .bind("expense")
+            .bind(doc.amount)
+            .bind(&doc.currency)
+            .bind(*fx_rate)
+            .bind(&doc.date)
+            .bind(&comment)
+            .bind(device)
+            .bind(batch)
+            .bind(format!("note:{}", doc.doc_id))
+            .bind(&now)
+            .execute(&mut *tx)
+            .await?;
+            sqlx::query(
+                "INSERT INTO note_documents (doc_id, kind, parent_doc_id, transaction_id, note_id, note_title, amount, previous_amount, delta, currency, date, group_name, tags_json, items_json, source_device, batch_id, created_at, imported_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
+            )
+            .bind(&doc.doc_id)
+            .bind(&doc.kind)
+            .bind(Option::<String>::None)
+            .bind(&transaction_id)
+            .bind(&doc.note_id)
+            .bind(&doc.note_title)
+            .bind(doc.amount)
+            .bind(Option::<f64>::None)
+            .bind(Option::<f64>::None)
+            .bind(&doc.currency)
+            .bind(&doc.date)
+            .bind(&doc.group_name)
+            .bind(&doc.tags_json)
+            .bind(&doc.items_json)
+            .bind(device)
+            .bind(batch)
+            .bind(&doc.created_at)
+            .bind(&now)
+            .execute(&mut *tx)
+            .await?;
+            imported += 1;
+        } else {
+            let Some(parent_id) = doc.parent_id.as_deref() else {
+                line_errors.push(format!("note {}: parent_id is missing", doc.doc_id));
+                continue;
+            };
+            let parent: Option<NoteParentRow> = sqlx::query_as(
+                "SELECT transaction_id, currency, note_id, note_title, group_name, tags_json, items_json FROM note_documents WHERE doc_id = ?1 AND kind = 'purchase' AND source_device = ?2",
+            )
+            .bind(parent_id)
+            .bind(device)
+            .fetch_optional(&mut *tx)
+            .await?;
+            let Some(parent) = parent else {
+                line_errors.push(format!(
+                    "note {}: parent purchase {} not found",
+                    doc.doc_id, parent_id
+                ));
+                continue;
+            };
+            if doc.currency != parent.currency {
+                line_errors.push(format!(
+                    "note {}: correction currency {} != purchase currency {}",
+                    doc.doc_id, doc.currency, parent.currency
+                ));
+                continue;
+            }
+            let previous: f64 = sqlx::query_scalar(
+                "SELECT amount + COALESCE((SELECT SUM(delta) FROM note_documents WHERE parent_doc_id = ?2), 0) FROM note_documents WHERE doc_id = ?1",
+            )
+            .bind(parent_id)
+            .bind(parent_id)
+            .fetch_one(&mut *tx)
+            .await?;
+            let previous = money::round_amount(previous, &parent.currency);
+            let delta = money::round_amount(doc.amount - previous, &parent.currency);
+            sqlx::query("UPDATE transactions SET amount = ?1 WHERE id = ?2")
+                .bind(doc.amount)
+                .bind(&parent.transaction_id)
+                .execute(&mut *tx)
+                .await?;
+            sqlx::query(
+                "INSERT INTO note_documents (doc_id, kind, parent_doc_id, transaction_id, note_id, note_title, amount, previous_amount, delta, currency, date, group_name, tags_json, items_json, source_device, batch_id, created_at, imported_at) VALUES (?1, 'correction', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+            )
+            .bind(&doc.doc_id)
+            .bind(parent_id)
+            .bind(&parent.transaction_id)
+            .bind(&parent.note_id)
+            .bind(&parent.note_title)
+            .bind(doc.amount)
+            .bind(previous)
+            .bind(delta)
+            .bind(&parent.currency)
+            .bind(&doc.date)
+            .bind(&parent.group_name)
+            .bind(&parent.tags_json)
+            .bind(&parent.items_json)
+            .bind(device)
+            .bind(batch)
+            .bind(&doc.created_at)
+            .bind(&now)
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
+
     for (item, _, local_path) in downloaded
         .iter()
         .filter(|(item, _, _)| item.kind == "photo")
@@ -676,6 +944,24 @@ async fn process_batch(
     }
 
     if let Some(file) = &expense_file_name {
+        let (status, error) = if line_errors.is_empty() {
+            (FILE_STATUS_IMPORTED, None)
+        } else {
+            (STATUS_MANUAL_ENTRY, Some(line_errors.join("; ")))
+        };
+        sqlx::query(
+            "UPDATE import_files SET status = ?1, error = ?2, updated_at = ?3 WHERE batch_id = ?4 AND filename = ?5",
+        )
+        .bind(status)
+        .bind(error)
+        .bind(&now)
+        .bind(batch)
+        .bind(file)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    if let Some(file) = &note_file_name {
         let (status, error) = if line_errors.is_empty() {
             (FILE_STATUS_IMPORTED, None)
         } else {
@@ -947,12 +1233,16 @@ fn validate_manifest(manifest: &Manifest, device: &str, batch: &str) -> Result<(
     }
     let mut names: HashSet<&str> = HashSet::new();
     let mut expenses = 0usize;
+    let mut notes = 0usize;
     for item in &manifest.items {
-        if item.kind != "photo" && item.kind != "expense" {
+        if item.kind != "photo" && item.kind != "expense" && item.kind != "note" {
             return Err(format!("unknown item type: {}", item.kind));
         }
         if item.kind == "expense" {
             expenses += 1;
+        }
+        if item.kind == "note" {
+            notes += 1;
         }
         cloud::validate_entry_name(&item.file)
             .map_err(|_| format!("unsafe item file name: {}", item.file))?;
@@ -967,6 +1257,9 @@ fn validate_manifest(manifest: &Manifest, device: &str, batch: &str) -> Result<(
         }
         if item.kind == "photo" && item.file == EXPENSES_FILE {
             return Err(format!("photo item must not be {EXPENSES_FILE}"));
+        }
+        if item.kind == "note" && item.file != NOTES_FILE {
+            return Err(format!("note item must be {NOTES_FILE}, got {}", item.file));
         }
 
         if !names.insert(item.file.as_str()) {
@@ -987,6 +1280,9 @@ fn validate_manifest(manifest: &Manifest, device: &str, batch: &str) -> Result<(
     }
     if expenses > 1 {
         return Err("manifest must contain at most one expenses.jsonl".to_string());
+    }
+    if notes > 1 {
+        return Err("manifest must contain at most one notes.jsonl".to_string());
     }
     Ok(())
 }
@@ -1042,6 +1338,148 @@ fn normalize_expense(
         payee_hint: capped(line.payee_hint.as_deref(), 200),
         comment: capped(line.comment.as_deref(), 2000),
     })
+}
+
+fn normalize_note_document(line: &NoteDocumentLine) -> Result<NormalizedNoteDocument, String> {
+    if line.schema_version != NOTE_SCHEMA_VERSION {
+        return Err(format!(
+            "unsupported note schema_version: {}",
+            line.schema_version
+        ));
+    }
+    let doc_id = line.doc_id.trim();
+    if doc_id.is_empty()
+        || doc_id.len() > 128
+        || doc_id.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err("invalid note doc_id".to_string());
+    }
+    let kind = line.kind.as_str();
+    if kind != "purchase" && kind != "correction" {
+        return Err(format!("unsupported note document type: {kind}"));
+    }
+    let parent_id = line
+        .parent_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+    if kind == "purchase" && parent_id.is_some() {
+        return Err("note purchase must not have parent_id".to_string());
+    }
+    if kind == "correction" {
+        let Some(parent) = parent_id.as_deref() else {
+            return Err("note correction requires parent_id".to_string());
+        };
+        if parent == doc_id || parent.len() > 128 {
+            return Err("invalid note correction parent_id".to_string());
+        }
+    }
+    let currency = line.currency.trim().to_ascii_uppercase();
+    if currency.len() != 3 || !currency.chars().all(|c| c.is_ascii_alphabetic()) {
+        return Err(format!("invalid note currency: {}", line.currency));
+    }
+    if !line.amount.is_finite() {
+        return Err("note amount must be finite".to_string());
+    }
+    let amount = money::round_amount(line.amount, &currency);
+    if kind == "purchase" {
+        if line.amount <= 0.0 || amount <= 0.0 {
+            return Err("note purchase amount must be positive".to_string());
+        }
+    } else if line.amount < 0.0 || amount < 0.0 {
+        return Err("note correction amount must not be negative".to_string());
+    }
+    let date = normalize_date(&line.date)?;
+    let created_at = line
+        .created_at
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(|value| value.chars().take(64).collect::<String>())
+        .unwrap_or_else(|| date.clone());
+
+    let mut seen_tags: HashSet<String> = HashSet::new();
+    let mut tags: Vec<String> = Vec::new();
+    for raw in &line.tags {
+        let clean: String = raw
+            .trim()
+            .trim_start_matches('#')
+            .chars()
+            .take(60)
+            .collect();
+        if clean.is_empty() {
+            continue;
+        }
+        let key = clean.to_lowercase();
+        if seen_tags.insert(key) {
+            tags.push(clean);
+        }
+        if tags.len() >= 30 {
+            break;
+        }
+    }
+    let tags_json = serde_json::to_string(&tags).map_err(|error| error.to_string())?;
+
+    let mut item_names: Vec<String> = Vec::new();
+    if kind == "purchase" {
+        if line.items.is_empty() {
+            return Err("note purchase must contain at least one item".to_string());
+        }
+        if line.items.len() > MAX_BATCH_FILES {
+            return Err("note purchase has too many items".to_string());
+        }
+        for item in &line.items {
+            let name = item.name.trim();
+            if name.is_empty() {
+                return Err("note item name is empty".to_string());
+            }
+            if name.chars().count() > 200 {
+                return Err("note item name is too long".to_string());
+            }
+            item_names.push(name.to_string());
+        }
+    }
+    let items_json = serde_json::to_string(&item_names).map_err(|error| error.to_string())?;
+    Ok(NormalizedNoteDocument {
+        doc_id: doc_id.to_string(),
+        kind: kind.to_string(),
+        parent_id,
+        note_id: capped(line.note_id.as_deref(), 128),
+        note_title: capped(line.note_title.as_deref(), 200),
+        amount,
+        currency,
+        date,
+        created_at,
+        group_name: capped(line.group.as_deref(), 80),
+        tags_json,
+        items_json,
+        item_names,
+    })
+}
+
+fn note_document_comment(doc: &NormalizedNoteDocument) -> String {
+    let mut comment = format!(
+        "Заметка «{}»",
+        doc.note_title.as_deref().unwrap_or("Без названия")
+    );
+    if let Some(group) = &doc.group_name {
+        comment.push_str(&format!(" · группа: {group}"));
+    }
+    let tags: Vec<String> = serde_json::from_str(&doc.tags_json).unwrap_or_default();
+    if !tags.is_empty() {
+        comment.push_str(&format!(
+            " · теги: {}",
+            tags.iter()
+                .map(|tag| format!("#{tag}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        ));
+    }
+    if !doc.item_names.is_empty() {
+        comment.push_str(&format!(" · пункты: {}", doc.item_names.join(", ")));
+    }
+    comment.chars().take(2000).collect()
 }
 
 fn normalize_date(raw: &str) -> Result<String, String> {
@@ -2645,5 +3083,214 @@ mod tests {
         let mut photo_as_expenses = manifest.clone();
         photo_as_expenses.items[0].file = EXPENSES_FILE.to_string();
         assert!(validate_manifest(&photo_as_expenses, "d", "b").is_err());
+    }
+
+    #[tokio::test]
+    async fn note_purchase_and_correction_import_as_adjustment() {
+        let (_dir, pool, provider, data_dir) = setup().await;
+        let base = "home-finance/inbox/dev-1/batch-notes";
+        let purchase = serde_json::json!({
+            "schema_version": NOTE_SCHEMA_VERSION,
+            "type": "purchase",
+            "doc_id": "note-purchase-1",
+            "note_id": "note-1",
+            "note_title": "Продукты на неделю",
+            "amount": 1250.0,
+            "currency": "RUB",
+            "date": "2026-12-20",
+            "created_at": "2026-12-20T19:42:00Z",
+            "group": "Продукты",
+            "tags": ["пятёрочка", "#неделя", "пятёрочка"],
+            "items": [{"name": "Молоко 2,5%"}, {"name": "Хлеб бородинский"}],
+        });
+        let correction = serde_json::json!({
+            "schema_version": NOTE_SCHEMA_VERSION,
+            "type": "correction",
+            "doc_id": "note-corr-1",
+            "parent_id": "note-purchase-1",
+            "amount": 1180.0,
+            "currency": "RUB",
+            "date": "2026-12-20",
+            "created_at": "2026-12-20T20:14:00Z",
+        });
+        let jsonl = format!("{purchase}\n{correction}");
+        provider
+            .put(&format!("{base}/{NOTES_FILE}"), jsonl.as_bytes())
+            .await
+            .unwrap();
+        let manifest = manifest_json(
+            "batch-notes",
+            "dev-1",
+            &[("note", NOTES_FILE, "application/jsonl", jsonl.as_bytes())],
+        );
+        provider
+            .put(&format!("{base}/{MANIFEST_FILE}"), manifest.as_bytes())
+            .await
+            .unwrap();
+
+        let report = run_once(
+            &pool,
+            &provider,
+            &data_dir,
+            &prefs(),
+            &ImportOptions::default(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(report.imported_transactions, 1, "{report:?}");
+        assert_eq!(report.errors, 0, "{report:?}");
+        assert_eq!(report.deleted_batches, 1, "{report:?}");
+
+        let transaction: (String, f64, String, Option<String>, Option<String>, String) =
+            sqlx::query_as(
+                "SELECT id, amount, type, category_id, payee_id, comment FROM transactions",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(transaction.1, 1180.0);
+        assert_eq!(transaction.2, "expense");
+        assert!(transaction.3.is_none());
+        assert!(transaction.4.is_none());
+        assert!(transaction.5.contains("Заметка «Продукты на неделю»"));
+        assert!(transaction.5.contains("группа: Продукты"));
+        assert!(transaction.5.contains("#неделя"));
+        assert!(transaction.5.contains("Молоко 2,5%"));
+
+        let purchase_row: (String, String, f64, Option<String>, Option<String>, Option<String>) =
+            sqlx::query_as(
+                "SELECT kind, currency, amount, group_name, tags_json, items_json FROM note_documents WHERE doc_id = 'note-purchase-1'",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(purchase_row.0, "purchase");
+        assert_eq!(purchase_row.1, "RUB");
+        assert_eq!(purchase_row.2, 1250.0);
+        assert_eq!(purchase_row.3.as_deref(), Some("Продукты"));
+        assert_eq!(
+            serde_json::from_str::<Vec<String>>(purchase_row.4.as_deref().unwrap()).unwrap(),
+            vec!["пятёрочка".to_string(), "неделя".to_string()]
+        );
+        assert!(purchase_row.5.unwrap().contains("Хлеб бородинский"));
+
+        let correction_row: (String, f64, Option<f64>, Option<f64>, String) =
+            sqlx::query_as(
+                "SELECT parent_doc_id, amount, previous_amount, delta, transaction_id FROM note_documents WHERE doc_id = 'note-corr-1'",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(correction_row.0, "note-purchase-1");
+        assert_eq!(correction_row.1, 1180.0);
+        assert_eq!(correction_row.2, Some(1250.0));
+        assert_eq!(correction_row.3, Some(-70.0));
+        assert_eq!(correction_row.4, transaction.0);
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM note_documents")
+                .fetch_one(&pool)
+                .await
+                .unwrap(),
+            2
+        );
+
+        // Повторная доставка тех же документов в другом батче не создаёт
+        // вторую покупку и не применяет корректировку повторно.
+        let base2 = "home-finance/inbox/dev-1/batch-notes-repeat";
+        provider
+            .put(&format!("{base2}/{NOTES_FILE}"), jsonl.as_bytes())
+            .await
+            .unwrap();
+        let manifest2 = manifest_json(
+            "batch-notes-repeat",
+            "dev-1",
+            &[("note", NOTES_FILE, "application/jsonl", jsonl.as_bytes())],
+        );
+        provider
+            .put(&format!("{base2}/{MANIFEST_FILE}"), manifest2.as_bytes())
+            .await
+            .unwrap();
+        let report = run_once(
+            &pool,
+            &provider,
+            &data_dir,
+            &prefs(),
+            &ImportOptions::default(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(report.imported_transactions, 0, "{report:?}");
+        assert_eq!(report.duplicates, 2, "{report:?}");
+        assert_eq!(report.errors, 0, "{report:?}");
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM transactions")
+                .fetch_one(&pool)
+                .await
+                .unwrap(),
+            1
+        );
+        let amount: f64 = sqlx::query_scalar("SELECT amount FROM transactions")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(amount, 1180.0);
+    }
+
+    #[tokio::test]
+    async fn note_correction_without_parent_is_manual_entry() {
+        let (_dir, pool, provider, data_dir) = setup().await;
+        let base = "home-finance/inbox/dev-1/batch-notes-orphan";
+        let correction = serde_json::json!({
+            "schema_version": NOTE_SCHEMA_VERSION,
+            "type": "correction",
+            "doc_id": "note-corr-orphan",
+            "parent_id": "missing-purchase",
+            "amount": 900.0,
+            "currency": "RUB",
+            "date": "2026-12-20",
+            "created_at": "2026-12-20T20:14:00Z",
+        })
+        .to_string();
+        provider
+            .put(&format!("{base}/{NOTES_FILE}"), correction.as_bytes())
+            .await
+            .unwrap();
+        let manifest = manifest_json(
+            "batch-notes-orphan",
+            "dev-1",
+            &[(
+                "note",
+                NOTES_FILE,
+                "application/jsonl",
+                correction.as_bytes(),
+            )],
+        );
+        provider
+            .put(&format!("{base}/{MANIFEST_FILE}"), manifest.as_bytes())
+            .await
+            .unwrap();
+        let report = run_once(
+            &pool,
+            &provider,
+            &data_dir,
+            &prefs(),
+            &ImportOptions::default(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(report.imported_transactions, 0, "{report:?}");
+        assert_eq!(report.errors, 1, "{report:?}");
+        assert_eq!(
+            report.batches.first().map(|batch| batch.status.as_str()),
+            Some(STATUS_MANUAL_ENTRY)
+        );
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM note_documents")
+                .fetch_one(&pool)
+                .await
+                .unwrap(),
+            0
+        );
+        assert!(!provider.list(base).await.unwrap().is_empty());
     }
 }

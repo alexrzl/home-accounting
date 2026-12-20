@@ -14,8 +14,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BatchStatusEntity::class,
         ExpenseSummaryEntity::class,
         PurchaseHint::class,
+        NoteEntity::class,
+        NoteItemEntity::class,
+        NoteSendEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 abstract class CaptureDatabase : RoomDatabase() {
@@ -29,6 +32,8 @@ abstract class CaptureDatabase : RoomDatabase() {
     abstract fun expenseSummaryDao(): ExpenseSummaryDao
 
     abstract fun purchaseHintDao(): PurchaseHintDao
+
+    abstract fun noteDao(): NoteDao
 
     companion object {
         private const val DB_NAME = "capture.db"
@@ -115,12 +120,76 @@ abstract class CaptureDatabase : RoomDatabase() {
             }
         }
 
+        /** v6 → v7: заметки, пункты, отправки и корректировки. */
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `notes` (
+                        `id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `createdAt` TEXT NOT NULL,
+                        `updatedAt` TEXT NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `note_items` (
+                        `id` TEXT NOT NULL,
+                        `noteId` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `position` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `sendId` TEXT,
+                        `createdAt` TEXT NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`noteId`) REFERENCES `notes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_note_items_noteId` ON `note_items` (`noteId`)"
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `note_sends` (
+                        `id` TEXT NOT NULL,
+                        `noteId` TEXT NOT NULL,
+                        `noteTitle` TEXT NOT NULL,
+                        `kind` TEXT NOT NULL,
+                        `parentId` TEXT,
+                        `amount` REAL NOT NULL,
+                        `previousAmount` REAL,
+                        `delta` REAL,
+                        `groupName` TEXT,
+                        `tagsJson` TEXT NOT NULL,
+                        `date` TEXT NOT NULL,
+                        `createdAt` TEXT NOT NULL,
+                        `uploadStatus` TEXT NOT NULL,
+                        `batchId` TEXT,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`noteId`) REFERENCES `notes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_note_sends_noteId` ON `note_sends` (`noteId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_note_sends_parentId` ON `note_sends` (`parentId`)"
+                )
+            }
+        }
+
         internal val MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_1_2,
             MIGRATION_2_3,
             MIGRATION_3_4,
             MIGRATION_4_5,
             MIGRATION_5_6,
+            MIGRATION_6_7,
         )
 
         @Volatile

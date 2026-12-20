@@ -59,6 +59,7 @@ class BatchUploaderTest {
         client = LocalFolderClient(root),
         settings = settings(),
         appVersion = "0.1.0",
+        noteDao = db.noteDao(),
     )
 
     @Test
@@ -165,5 +166,54 @@ class BatchUploaderTest {
         assertEquals(3, events.last().second)
         assertEquals(listOf(0, 1, 2, 3), events.map { it.first })
         assertEquals(setOf(3), events.map { it.second }.toSet())
+    }
+
+    @Test
+    fun uploadsNotePurchaseAndCorrectionAsNotesJsonl() = runTest {
+        val repository = com.finance.capture.data.NoteRepository(db)
+        val noteId = repository.createNote("Продукты на неделю")
+        repository.addItem(noteId, "Молоко 2,5%")
+        repository.addItem(noteId, "Хлеб бородинский")
+        val items = db.noteDao().itemsForNote(noteId)
+        items.forEach { repository.toggleBought(it.id) }
+        val purchaseId = repository.createPurchase(
+            noteId = noteId,
+            amount = 1250.0,
+            groupName = "Продукты",
+            tags = listOf("#пятёрочка", "неделя"),
+        )
+        repository.createCorrection(purchaseId, 1180.0)
+
+        val result = uploader().uploadPending()
+        assertTrue(result is UploadResult.Uploaded)
+        val batchId = (result as UploadResult.Uploaded).batchId
+        val batchDir = File(root, "home-finance/inbox/device-test/$batchId")
+        val notesFile = File(batchDir, "notes.jsonl")
+        assertTrue(notesFile.exists())
+        val lines = notesFile.readText().trim().lines().map { JSONObject(it) }
+        assertEquals(2, lines.size)
+        val purchase = lines.first { it.getString("type") == "purchase" }
+        assertEquals(purchaseId, purchase.getString("doc_id"))
+        assertEquals("Продукты на неделю", purchase.getString("note_title"))
+        assertEquals(1250.0, purchase.getDouble("amount"), 0.001)
+        assertEquals("Продукты", purchase.getString("group"))
+        assertEquals("пятёрочка", purchase.getJSONArray("tags").getString(0))
+        assertEquals(2, purchase.getJSONArray("items").length())
+        val correction = lines.first { it.getString("type") == "correction" }
+        assertEquals(purchaseId, correction.getString("parent_id"))
+        assertEquals(1180.0, correction.getDouble("amount"), 0.001)
+        assertEquals(-70.0, correction.getDouble("delta"), 0.001)
+
+        val manifest = JSONObject(File(batchDir, "manifest.json").readText())
+        val types = manifest.getJSONArray("items")
+        val kinds = (0 until types.length()).map { types.getJSONObject(it).getString("type") }
+        assertTrue(kinds.contains("note"))
+        assertTrue(kinds.contains("expense"))
+        assertEquals(0, db.noteDao().countPendingSends())
+        assertEquals(
+            com.finance.capture.data.NoteSendEntity.STATUS_UPLOADED,
+            db.noteDao().send(purchaseId)?.uploadStatus,
+        )
+        assertEquals(batchId, db.noteDao().send(purchaseId)?.batchId)
     }
 }

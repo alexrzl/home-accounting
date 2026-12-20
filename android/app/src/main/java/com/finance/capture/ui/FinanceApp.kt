@@ -52,12 +52,14 @@ import com.finance.capture.cloud.UploadScheduler
 import com.finance.capture.cloud.UploadWorker
 import com.finance.capture.data.CaptureDatabase
 import com.finance.capture.data.ExpenseQueueRepository
+import com.finance.capture.data.NoteRepository
 import com.finance.capture.data.PurchaseHint
 import com.finance.capture.data.ReceiptRepository
 import com.finance.capture.media.ReceiptImporter
 import com.finance.capture.ui.icons.FinanceIcons
 import com.finance.capture.ui.screens.CaptureScreen
 import com.finance.capture.ui.screens.MoreScreen
+import com.finance.capture.ui.screens.NotesScreen
 import com.finance.capture.ui.screens.ReceiptDetailScreen
 import com.finance.capture.ui.screens.ReceiptsScreen
 import com.finance.capture.ui.screens.SyncScreen
@@ -73,6 +75,7 @@ import java.util.Locale
 private enum class Tab(val label: String) {
     Capture("Захват"),
     Receipts("Чеки"),
+    Notes("Заметки"),
     Sync("Синк"),
     More("Ещё"),
 }
@@ -107,6 +110,7 @@ fun FinanceRoot(database: CaptureDatabase) {
     val receiptRepository = remember(settingsEpoch) {
         ReceiptRepository(database.pendingPhotoDao())
     }
+    val noteRepository = remember(settingsEpoch) { NoteRepository(database) }
     val statusRepository = remember(settingsEpoch) {
         runCatching { StatusRepository.create(context, settings, database) }.getOrNull()
     }
@@ -116,6 +120,7 @@ fun FinanceRoot(database: CaptureDatabase) {
             settings = settings,
             expenseRepository = expenseRepository,
             receiptRepository = receiptRepository,
+            noteRepository = noteRepository,
             statusRepository = statusRepository,
             themeMode = themeMode,
             onThemeModeChange = { mode ->
@@ -132,6 +137,7 @@ private fun FinanceApp(
     settings: CloudSettings,
     expenseRepository: ExpenseQueueRepository,
     receiptRepository: ReceiptRepository,
+    noteRepository: NoteRepository,
     statusRepository: StatusRepository?,
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
@@ -147,6 +153,7 @@ private fun FinanceApp(
     var pendingPhotos by remember { mutableIntStateOf(0) }
     var totalExpenses by remember { mutableIntStateOf(0) }
     var totalPhotos by remember { mutableIntStateOf(0) }
+    var pendingNotes by remember { mutableIntStateOf(0) }
     var workState by remember { mutableStateOf<WorkInfo.State?>(null) }
     var progressDone by remember { mutableIntStateOf(-1) }
     var progressTotal by remember { mutableIntStateOf(0) }
@@ -161,6 +168,7 @@ private fun FinanceApp(
         pendingPhotos = receiptRepository.photoCount()
         totalExpenses = expenseRepository.totalCount()
         totalPhotos = receiptRepository.totalPhotoCount()
+        pendingNotes = noteRepository.pendingUploadCount()
         purchaseHints = expenseRepository.purchaseHints()
     }
 
@@ -259,7 +267,7 @@ private fun FinanceApp(
         bottomBar = {
             FinanceBottomBar(
                 current = tab,
-                badge = pendingExpenses + pendingPhotos,
+                badge = pendingExpenses + pendingPhotos + pendingNotes,
                 onSelect = { tab = it },
             )
         },
@@ -326,11 +334,22 @@ private fun FinanceApp(
                     repository = statusRepository,
                     onScan = { overlay = Overlay.Camera },
                     onOpenDetail = { overlay = Overlay.Detail(it) },
+                    noteRepository = noteRepository,
+                )
+
+                Tab.Notes -> NotesScreen(
+                    repository = noteRepository,
+                    onUploadNeeded = {
+                        UploadScheduler.schedule(context)
+                        scope.launch { refreshCounts() }
+                    },
+                    onMessage = { notify(it) },
                 )
 
                 Tab.Sync -> SyncScreen(
                     pendingExpenses = pendingExpenses,
                     pendingPhotos = pendingPhotos,
+                    pendingNotes = pendingNotes,
                     workState = workState,
                     progressDone = progressDone,
                     progressTotal = progressTotal,
@@ -439,6 +458,7 @@ private fun FinanceBottomBar(
 private fun tabIcon(tab: Tab) = when (tab) {
     Tab.Capture -> FinanceIcons.Camera
     Tab.Receipts -> FinanceIcons.Receipt
+    Tab.Notes -> FinanceIcons.Note
     Tab.Sync -> FinanceIcons.Cloud
     Tab.More -> FinanceIcons.Menu
 }

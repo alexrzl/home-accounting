@@ -26,6 +26,11 @@ object FinanceIcons {
     val Back: ImageVector by lazy { lineIcon("Back", BACK) }
     val Plus: ImageVector by lazy { lineIcon("Plus", PLUS) }
     val Close: ImageVector by lazy { lineIcon("Close", CLOSE) }
+    val Note: ImageVector by lazy { lineIcon("Note", NOTE) }
+    val Check: ImageVector by lazy { lineIcon("Check", CHECK) }
+    val Edit: ImageVector by lazy { lineIcon("Edit", EDIT) }
+    val Lock: ImageVector by lazy { lineIcon("Lock", LOCK) }
+    val Info: ImageVector by lazy { lineIcon("Info", INFO) }
 
     private fun lineIcon(name: String, pathData: String): ImageVector =
         ImageVector.Builder(
@@ -77,4 +82,21 @@ object FinanceIcons {
     private const val PLUS = "M12 5.2v13.6 M5.2 12h13.6"
 
     private const val CLOSE = "M6.2 6.2l11.6 11.6 M17.8 6.2 6.2 17.8"
+
+    private const val NOTE =
+        "M8.6 4.5h6.8a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H8.6a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3Z " +
+            "M8.3 9l1.1 1.1 2-2 M13.8 9.2h2.1 M8.3 13.5l1.1 1.1 2-2 M13.8 13.7h2.1"
+
+    private const val CHECK = "M5.2 12.4l4.1 4.1 9.4-9.4"
+
+    private const val EDIT =
+        "M4.5 19.4l4.1-.9L19.2 7.9a2 2 0 0 0 0-2.8l-.3-.3a2 2 0 0 0-2.8 0L5.5 15.4l-1 4Z " +
+            "M14 6.8l3.2 3.2"
+
+    private const val LOCK =
+        "M7.5 10.2h9a2 2 0 0 1 2 2v6.2a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-6.2a2 2 0 0 1 2-2Z " +
+            "M8.6 10.2V7.7a3.4 3.4 0 0 1 6.8 0v2.5"
+
+    private const val INFO =
+        "M12 20.6a8.6 8.6 0 1 0 0-17.2 8.6 8.6 0 0 0 0 17.2Z M12 10.6v5.2 M12 7.5v.01"
 }
