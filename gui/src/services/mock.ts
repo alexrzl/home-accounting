@@ -55,7 +55,7 @@ import { roundAmount, roundRate } from '../utils/money'
 const DB_KEY = 'finance.mock.db'
 const CONFIG_KEY = 'finance.config'
 // Р В РІР‚в„ўР В Р’ВµР РЋР вЂљР РЋР С“Р В РЎвЂР РЋР РЏ Р В РўвЂР В Р’ВµР В РЎВР В РЎвЂў-Р РЋР С“Р В Р’В±Р В РЎвЂўР РЋР вЂљР В РЎвЂќР В РЎвЂ: update_check Р В Р вЂ  Р В Р’В±Р РЋР вЂљР В Р’В°Р РЋРЎвЂњР В Р’В·Р В Р’ВµР РЋР вЂљР В Р’Вµ Р В Р вЂ Р РЋР С“Р В Р’ВµР В РЎвЂ“Р В РўвЂР В Р’В° Р вЂ™Р’В«Р В РЎвЂўР В Р’В±Р В Р вЂ¦Р В РЎвЂўР В Р вЂ Р В Р’В»Р В Р’ВµР В Р вЂ¦Р В РЎвЂР В РІвЂћвЂ“ Р В Р вЂ¦Р В Р’ВµР РЋРІР‚С™Р вЂ™Р’В».
-const DEMO_VERSION = '0.11.1'
+const DEMO_VERSION = '0.11.2'
 
 interface MockDb {
   accounts: AccountDto[]
