@@ -1,0 +1,909 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finance — Android: Заметки и корректировки (на согласование)</title>
+<style>
+:root{
+  --ff: Inter, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --bg:#F6F4FB; --surface:#FFFFFF; --surface-2:#F1EEF9; --surface-3:#E9E4F7;
+  --border:#E7E2F3; --border-strong:#D6CFEA;
+  --text:#171326; --text-2:#5B5570; --text-3:#8A83A3;
+  --primary:#5B3DF5; --primary-press:#4A2EDB; --primary-soft:#EDE8FF;
+  --grad:linear-gradient(135deg,#6D4BFF 0%,#4B2FDB 100%);
+  --ok:#0E7C3E; --ok-soft:#E7F6EC; --ok-dot:#12A150;
+  --warn:#8A5A08; --warn-soft:#FDF1DC; --warn-dot:#F59E0B;
+  --bad:#C2261A; --bad-soft:#FDECEA; --bad-dot:#E5484D;
+  --info:#1F5FD0; --info-soft:#E8F0FE; --info-dot:#2E6BE6;
+  --r-card:24px; --r-btn:18px;
+  --shadow-card:0 1px 2px rgba(23,19,38,.04), 0 12px 26px -16px rgba(43,24,110,.28);
+  --shadow-cta:0 12px 24px -10px rgba(91,61,245,.55);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  font-family:var(--ff); color:var(--text); padding:46px 44px 90px;
+  background:
+    radial-gradient(760px 440px at 6% -8%, #EDE6FF 0%, rgba(237,230,255,0) 70%),
+    radial-gradient(700px 440px at 98% 2%, #E7F0FF 0%, rgba(231,240,255,0) 72%),
+    #F5F2FB;
+  -webkit-font-smoothing:antialiased;
+}
+.sprite{position:absolute;width:0;height:0;overflow:hidden}
+.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;color:var(--text-3)}
+
+/* ---------- board chrome ---------- */
+.board-head{max-width:1320px;margin:0 0 30px}
+.eyebrow{font-size:11.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--text-3)}
+.board-head h1{font-size:38px;line-height:1.12;letter-spacing:-.028em;margin:12px 0 12px;font-weight:800}
+.lead{font-size:15px;line-height:1.6;color:var(--text-2);max-width:960px;margin:0}
+.pills{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.pill{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 12px;border-radius:999px;background:#fff;border:1px solid var(--border);font-size:12px;font-weight:600;color:var(--text-2)}
+.pill b{color:var(--text);font-weight:700}
+.pill .dt{width:7px;height:7px;border-radius:50%}
+.toc{display:flex;flex-wrap:wrap;gap:7px;margin:28px 0 44px;max-width:1320px}
+.toc a{text-decoration:none;display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 13px;border-radius:12px;background:#fff;border:1px solid var(--border);font-size:12.5px;font-weight:650;color:var(--text-2)}
+.toc a b{display:grid;place-items:center;width:22px;height:22px;border-radius:7px;background:var(--primary-soft);color:var(--primary);font-size:11px;font-weight:800}
+.sec{margin:0 0 70px;max-width:1320px}
+.sec-head{display:flex;align-items:flex-start;gap:14px;margin:0 0 22px;max-width:980px}
+.sec-num{flex:0 0 auto;font-size:12px;font-weight:800;letter-spacing:.02em;background:var(--primary-soft);color:var(--primary);border-radius:10px;padding:7px 10px;margin-top:1px}
+.sec-head h2{font-size:21px;letter-spacing:-.02em;margin:0;font-weight:760}
+.sec-head p{font-size:13px;line-height:1.55;color:var(--text-2);margin:5px 0 0}
+.row{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}
+.frame{width:390px;flex:0 0 auto;margin:0}
+.frame-label{display:flex;align-items:baseline;gap:8px;margin:0 6px 10px;font-size:12.5px;color:var(--text-2);line-height:1.4}
+.frame-label b{font-size:13.5px;color:var(--text);font-weight:700}
+.frame-label .n{font-size:11px;font-weight:800;color:var(--primary);background:var(--primary-soft);border-radius:7px;padding:3px 6px}
+.frame-label span:last-child{color:var(--text-3)}
+.frame-note{font-size:12px;line-height:1.55;color:var(--text-3);margin:11px 6px 0;min-height:54px}
+.frame-note b{color:var(--text-2);font-weight:650}
+
+/* ---------- device ---------- */
+.phone{
+  position:relative;width:390px;height:844px;flex:0 0 auto;display:flex;flex-direction:column;
+  border-radius:44px;background:var(--bg);border:1px solid rgba(23,19,38,.08);
+  box-shadow:0 34px 70px -34px rgba(36,20,96,.42), 0 8px 18px -14px rgba(36,20,96,.22);
+  overflow:hidden;color:var(--text);--seg-on:var(--surface);
+}
+.phone.dark{
+  --bg:#121018; --surface:#1B1725; --surface-2:#241F31; --surface-3:#2C2639;
+  --border:#2E2740; --border-strong:#3A3350;
+  --text:#F4F2FA; --text-2:#B6AFC9; --text-3:#877F9C;
+  --primary:#9B84FF; --primary-press:#7F63F0; --primary-soft:#2A2350;
+  --grad:linear-gradient(135deg,#8B72FF 0%,#6A4BE8 100%);
+  --ok:#5FD08A; --ok-soft:#123A24; --warn:#F3B45C; --warn-soft:#3A2A10;
+  --bad:#FF8A80; --bad-soft:#3A1512; --info:#8DB4FF; --info-soft:#16233F;
+  --shadow-card:0 1px 2px rgba(0,0,0,.45), 0 14px 30px -16px rgba(0,0,0,.7);
+  --shadow-cta:0 12px 26px -12px rgba(0,0,0,.65);
+  box-shadow:0 34px 70px -30px rgba(0,0,0,.75), 0 8px 18px -14px rgba(0,0,0,.6);
+  border-color:rgba(255,255,255,.07);--seg-on:var(--surface-3);
+}
+.statusbar{height:44px;flex:0 0 44px;display:flex;align-items:center;justify-content:space-between;padding:0 26px 0 28px;font-size:12px;font-weight:650;letter-spacing:.01em}
+.sbicons{display:flex;align-items:center;gap:6px;opacity:.95}
+.sbi{width:17px;height:11px;display:block}
+.batt{position:relative;width:21px;height:11px;border:1.4px solid currentColor;border-radius:3.2px;display:inline-block}
+.batt::after{content:"";position:absolute;right:-3.2px;top:3px;width:2px;height:5px;border-radius:0 1px 1px 0;background:currentColor;opacity:.7}
+.batt i{position:absolute;left:1.5px;top:1.5px;bottom:1.5px;width:72%;background:currentColor;border-radius:1.6px}
+.scr{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:12px;padding:6px 20px 0;overflow:hidden}
+
+.i24{width:24px;height:24px;flex:0 0 auto;display:block}
+.i20{width:20px;height:20px;flex:0 0 auto;display:block}
+.i18{width:18px;height:18px;flex:0 0 auto;display:block}
+.i16{width:16px;height:16px;flex:0 0 auto;display:block}
+.i14{width:14px;height:14px;flex:0 0 auto;display:block}
+
+/* ---------- app bar / atoms ---------- */
+.appbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:4px;min-height:36px}
+.appbar .left{display:flex;align-items:center;gap:2px;min-width:0}
+.appbar h3{font-size:23px;line-height:1.1;font-weight:800;letter-spacing:-.025em;margin:0}
+.acts{display:flex;align-items:center;gap:0;margin-right:-8px}
+.iconbtn{width:40px;height:40px;border:0;background:transparent;color:var(--text-2);display:grid;place-items:center;border-radius:12px;padding:0;flex:0 0 auto}
+.textbtn{border:0;background:transparent;color:var(--primary);font:inherit;font-size:13px;font-weight:700;padding:8px 4px}
+.chev{color:var(--text-3)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;font-size:11.5px;font-weight:650;white-space:nowrap}
+.chip .dt{width:6px;height:6px;border-radius:50%;background:currentColor;flex:0 0 auto}
+.chip-ok{background:var(--ok-soft);color:var(--ok)}
+.chip-warn{background:var(--warn-soft);color:var(--warn)}
+.chip-info{background:var(--info-soft);color:var(--info)}
+.chip-mut{background:var(--surface-2);color:var(--text-2)}
+.badge{display:inline-flex;align-items:center;gap:5px;height:21px;padding:0 8px;border-radius:999px;font-size:10.5px;font-weight:700;white-space:nowrap;letter-spacing:.01em}
+.badge .dt{width:5px;height:5px;border-radius:50%;background:currentColor;flex:0 0 auto}
+.badge.ok{background:var(--ok-soft);color:var(--ok)}
+.badge.warn{background:var(--warn-soft);color:var(--warn)}
+.badge.info{background:var(--info-soft);color:var(--info)}
+.badge.mut{background:var(--surface-2);color:var(--text-2)}
+.btn{height:54px;width:100%;border:0;border-radius:var(--r-btn);display:inline-flex;align-items:center;justify-content:center;gap:9px;font-family:var(--ff);font-size:15.5px;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+.btn-primary{background:var(--grad);color:#fff;box-shadow:var(--shadow-cta)}
+.btn-soft{background:var(--primary-soft);color:var(--primary)}
+.btn-ghost{background:transparent;color:var(--text-2);border:1px solid var(--border-strong)}
+.btn-sm{height:42px;font-size:13.5px;border-radius:14px}
+.btn[disabled]{opacity:1}
+
+/* ---------- notes list ---------- */
+.chips{display:flex;gap:7px;flex-wrap:wrap;margin-top:1px}
+.chipf{height:30px;padding:0 11px;border-radius:999px;background:var(--surface);border:1px solid var(--border);display:inline-flex;align-items:center;font-size:11.5px;font-weight:650;color:var(--text-2);white-space:nowrap}
+.chipf.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+.notes-stack{display:flex;flex-direction:column;gap:11px;margin-top:1px}
+.note-card{background:var(--surface);border:1px solid var(--border);border-radius:24px;box-shadow:var(--shadow-card);padding:15px 16px;display:flex;flex-direction:column;gap:8px}
+.note-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.note-name{font-size:16px;font-weight:750;letter-spacing:-.015em;line-height:1.25}
+.note-meta{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:550;color:var(--text-2);flex-wrap:wrap}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--border-strong);display:inline-block;flex:0 0 auto}
+.dot.ok{background:var(--ok-dot)}
+.dot.pr{background:var(--primary)}
+.tagrow{display:flex;flex-wrap:wrap;gap:5px;margin-top:1px}
+.tag{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 8px;border-radius:999px;font-size:10.5px;font-weight:650;white-space:nowrap}
+.tag.group{background:var(--primary-soft);color:var(--primary)}
+.tag.hash{background:var(--surface-2);color:var(--text-2)}
+.tag.ok{background:var(--ok-soft);color:var(--ok)}
+.tag.info{background:var(--info-soft);color:var(--info)}
+.note-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:1px}
+.note-sent{font-size:12px;font-weight:600;color:var(--text-2)}
+.note-sent b{font-size:13px;color:var(--text);font-weight:750;font-variant-numeric:tabular-nums}
+.note-date{font-size:11px;color:var(--text-3);font-weight:600;white-space:nowrap}
+.hintcard{display:flex;gap:9px;padding:12px 13px;border-radius:17px;background:var(--surface-2);font-size:11px;line-height:1.45;color:var(--text-2);font-weight:550;margin-top:1px}
+.hintcard .i20{color:var(--primary);margin-top:1px}
+.hintcard b{color:var(--text);font-weight:700}
+.fab{position:absolute;right:18px;bottom:96px;width:58px;height:58px;border-radius:50%;background:var(--grad);color:#fff;display:grid;place-items:center;box-shadow:0 14px 26px -8px rgba(91,61,245,.62);z-index:5}
+.fab .i24{width:26px;height:26px}
+.nav{height:84px;flex:0 0 84px;display:flex;justify-content:space-around;align-items:flex-start;padding:9px 6px 0;background:var(--surface);border-top:1px solid var(--border)}
+.nav-item{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:2px;font-size:10.5px;font-weight:650;color:var(--text-3);white-space:nowrap}
+.nav-item.on{color:var(--primary)}
+.nav-ico{position:relative;display:grid;place-items:center}
+
+/* ---------- editor ---------- */
+.title-input{font-size:25px;line-height:1.15;font-weight:800;letter-spacing:-.025em;margin-top:4px;display:flex;align-items:center;gap:2px}
+.caret{display:inline-block;width:2px;height:25px;border-radius:1px;background:var(--primary);transform:translateY(2px)}
+.note-sub{margin:0;font-size:11.5px;font-weight:550;color:var(--text-3);line-height:1.45}
+.sect-label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10.5px;font-weight:750;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3);margin:0 4px 7px}
+.sect-label span{font-size:10px;letter-spacing:.01em;text-transform:none;font-weight:650;color:var(--text-3)}
+.item-card{background:var(--surface);border:1px solid var(--border);border-radius:20px;overflow:hidden;box-shadow:var(--shadow-card)}
+.item{display:flex;align-items:center;gap:11px;padding:10px 13px;border-bottom:1px solid var(--border);font-size:14px;font-weight:600;letter-spacing:-.01em;min-height:42px}
+.item:last-child{border-bottom:0}
+.cb{width:22px;height:22px;border-radius:8px;border:1.6px solid var(--border-strong);display:grid;place-items:center;flex:0 0 auto;background:var(--surface);color:#fff}
+.cb svg{display:none;width:15px;height:15px}
+.cb.on{background:var(--primary);border-color:var(--primary)}
+.cb.on svg{display:block}
+.item-name{flex:1 1 auto;min-width:0}
+.add-row{display:flex;align-items:center;gap:10px;padding:2px 4px;color:var(--primary);font-size:13px;font-weight:650}
+.plus-dot{width:28px;height:28px;border-radius:10px;background:var(--primary-soft);display:grid;place-items:center;color:var(--primary)}
+.bottom-cta{margin-top:auto;padding:10px 0 24px;display:flex;flex-direction:column;gap:9px}
+.cta-hint{margin:0;text-align:center;font-size:11px;line-height:1.45;color:var(--text-3);font-weight:550}
+
+/* ---------- note detail ---------- */
+.detail-title{margin-top:0}
+.detail-title h2{font-size:22px;line-height:1.13;font-weight:800;letter-spacing:-.025em;margin:0 0 4px}
+.summary-strip{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:16px;background:var(--surface-2)}
+.summary-strip b{display:block;font-size:12px;font-weight:750;color:var(--text)}
+.summary-strip span.small{display:block;font-size:10.5px;color:var(--text-3);font-weight:550;margin-top:2px}
+.sent-card{background:var(--surface);border:1px solid var(--border);border-radius:22px;box-shadow:var(--shadow-card);padding:14px 14px 15px;display:flex;flex-direction:column;gap:8px}
+.sent-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sent-time{font-size:11px;color:var(--text-3);font-weight:600}
+.amount-row{display:flex;align-items:baseline;flex-wrap:wrap;gap:7px}
+.amount-main{font-size:28px;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1.05}
+.amount-old{font-size:12px;color:var(--text-3);text-decoration:line-through;font-variant-numeric:tabular-nums}
+.amount-delta{font-size:11px;font-weight:750;color:var(--warn);background:var(--warn-soft);border-radius:999px;padding:3px 8px;font-variant-numeric:tabular-nums}
+.amount-delta.info{background:var(--info-soft);color:var(--info)}
+.sent-items{border-top:1px solid var(--border);padding-top:3px;margin-top:1px}
+.sent-item{display:flex;align-items:center;gap:10px;padding:6px 0;font-size:13px;font-weight:600;color:var(--text-2)}
+.lock-ico{width:20px;height:20px;border-radius:50%;background:var(--ok-soft);color:var(--ok);display:grid;place-items:center;flex:0 0 auto}
+.lock-ico svg{width:13px;height:13px}
+.lock-ico.info{background:var(--info-soft);color:var(--info)}
+.corr-history{display:flex;align-items:center;gap:7px;padding:8px 10px;border-radius:12px;background:var(--surface-2);font-size:10.5px;line-height:1.35;color:var(--text-2);font-weight:600}
+.corr-history b{color:var(--text);font-weight:750}
+.muted-item{opacity:.72}
+
+/* ---------- sheets ---------- */
+.overlay{position:absolute;inset:0;z-index:20;background:rgba(15,10,30,.47);display:flex;flex-direction:column;justify-content:flex-end}
+.phone.dark .overlay{background:rgba(0,0,0,.58)}
+.sheet{background:var(--surface);border-radius:28px 28px 0 0;padding:8px 20px 22px;box-shadow:0 -24px 50px rgba(20,10,50,.25);display:flex;flex-direction:column;gap:11px}
+.sheet-handle{width:38px;height:4px;border-radius:999px;background:var(--border-strong);margin:0 auto 1px;flex:0 0 auto}
+.sheet-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.sheet h4{font-size:20px;font-weight:800;letter-spacing:-.022em;margin:0;line-height:1.15}
+.sheet-sub{font-size:11.5px;line-height:1.45;color:var(--text-3);margin:4px 0 0;font-weight:550}
+.sheet-close{width:32px;height:32px;border:0;background:var(--surface-2);border-radius:50%;color:var(--text-2);display:grid;place-items:center;padding:0;flex:0 0 auto}
+.sheet-close svg{width:16px;height:16px}
+.sheet-label{font-size:10.5px;font-weight:750;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3);margin:0 0 -3px}
+.sheet-help{margin:-5px 0 0;font-size:10.5px;line-height:1.4;color:var(--text-3);font-weight:550}
+.picks{display:flex;flex-wrap:wrap;gap:7px}
+.pick{display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 11px;border-radius:999px;border:1px solid var(--border-strong);background:var(--surface);font-size:12px;font-weight:650;color:var(--text-2);white-space:nowrap}
+.pick svg{width:13px;height:13px;display:none}
+.pick.on{background:var(--primary);border-color:var(--primary);color:#fff}
+.pick.on svg{display:block}
+.pick.add{border-style:dashed;color:var(--primary);border-color:var(--border-strong)}
+.pillcount{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 10px;border-radius:999px;background:var(--surface-2);font-size:11px;font-weight:650;color:var(--text-2);white-space:nowrap}
+.amount-input{display:flex;align-items:baseline;gap:8px;font-size:41px;font-weight:800;letter-spacing:-.035em;font-variant-numeric:tabular-nums;line-height:1;margin-top:0}
+.amount-input .caret{height:35px;width:2px;transform:translateY(3px)}
+.amount-input small{font-size:22px;font-weight:750;letter-spacing:-.02em;color:var(--text-2)}
+.old-amount{font-size:11.5px;color:var(--text-3);font-weight:600;margin:0}
+.old-amount s{font-variant-numeric:tabular-nums}
+.delta-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;font-weight:650;color:var(--text-2);margin:0}
+.delta-line .amount-delta{font-size:11px}
+.callout{display:flex;gap:9px;padding:10px 12px;border-radius:14px;background:var(--primary-soft);color:var(--primary);font-size:11.5px;line-height:1.45;font-weight:600}
+.callout .i20{margin-top:1px}
+.callout.warn{background:var(--warn-soft);color:var(--warn)}
+.callout.ok{background:var(--ok-soft);color:var(--ok)}
+.btn-row{display:flex;gap:8px;align-items:stretch}
+.btn-row .btn{min-width:0}
+.btn-row .btn-ghost{flex:0 0 auto;padding:0 19px;width:auto}
+.btn-row .btn-primary{flex:1 1 auto;width:auto}
+.sheet-actions{display:flex;flex-direction:column;gap:8px;padding-top:2px}
+
+/* ---------- receipts ---------- */
+.doc-list{display:flex;flex-direction:column;gap:10px}
+.doc{display:flex;align-items:center;gap:11px;padding:12px 12px;border-radius:20px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow-card)}
+.doc-ico{width:44px;height:50px;flex:0 0 auto;border-radius:12px;display:grid;place-items:center}
+.doc-ico.a{background:var(--primary-soft);color:var(--primary)}
+.doc-ico.b{background:var(--warn-soft);color:var(--warn)}
+.doc-ico.c{background:var(--ok-soft);color:var(--ok)}
+.doc-main{flex:1 1 auto;min-width:0}
+.doc-title{font-size:13.5px;font-weight:700;letter-spacing:-.01em;line-height:1.25}
+.doc-meta{font-size:10.5px;line-height:1.4;color:var(--text-3);font-weight:550;margin-top:2px}
+.doc-right{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.doc-amt{font-size:14px;font-weight:750;font-variant-numeric:tabular-nums;letter-spacing:-.01em;white-space:nowrap}
+.doc-amt.minus{color:var(--warn)}
+.doc-section{margin-top:2px}
+.net-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 13px;border-radius:15px;background:var(--surface-2);font-size:11.5px;font-weight:600;color:var(--text-2)}
+.net-row b{color:var(--text);font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}
+.doc + .doc.corr{margin-top:-2px}
+
+/* ---------- rules / questions ---------- */
+.info-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;max-width:1320px}
+.rule{background:#fff;border:1px solid var(--border);border-radius:22px;padding:18px 18px 17px;box-shadow:var(--shadow-card)}
+.rule .n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:9px;background:var(--primary-soft);color:var(--primary);font-size:11px;font-weight:800;margin-bottom:11px}
+.rule h3{font-size:15px;line-height:1.25;font-weight:750;letter-spacing:-.015em;margin:0 0 6px}
+.rule p{margin:0;font-size:12.5px;line-height:1.6;color:var(--text-2)}
+.rule p + p{margin-top:7px}
+.rule code,.q code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;background:var(--surface-2);border-radius:5px;padding:1px 5px;color:var(--text-2)}
+.q-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;max-width:1320px}
+.q{background:#fff;border:1px solid var(--border);border-radius:22px;padding:17px 18px 16px;box-shadow:var(--shadow-card)}
+.q-head{display:flex;gap:10px;align-items:flex-start;margin-bottom:7px}
+.q-num{flex:0 0 auto;display:grid;place-items:center;width:25px;height:25px;border-radius:8px;background:var(--text);color:var(--bg);font-size:11px;font-weight:800}
+.q h3{font-size:14.5px;line-height:1.3;font-weight:750;letter-spacing:-.015em;margin:1px 0 0}
+.q p{margin:0;font-size:12.5px;line-height:1.6;color:var(--text-2)}
+.q .rec{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:999px;background:var(--ok-soft);color:var(--ok);font-size:10.5px;font-weight:700;margin:9px 6px 0 0;white-space:nowrap}
+.q .rec.alt{background:var(--warn-soft);color:var(--warn)}
+.spec{background:#fff;border:1px dashed var(--border-strong);border-radius:22px;padding:18px 20px;margin-top:26px;max-width:1320px}
+.spec h3{font-size:14.5px;font-weight:750;letter-spacing:-.015em;margin:0 0 10px}
+.spec-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.spec-block{border-radius:14px;background:var(--surface-2);padding:12px 13px;font-size:11.5px;line-height:1.55;color:var(--text-2)}
+.spec-block b{display:block;font-size:11.5px;color:var(--text);margin-bottom:2px}
+.spec-block code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10.5px;color:var(--text)}
+
+/* ---------- view filter ---------- */
+body[data-view="list"] .sec:not([data-sec="list"]),
+body[data-view="mark"] .sec:not([data-sec="mark"]),
+body[data-view="sent"] .sec:not([data-sec="sent"]),
+body[data-view="receipts"] .sec:not([data-sec="receipts"]),
+body[data-view="rules"] .sec:not([data-sec="rules"]){display:none}
+body[data-view="list"] .toc,body[data-view="mark"] .toc,body[data-view="sent"] .toc,
+body[data-view="receipts"] .toc,body[data-view="rules"] .toc{display:none}
+body[data-view="mark"] .sec[data-sec="mark"],body[data-view="sent"] .sec[data-sec="sent"]{max-width:1226px}
+body[data-view="list"] .sec[data-sec="list"]{max-width:808px}
+</style>
+</head>
+<body data-view="all">
+
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><defs>
+  <symbol id="fi-camera" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 8.2h1.9l1.5-2.1h7.9l1.6 2.1h1.9a1.6 1.6 0 0 1 1.6 1.6v8.3a1.6 1.6 0 0 1-1.6 1.6H4.6A1.6 1.6 0 0 1 3 18.1V9.8a1.6 1.6 0 0 1 1.6-1.6Z"/><circle cx="12" cy="13.6" r="3.3"/></symbol>
+  <symbol id="fi-receipt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5.4A2.4 2.4 0 0 1 8.4 3h7.2A2.4 2.4 0 0 1 18 5.4v14.1l-2 1.5-2-1.5-2 1.5-2-1.5-2 1.5Z"/><path d="M9.1 7.9h5.8"/><path d="M9.1 11.5h3.8"/></symbol>
+  <symbol id="fi-note" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4.6" y="3.8" width="14.8" height="16.4" rx="3"/><path d="M8.3 8.6l1.1 1.1 2-2"/><path d="M13.8 8.8h2.1"/><path d="M8.3 13.5l1.1 1.1 2-2"/><path d="M13.8 13.7h2.1"/></symbol>
+  <symbol id="fi-cloud" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17.3 19H7.6a6.6 6.6 0 1 1 1.1-13.1 5.9 5.9 0 0 1 10.9 3.2 4.4 4.4 0 0 1-2.3 9.9Z"/></symbol>
+  <symbol id="fi-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.6h16"/><path d="M4 12h16"/><path d="M4 17.4h16"/></symbol>
+  <symbol id="fi-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.9" cy="10.9" r="6.3"/><path d="M15.6 15.6l4.6 4.6"/></symbol>
+  <symbol id="fi-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.8 8.3 12l6.2 6.2"/></symbol>
+  <symbol id="fi-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5.8 15.7 12l-6.2 6.2"/></symbol>
+  <symbol id="fi-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5.2v13.6"/><path d="M5.2 12h13.6"/></symbol>
+  <symbol id="fi-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6.2 6.2l11.6 11.6"/><path d="M17.8 6.2 6.2 17.8"/></symbol>
+  <symbol id="fi-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5.2 12.4l4.1 4.1 9.4-9.4"/></symbol>
+  <symbol id="fi-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M12 10.6v5.2"/><circle cx="12" cy="7.5" r=".8" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="fi-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 19.4l4.1-.9L19.2 7.9a2 2 0 0 0 0-2.8l-.3-.3a2 2 0 0 0-2.8 0L5.5 15.4l-1 4Z"/><path d="M14 6.8l3.2 3.2"/></symbol>
+  <symbol id="fi-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="10.2" width="13" height="9.6" rx="2.4"/><path d="M8.6 10.2V7.7a3.4 3.4 0 0 1 6.8 0v2.5"/></symbol>
+  <symbol id="fi-more" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5.5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="18.5" r="1.5"/></symbol>
+  <symbol id="fi-sync" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 12a8.6 8.6 0 1 1-2.5-6.1"/><path d="M20.8 3.6v5.1h-5.1"/></symbol>
+</defs></svg>
+
+<header class="board-head">
+  <div class="eyebrow">Finance · Android · макеты на согласование · 20.12.2026</div>
+  <h1>Заметки: отметить купленное, сгруппировать и отправить сумму</h1>
+  <p class="lead">Черновик <b>до реализации</b>: код приложения не менялся. Макеты в 390×844 dp, данные демонстрационные. Главная идея: <b>отметка «куплено»</b> собирает пункты будущей покупки; у отправки есть одна группа, любые теги и введённая вручную сумма. После отправки состав фиксируется, а изменить можно только сумму — отдельным чеком-корректировкой.</p>
+  <div class="pills">
+    <span class="pill"><i class="dt" style="background:#8A83A3"></i>Черновик 1 · на согласование</span>
+    <span class="pill">10 экранов</span>
+    <span class="pill">светлая + тёмная тема</span>
+    <span class="pill">без кода приложения</span>
+  </div>
+</header>
+
+<nav class="toc" aria-label="Разделы макета">
+  <a href="#list"><b>01</b>Список и новая заметка</a>
+  <a href="#mark"><b>02</b>Отмечаем, группируем, отправляем</a>
+  <a href="#sent"><b>03</b>После отправки и корректировка</a>
+  <a href="#receipts"><b>04</b>Чеки и тёмная тема</a>
+  <a href="#rules"><b>05</b>Правила и вопросы</a>
+</nav>
+
+<!-- ============================================================ 01 -->
+<section class="sec" id="list" data-sec="list">
+  <div class="sec-head">
+    <span class="sec-num">01</span>
+    <div>
+      <h2>Список заметок и новая заметка</h2>
+      <p>«Заметки» — пятая вкладка нижней навигации (рекомендация). В карточке видно, сколько пунктов уже отправлено или отмечено, группа, теги и деньги. FAB «+» создаёт новую заметку; её можно дополнить позже.</p>
+    </div>
+  </div>
+  <div class="row">
+
+    <figure class="frame">
+      <figcaption class="frame-label"><span class="n">01</span><b>Заметки</b><span>список</span></figcaption>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6 6 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr">
+          <div class="appbar">
+            <div class="left"><h3>Заметки</h3></div>
+            <div class="acts"><button class="iconbtn" aria-label="Поиск"><svg class="i24"><use href="#fi-search"/></svg></button></div>
+          </div>
+          <div class="chips">
+            <span class="chipf on">Все 3</span>
+            <span class="chipf">Активные 2</span>
+            <span class="chipf">Отправленные 1</span>
+          </div>
+          <div class="notes-stack">
+            <div class="note-card">
+              <div class="note-top"><div class="note-name">Продукты на неделю</div><svg class="i18 chev"><use href="#fi-chev"/></svg></div>
+              <div class="note-meta"><span>Отправлено 3 из 7</span><i class="dot ok"></i><span>осталось 4</span></div>
+              <div class="tagrow"><span class="tag group">Продукты</span><span class="tag hash">#пятёрочка</span><span class="tag hash">#неделя</span></div>
+              <div class="note-foot"><span class="note-sent"><b>1 180 ₽</b> · скорректировано</span><span class="note-date">20 дек</span></div>
+            </div>
+            <div class="note-card">
+              <div class="note-top"><div class="note-name">Дача</div><svg class="i18 chev"><use href="#fi-chev"/></svg></div>
+              <div class="note-meta"><span>Куплено 2 из 5</span><i class="dot pr"></i><span>ждёт отправки</span></div>
+              <div class="note-foot"><span class="note-sent">Без группы</span><span class="note-date">18 дек</span></div>
+            </div>
+            <div class="note-card">
+              <div class="note-top"><div class="note-name">Подарки</div><svg class="i18 chev"><use href="#fi-chev"/></svg></div>
+              <div class="note-meta"><span>Отправлено 2 из 2</span><i class="dot ok"></i><span>всё отправлено</span></div>
+              <div class="tagrow"><span class="tag group">Подарки</span><span class="tag hash">#новый год</span><span class="tag hash">#семья</span></div>
+              <div class="note-foot"><span class="note-sent"><b>1 800 ₽</b> · отправлено</span><span class="note-date">17 дек</span></div>
+            </div>
+          </div>
+          <div class="hintcard">
+            <svg class="i20"><use href="#fi-info"/></svg>
+            <span><b>Как отправить:</b> отметьте купленное в заметке → выберите группу или теги → укажите сумму. Отправленное больше не отмечается, можно только скорректировать сумму.</span>
+          </div>
+        </div>
+        <div class="fab" aria-label="Новая заметка"><svg class="i24"><use href="#fi-plus"/></svg></div>
+        <div class="nav">
+          <div class="nav-item"><svg class="i24"><use href="#fi-camera"/></svg><span>Захват</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-receipt"/></svg><span>Чеки</span></div>
+          <div class="nav-item on"><svg class="i24"><use href="#fi-note"/></svg><span>Заметки</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-cloud"/></svg><span>Синк</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-menu"/></svg><span>Ещё</span></div>
+        </div>
+      </div>
+      <figcaption class="frame-note">Рекомендация: <b>пятая вкладка</b> «Заметки» между «Чеки» и «Синк». Фильтры — «Все / Активные / Отправленные». Группа — цветная метка, теги — серые; в карточке сразу видно сумму и статус.</figcaption>
+    </figure>
+
+    <figure class="frame">
+      <figcaption class="frame-label"><span class="n">02</span><b>Новая заметка</b><span>редактор</span></figcaption>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6 6 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr">
+          <div class="appbar">
+            <div class="left"><button class="iconbtn" aria-label="Назад"><svg class="i24"><use href="#fi-back"/></svg></button><h3>Новая заметка</h3></div>
+          </div>
+          <div>
+            <div class="title-input">Хозяйственный магазин<span class="caret"></span></div>
+            <p class="note-sub">20 декабря 2026</p>
+          </div>
+          <div>
+            <div class="sect-label">Пункты <span>4</span></div>
+            <div class="item-card">
+              <div class="item"><span class="cb"></span><span class="item-name">Батарейки AA</span></div>
+              <div class="item"><span class="cb"></span><span class="item-name">Скотч</span></div>
+              <div class="item"><span class="cb"></span><span class="item-name">Мусорные пакеты 30 л</span></div>
+              <div class="item"><span class="cb"></span><span class="item-name">Хозяйственное мыло</span></div>
+            </div>
+            <div class="add-row"><span class="plus-dot"><svg class="i16"><use href="#fi-plus"/></svg></span><span>Добавить пункт</span></div>
+          </div>
+          <div class="bottom-cta">
+            <p class="cta-hint">Название и пункты можно менять, пока ничего не отправлено.<br>Отметить купленное можно прямо в списке.</p>
+            <button class="btn btn-primary">Сохранить</button>
+          </div>
+        </div>
+      </div>
+      <figcaption class="frame-note">FAB «+» открывает редактор. У заметки есть название и простые пункты без цен. Отметка «куплено» — галочка слева. Кнопка «Добавить пункт» добавляет строку в список.</figcaption>
+    </figure>
+
+  </div>
+</section>
+
+<!-- ============================================================ 02 -->
+<section class="sec" id="mark" data-sec="mark">
+  <div class="sec-head">
+    <span class="sec-num">02</span>
+    <div>
+      <h2>Отмечаем купленное, группируем и указываем сумму</h2>
+      <p>Проверенные пункты собираются внизу экрана заметки. Кнопка «Отправить покупку» открывает два шага: <b>группа и теги</b> → <b>сумма</b>. Сумма вводится вручную; после подтверждения отмеченные пункты становятся «Отправлено».</p>
+    </div>
+  </div>
+  <div class="row">
+
+    <!-- 03: detail with marked items -->
+    <figure class="frame">
+      <figcaption class="frame-label"><span class="n">03</span><b>Заметка</b><span>3 пункта отмечены</span></figcaption>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6 6 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr">
+          <div class="appbar">
+            <div class="left"><button class="iconbtn" aria-label="Назад"><svg class="i24"><use href="#fi-back"/></svg></button><h3>Заметка</h3></div>
+            <div class="acts"><button class="iconbtn" aria-label="Ещё"><svg class="i24"><use href="#fi-more"/></svg></button></div>
+          </div>
+          <div class="detail-title">
+            <h2>Продукты на неделю</h2>
+            <p class="note-sub">20 декабря · 7 пунктов</p>
+          </div>
+          <div class="summary-strip">
+            <div><b>Куплено 3 из 7</b><span class="small">Отмечено для отправки</span></div>
+            <span class="chip chip-ok"><i class="dt"></i>3 к отправке</span>
+          </div>
+          <div>
+            <div class="sect-label">Купить <span>4</span></div>
+            <div class="item-card">
+              <div class="item"><span class="cb"></span><span class="item-name">Сметана 20%</span></div>
+              <div class="item"><span class="cb"></span><span class="item-name">Куриная грудка</span></div>
+              <div class="item"><span class="cb"></span><span class="item-name">Сыр «Гауда»</span></div>
+              <div class="item"><span class="cb"></span><span class="item-name">Зелень</span></div>
+            </div>
+          </div>
+          <div>
+            <div class="sect-label">Куплено <span>3</span></div>
+            <div class="item-card">
+              <div class="item"><span class="cb on"><svg><use href="#fi-check"/></svg></span><span class="item-name">Молоко 2,5%</span></div>
+              <div class="item"><span class="cb on"><svg><use href="#fi-check"/></svg></span><span class="item-name">Хлеб бородинский</span></div>
+              <div class="item"><span class="cb on"><svg><use href="#fi-check"/></svg></span><span class="item-name">Яблоки Гренни</span></div>
+            </div>
+          </div>
+          <div class="bottom-cta">
+            <button class="btn btn-primary">Отправить покупку · 3</button>
+            <p class="cta-hint">Дальше — группа, теги и сумма покупки</p>
+          </div>
+        </div>
+      </div>
+      <figcaption class="frame-note">Тап по строке переключает «куплено». Отмеченные пункты видны отдельной секцией и не теряются среди остальных. Пока отправки не было, всё можно снять или дополнить.</figcaption>
+    </figure>
+
+    <!-- 04: group + tags sheet -->
+    <figure class="frame">
+      <figcaption class="frame-label"><span class="n">04</span><b>Группа и теги</b><span>шаг 1 из 2</span></figcaption>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6 6 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr" aria-hidden="true">
+          <div class="appbar"><div class="left"><button class="iconbtn"><svg class="i24"><use href="#fi-back"/></svg></button><h3>Заметка</h3></div></div>
+          <div class="detail-title"><h2>Продукты на неделю</h2><p class="note-sub">20 декабря · 7 пунктов</p></div>
+          <div class="summary-strip"><div><b>Куплено 3 из 7</b><span class="small">Отмечено для отправки</span></div><span class="chip chip-ok"><i class="dt"></i>3 к отправке</span></div>
+          <div class="sect-label">Купить <span>4</span></div>
+          <div class="item-card"><div class="item"><span class="cb"></span><span class="item-name">Сметана 20%</span></div><div class="item"><span class="cb"></span><span class="item-name">Куриная грудка</span></div><div class="item"><span class="cb"></span><span class="item-name">Сыр «Гауда»</span></div></div>
+        </div>
+        <div class="overlay">
+          <div class="sheet">
+            <span class="sheet-handle"></span>
+            <div class="sheet-head">
+              <div><h4>Группа и теги</h4><p class="sheet-sub">3 пункта · сумма покупки — на следующем шаге</p></div>
+              <button class="sheet-close" aria-label="Закрыть"><svg><use href="#fi-close"/></svg></button>
+            </div>
+            <div class="sheet-label">Группа · одна на отправку · необязательно</div>
+            <div class="picks">
+              <span class="pick on"><svg><use href="#fi-check"/></svg>Продукты</span>
+              <span class="pick">Для дома</span>
+              <span class="pick">Аптека</span>
+              <span class="pick">Подарки</span>
+              <span class="pick add"><svg><use href="#fi-plus"/></svg>Новая</span>
+            </div>
+            <p class="sheet-help">Начните вводить название, чтобы создать свою группу.</p>
+            <div class="sheet-label">Теги · можно несколько</div>
+            <div class="picks">
+              <span class="pick on"><svg><use href="#fi-check"/></svg>#пятёрочка</span>
+              <span class="pick on"><svg><use href="#fi-check"/></svg>#неделя</span>
+              <span class="pick">#акция</span>
+              <span class="pick">#семья</span>
+              <span class="pick">#на дачу</span>
+              <span class="pick add"><svg><use href="#fi-plus"/></svg>Новый тег</span>
+            </div>
+            <div class="sheet-actions">
+              <button class="btn btn-primary">Далее: сумма покупки</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <figcaption class="frame-note">Группа — одна (можно не выбирать); теги — любые, свои. Выбранные — фиолетовые. Здесь же можно создать новую группу или тег. Затем — экран суммы.</figcaption>
+    </figure>
+
+    <!-- 05: amount sheet -->
+    <figure class="frame">
+      <figcaption class="frame-label"><span class="n">05</span><b>Сумма покупки</b><span>шаг 2 из 2</span></figcaption>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6 6 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr" aria-hidden="true">
+          <div class="appbar"><div class="left"><button class="iconbtn"><svg class="i24"><use href="#fi-back"/></svg></button><h3>Заметка</h3></div></div>
+          <div class="detail-title"><h2>Продукты на неделю</h2><p class="note-sub">20 декабря · 7 пунктов</p></div>
+          <div class="summary-strip"><div><b>Куплено 3 из 7</b><span class="small">Отмечено для отправки</span></div><span class="chip chip-ok"><i class="dt"></i>3 к отправке</span></div>
+          <div class="sect-label">Купить <span>4</span></div>
+          <div class="item-card"><div class="item"><span class="cb"></span><span class="item-name">Сметана 20%</span></div><div class="item"><span class="cb"></span><span class="item-name">Куриная грудка</span></div><div class="item"><span class="cb"></span><span class="item-name">Сыр «Гауда»</span></div></div>
+        </div>
+        <div class="overlay">
+          <div class="sheet">
+            <span class="sheet-handle"></span>
+            <div class="sheet-head">
+              <div><h4>Сумма покупки</h4><p class="sheet-sub">3 пункта · группа «Продукты»</p></div>
+              <button class="sheet-close" aria-label="Закрыть"><svg><use href="#fi-close"/></svg></button>
+            </div>
+            <div class="tagrow"><span class="tag group">Продукты</span><span class="tag hash">#пятёрочка</span><span class="tag hash">#неделя</span></div>
+            <div class="sheet-label">Сколько потрачено</div>
+            <div class="amount-input">1 250&nbsp;₽<span class="caret"></span></div>
+            <p class="sheet-help">Цены в заметке не хранятся — укажите фактическую сумму всей покупки. Валюта — RUB, как в ручном вводе.</p>
+            <div class="callout warn">
+              <svg class="i20"><use href="#fi-lock"/></svg>
+              <span><b>После отправки</b> эти 3 пункта нельзя будет отметить повторно или снять. Изменить можно только сумму — новым чеком-корректировкой.</span>
+            </div>
+            <div class="sheet-actions">
+              <button class="btn btn-primary">Отправить чек · 1 250 ₽</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <figcaption class="frame-note">Сумма вводится вручную. До подтверждения показывается ключевое правило: состав отправки после отправки фиксируется. Оставшиеся 4 пункта заметки можно отмечать дальше.</figcaption>
+    </figure>
+
+  </div>
+</section>
+
+<!-- ============================================================ 03 -->
+<section class="sec" id="sent" data-sec="sent">
+  <div class="sec-head">
+    <span class="sec-num">03</span>
+    <div>
+      <h2>После отправки: состав заблокирован, сумма корректируется</h2>
+      <p>Отправленные пункты остаются в заметке как история и больше не участвуют в отметках. В карточке отправки видно группу, теги и сумму. «Скорректировать сумму» открывает отдельный лист; после неё на ПК уходит <b>чек-корректировка</b> к исходному, а не новая покупка.</p>
+    </div>
+  </div>
+  <div class="row">
+
+    <!-- 06: after send -->
+    <figure class="frame">
+      <figcaption class="frame-label"><span class="n">06</span><b>После отправки</b><span>1 250 ₽</span></figcaption>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6 6 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr">
+          <div class="appbar">
+            <div class="left"><button class="iconbtn" aria-label="Назад"><svg class="i24"><use href="#fi-back"/></svg></button><h3>Заметка</h3></div>
+            <div class="acts"><button class="iconbtn" aria-label="Ещё"><svg class="i24"><use href="#fi-more"/></svg></button></div>
+          </div>
+          <div class="detail-title"><h2>Продукты на неделю</h2><p class="note-sub">20 декабря · 7 пунктов</p></div>
+          <div>
+            <div class="sect-label">Купить <span>4</span></div>
+            <div class="item-card">
+              <div class="item"><span class="cb"></span><span class="item-name">Сметана 20%</span></div>
+              <div class="item"><span class="cb"></span><span class="item-name">Куриная грудка</span></div>
+              <div class="item"><span class="cb"></span><span class="item-name">Сыр «Гауда»</span></div>
+              <div class="item"><span class="cb"></span><span class="item-name">Зелень</span></div>
+            </div>
+          </div>
+          <div>
+            <div class="sect-label">Отправлено <span>1 документ · 3 пункта</span></div>
+            <div class="sent-card">
+              <div class="sent-top"><span class="sent-time">20 дек, 19:42</span><span class="badge ok"><i class="dt"></i>Отправлено</span></div>
+              <div class="amount-row"><span class="amount-main">1 250 ₽</span></div>
+              <div class="tagrow"><span class="tag group">Продукты</span><span class="tag hash">#пятёрочка</span><span class="tag hash">#неделя</span></div>
+              <div class="sent-items">
+                <div class="sent-item"><span class="lock-ico"><svg><use href="#fi-check"/></svg></span><span>Молоко 2,5%</span></div>
+                <div class="sent-item"><span class="lock-ico"><svg><use href="#fi-check"/></svg></span><span>Хлеб бородинский</span></div>
+                <div class="sent-item"><span class="lock-ico"><svg><use href="#fi-check"/></svg></span><span>Яблоки Гренни</span></div>
+              </div>
+              <button class="btn btn-soft btn-sm"><svg class="i18"><use href="#fi-edit"/></svg>Скорректировать сумму</button>
+            </div>
+          </div>
+          <p class="cta-hint">Отправленные пункты заблокированы. Оставшиеся можно отмечать и отправить отдельной покупкой.</p>
+        </div>
+      </div>
+      <figcaption class="frame-note">Галочки отправленных пунктов заменены <b>замком</b> — повторно отметить или снять их нельзя. В секции «Отправлено» одна карточка = один чек.</figcaption>
+    </figure>
+
+    <!-- 07: correction sheet -->
+    <figure class="frame">
+      <figcaption class="frame-label"><span class="n">07</span><b>Корректировка суммы</b><span>лист</span></figcaption>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6 6 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr" aria-hidden="true">
+          <div class="appbar"><div class="left"><button class="iconbtn"><svg class="i24"><use href="#fi-back"/></svg></button><h3>Заметка</h3></div></div>
+          <div class="detail-title"><h2>Продукты на неделю</h2><p class="note-sub">20 декабря · 7 пунктов</p></div>
+          <div class="sect-label">Отправлено <span>1 документ · 3 пункта</span></div>
+          <div class="sent-card">
+            <div class="sent-top"><span class="sent-time">20 дек, 19:42</span><span class="badge ok"><i class="dt"></i>Отправлено</span></div>
+            <div class="amount-row"><span class="amount-main">1 250 ₽</span></div>
+            <div class="tagrow"><span class="tag group">Продукты</span><span class="tag hash">#пятёрочка</span><span class="tag hash">#неделя</span></div>
+            <div class="sent-items">
+              <div class="sent-item"><span class="lock-ico"><svg><use href="#fi-check"/></svg></span><span>Молоко 2,5%</span></div>
+              <div class="sent-item"><span class="lock-ico"><svg><use href="#fi-check"/></svg></span><span>Хлеб бородинский</span></div>
+              <div class="sent-item"><span class="lock-ico"><svg><use href="#fi-check"/></svg></span><span>Яблоки Гренни</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="overlay">
+          <div class="sheet">
+            <span class="sheet-handle"></span>
+            <div class="sheet-head">
+              <div><h4>Корректировка суммы</h4><p class="sheet-sub">Чек от 20 дек, 19:42 · 3 пункта</p></div>
+              <button class="sheet-close" aria-label="Закрыть"><svg><use href="#fi-close"/></svg></button>
+            </div>
+            <div class="tagrow"><span class="tag group">Продукты</span><span class="tag hash">#пятёрочка</span><span class="tag hash">#неделя</span></div>
+            <div class="sheet-label">Новая сумма</div>
+            <div class="amount-input">1 180&nbsp;₽<span class="caret"></span></div>
+            <p class="old-amount">Сейчас в чеке: <s>1 250 ₽</s></p>
+            <div class="delta-line"><span class="amount-delta">−70 ₽</span><span>разница уйдёт в учёт как корректировка</span></div>
+            <div class="callout">
+              <svg class="i20"><use href="#fi-info"/></svg>
+              <span><b>На ПК придёт чек-корректировка</b> к исходному. Состав, отметки, группа и теги не меняются; новая покупка не создаётся.</span>
+            </div>
+            <div class="sheet-actions">
+              <button class="btn btn-primary">Отправить корректировку</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <figcaption class="frame-note">Корректируется <b>только сумма</b>. Приложение само показывает разницу: 1 250 → 1 180 = −70 ₽. Кнопка отправляет отдельный документ-корректировку.</figcaption>
+    </figure>
+
+    <!-- 08: after correction -->
+    <figure class="frame">
+      <figcaption class="frame-label"><span class="n">08</span><b>После корректировки</b><span>−70 ₽</span></figcaption>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6 6 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr">
+          <div class="appbar">
+            <div class="left"><button class="iconbtn" aria-label="Назад"><svg class="i24"><use href="#fi-back"/></svg></button><h3>Заметка</h3></div>
+            <div class="acts"><button class="iconbtn" aria-label="Ещё"><svg class="i24"><use href="#fi-more"/></svg></button></div>
+          </div>
+          <div class="detail-title"><h2>Продукты на неделю</h2><p class="note-sub">20 декабря · 7 пунктов</p></div>
+          <div>
+            <div class="sect-label">Купить <span>4</span></div>
+            <div class="item-card">
+              <div class="item"><span class="cb"></span><span class="item-name">Сметана 20%</span></div>
+              <div class="item"><span class="cb"></span><span class="item-name">Куриная грудка</span></div>
+              <div class="item"><span class="cb"></span><span class="item-name">Сыр «Гауда»</span></div>
+              <div class="item"><span class="cb"></span><span class="item-name">Зелень</span></div>
+            </div>
+          </div>
+          <div>
+            <div class="sect-label">Отправлено <span>1 документ · 3 пункта</span></div>
+            <div class="sent-card">
+              <div class="sent-top"><span class="sent-time">20 дек, 19:42</span><span class="badge info"><i class="dt"></i>Скорректировано</span></div>
+              <div class="amount-row"><span class="amount-main">1 180 ₽</span><span class="amount-old">1 250 ₽</span><span class="amount-delta">−70 ₽</span></div>
+              <div class="tagrow"><span class="tag group">Продукты</span><span class="tag hash">#пятёрочка</span><span class="tag hash">#неделя</span></div>
+              <div class="sent-items">
+                <div class="sent-item"><span class="lock-ico"><svg><use href="#fi-check"/></svg></span><span>Молоко 2,5%</span></div>
+                <div class="sent-item"><span class="lock-ico"><svg><use href="#fi-check"/></svg></span><span>Хлеб бородинский</span></div>
+                <div class="sent-item"><span class="lock-ico"><svg><use href="#fi-check"/></svg></span><span>Яблоки Гренни</span></div>
+              </div>
+              <div class="corr-history"><svg class="i16"><use href="#fi-info"/></svg><span><b>Корректировка −70 ₽</b> · 20 дек, 20:14 · отправлена</span></div>
+              <button class="btn btn-soft btn-sm"><svg class="i18"><use href="#fi-edit"/></svg>Скорректировать ещё раз</button>
+            </div>
+          </div>
+          <p class="cta-hint">Исходный чек и корректировка видны в «Чеках». Состав по-прежнему заблокирован.</p>
+        </div>
+      </div>
+      <figcaption class="frame-note">Сумма карточки стала 1 180 ₽, рядом — прежняя и разница. Пункты всё ещё с замком. Кнопка позволяет сделать ещё одну корректировку (каждая — новым документом).</figcaption>
+    </figure>
+
+  </div>
+</section>
+
+<!-- ============================================================ 04 -->
+<section class="sec" id="receipts" data-sec="receipts">
+  <div class="sec-head">
+    <span class="sec-num">04</span>
+    <div>
+      <h2>«Чеки»: корректировка приходит отдельным документом</h2>
+      <p>Исходный чек и корректировка остаются двумя связанными записями. На ПК импортируется тип <b>«Корректировка»</b> со ссылкой на исходный чек и суммой-разницей; в учёте итог = исходная сумма + все корректировки. Для примера: 1 250 + (−70) = 1 180 ₽.</p>
+    </div>
+  </div>
+  <div class="row">
+
+    <!-- 09: receipts list -->
+    <figure class="frame">
+      <figcaption class="frame-label"><span class="n">09</span><b>Чеки</b><span>отправка и корректировка</span></figcaption>
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6 6 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr">
+          <div class="appbar">
+            <div class="left"><h3>Чеки</h3></div>
+            <div class="acts"><button class="iconbtn" aria-label="Поиск"><svg class="i24"><use href="#fi-search"/></svg></button></div>
+          </div>
+          <div class="chips"><span class="chipf on">Все 2</span><span class="chipf">Отправлено 1</span><span class="chipf">Корректировки 1</span></div>
+          <div class="doc-section">
+            <div class="sect-label">Из заметок <span>2 документа</span></div>
+            <div class="doc-list">
+              <div class="doc">
+                <div class="doc-ico a"><svg class="i24"><use href="#fi-note"/></svg></div>
+                <div class="doc-main">
+                  <div class="doc-title">Продукты на неделю</div>
+                  <div class="doc-meta">3 пункта · 20 дек, 19:42</div>
+                  <div class="tagrow"><span class="tag group">Продукты</span><span class="tag hash">#пятёрочка</span></div>
+                </div>
+                <div class="doc-right"><span class="doc-amt">1 250 ₽</span><span class="badge ok"><i class="dt"></i>Отправлено</span></div>
+              </div>
+              <div class="doc corr">
+                <div class="doc-ico b"><svg class="i24"><use href="#fi-edit"/></svg></div>
+                <div class="doc-main">
+                  <div class="doc-title">Корректировка · Продукты на неделю</div>
+                  <div class="doc-meta">К чеку от 20 дек, 19:42 · 3 пункта</div>
+                  <div class="tagrow"><span class="tag info">к исходному чеку</span></div>
+                </div>
+                <div class="doc-right"><span class="doc-amt minus">−70 ₽</span><span class="badge warn"><i class="dt"></i>Корректировка</span></div>
+              </div>
+            </div>
+            <div class="net-row" style="margin-top:12px"><span>Итого по двум документам</span><b>1 180 ₽</b></div>
+          </div>
+          <div class="hintcard">
+            <svg class="i20"><use href="#fi-info"/></svg>
+            <span><b>Корректировка — не новая покупка.</b> Она привязана к исходному чеку; на ПК приходит отдельным документом «Корректировка» с разницей −70 ₽.</span>
+          </div>
+        </div>
+        <div class="nav">
+          <div class="nav-item"><svg class="i24"><use href="#fi-camera"/></svg><span>Захват</span></div>
+          <div class="nav-item on"><svg class="i24"><use href="#fi-receipt"/></svg><span>Чеки</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-note"/></svg><span>Заметки</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-cloud"/></svg><span>Синк</span></div>
+          <div class="nav-item"><svg class="i24"><use href="#fi-menu"/></svg><span>Ещё</span></div>
+        </div>
+      </div>
+      <figcaption class="frame-note">В списке два отдельных документа: исходный чек с суммой 1 250 ₽ и <b>корректировка −70 ₽</b> со ссылкой на него. Итог 1 180 ₽. На ПК — тот же смысл: исходный документ + корректировка.</figcaption>
+    </figure>
+
+    <!-- 10: dark after correction -->
+    <figure class="frame">
+      <figcaption class="frame-label"><span class="n">10</span><b>После корректировки</b><span>тёмная тема</span></figcaption>
+      <div class="phone dark">
+        <div class="statusbar"><span>9:41</span><span class="sbicons"><svg class="sbi" viewBox="0 0 18 12"><path d="M1.2 11V8.4M5.4 11V6M9.6 11V3.6M13.8 11V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="sbi" viewBox="0 0 16 12"><path d="M1.2 4.6a9.6 9.6 0 0 1 13.6 0M3.8 7.3a6 6 0 0 1 8.4 0M8 10.4h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="batt"><i></i></span></span></div>
+        <div class="scr">
+          <div class="appbar">
+            <div class="left"><button class="iconbtn" aria-label="Назад"><svg class="i24"><use href="#fi-back"/></svg></button><h3>Заметка</h3></div>
+            <div class="acts"><button class="iconbtn" aria-label="Ещё"><svg class="i24"><use href="#fi-more"/></svg></button></div>
+          </div>
+          <div class="detail-title"><h2>Продукты на неделю</h2><p class="note-sub">20 декабря · 7 пунктов</p></div>
+          <div>
+            <div class="sect-label">Купить <span>4</span></div>
+            <div class="item-card">
+              <div class="item"><span class="cb"></span><span class="item-name">Сметана 20%</span></div>
+              <div class="item"><span class="cb"></span><span class="item-name">Куриная грудка</span></div>
+              <div class="item"><span class="cb"></span><span class="item-name">Сыр «Гауда»</span></div>
+              <div class="item"><span class="cb"></span><span class="item-name">Зелень</span></div>
+            </div>
+          </div>
+          <div>
+            <div class="sect-label">Отправлено <span>1 документ · 3 пункта</span></div>
+            <div class="sent-card">
+              <div class="sent-top"><span class="sent-time">20 дек, 19:42</span><span class="badge info"><i class="dt"></i>Скорректировано</span></div>
+              <div class="amount-row"><span class="amount-main">1 180 ₽</span><span class="amount-old">1 250 ₽</span><span class="amount-delta">−70 ₽</span></div>
+              <div class="tagrow"><span class="tag group">Продукты</span><span class="tag hash">#пятёрочка</span><span class="tag hash">#неделя</span></div>
+              <div class="sent-items">
+                <div class="sent-item"><span class="lock-ico"><svg><use href="#fi-check"/></svg></span><span>Молоко 2,5%</span></div>
+                <div class="sent-item"><span class="lock-ico"><svg><use href="#fi-check"/></svg></span><span>Хлеб бородинский</span></div>
+                <div class="sent-item"><span class="lock-ico"><svg><use href="#fi-check"/></svg></span><span>Яблоки Гренни</span></div>
+              </div>
+              <div class="corr-history"><svg class="i16"><use href="#fi-info"/></svg><span><b>Корректировка −70 ₽</b> · 20 дек, 20:14 · отправлена</span></div>
+              <button class="btn btn-soft btn-sm"><svg class="i18"><use href="#fi-edit"/></svg>Скорректировать ещё раз</button>
+            </div>
+          </div>
+          <p class="cta-hint">Исходный чек и корректировка видны в «Чеках». Состав по-прежнему заблокирован.</p>
+        </div>
+      </div>
+      <figcaption class="frame-note">Все те же состояния читаются в тёмной теме: теги, разница суммы и заблокированные пункты используют существующие семантические токены.</figcaption>
+    </figure>
+
+  </div>
+
+  <div class="spec">
+    <h3>Что уходит на ПК (предложение к утверждению)</h3>
+    <div class="spec-grid">
+      <div class="spec-block"><b>Отправка</b>Тип: <code>purchase</code> из заметки<br>Состав: 3 пункта (Молоко, Хлеб, Яблоки)<br>Группа: <code>Продукты</code> · теги: <code>#пятёрочка</code>, <code>#неделя</code><br>Сумма: <code>1250.00 RUB</code> · дата: 20.12.2026 19:42<br>Ссылка: <code>note_id</code> + <code>send_id</code></div>
+      <div class="spec-block"><b>Корректировка</b>Тип: <code>correction</code> → ссылка на исходную отправку<br>Новая сумма: <code>1180.00 RUB</code> · разница: <code>−70.00 RUB</code><br>Состав, группа и теги не меняются<br>В учёт: <code>1250 + (−70) = 1180</code>; новая покупка не создаётся<br>Повторно — ещё одна корректировка к тому же исходному</div>
+    </div>
+    <p class="lead" style="font-size:12.5px;margin-top:11px;color:var(--text-3)">Точные имена полей и транспорт (существующий облачный batch или новый тип) — предмет реализации после утверждения; здесь зафиксирован смысл.</p>
+  </div>
+</section>
+
+<!-- ============================================================ 05 -->
+<section class="sec" id="rules" data-sec="rules">
+  <div class="sec-head">
+    <span class="sec-num">05</span>
+    <div>
+      <h2>Правила и вопросы на утверждение</h2>
+      <p>Ниже — предлагаемая логика и места, где нужно ваше решение. В каждом вопросе рекомендация отмечена зелёным; альтернатива — жёлтым.</p>
+    </div>
+  </div>
+
+  <div class="info-grid">
+    <div class="rule">
+      <span class="n">1</span>
+      <h3>Куплено = отмечено</h3>
+      <p>Галочка слева означает «куплено». Такие пункты собираются в секции «Куплено» и показываются в нижней кнопке «Отправить покупку · N».</p>
+      <p>Снять галочку можно, пока отправки не было.</p>
+    </div>
+    <div class="rule">
+      <span class="n">2</span>
+      <h3>Отправка = группа + теги + сумма</h3>
+      <p>Одна группа на отправку (необязательно), тегов сколько угодно (тоже необязательно). Оба можно создать на месте. Сумма вводится вручную в рублях за всю покупку.</p>
+      <p>Одна отправка = один документ-чек с выбранными пунктами.</p>
+    </div>
+    <div class="rule">
+      <span class="n">3</span>
+      <h3>После отправки состав заморожен</h3>
+      <p>Отправленные пункты получают замок, их нельзя снять или отметить снова. Оставшиеся пункты заметки можно отмечать и отправлять следующими покупками.</p>
+      <p>Меняется только сумма — корректировкой.</p>
+    </div>
+    <div class="rule">
+      <span class="n">4</span>
+      <h3>Корректировка — отдельный чек</h3>
+      <p>Указывается новая сумма; приложение считает разницу. Исходный чек и его состав не перезаписываются: на ПК уходит связанный документ «Корректировка».</p>
+      <p>В итогах учитывается только разница: 1 250 − 70 = 1 180 ₽.</p>
+    </div>
+    <div class="rule">
+      <span class="n">5</span>
+      <h3>Группа и теги — не категории</h3>
+      <p>Это метки отправки для группировки, поиска и контекста. Они не создают и не меняют категории ПК автоматически.</p>
+      <p>На карточке в списке они показываются вместе с суммой и статусом.</p>
+    </div>
+    <div class="rule">
+      <span class="n">6</span>
+      <h3>Где живёт заметка</h3>
+      <p>Заметки и отметки хранятся локально на Android. В облако и на ПК уходит только отправленная покупка (и её корректировки).</p>
+      <p>Синхронизация самих заметок между устройствами в макет не входит.</p>
+    </div>
+  </div>
+
+  <div class="q-grid" style="margin-top:26px">
+    <div class="q">
+      <div class="q-head"><span class="q-num">1</span><h3>Куда положить «Заметки» в навигации?</h3></div>
+      <p>Вариант A: пятая вкладка «Заметки» между «Чеки» и «Синк» — так на всех макетах.<br>Вариант B: пункт «Заметки» в «Ещё» + ярлык в шапке.</p>
+      <span class="rec"><svg class="i14"><use href="#fi-check"/></svg>Вариант A — отдельная вкладка</span>
+    </div>
+    <div class="q">
+      <div class="q-head"><span class="q-num">2</span><h3>Что такое «группа»?</h3></div>
+      <p>В макете группа — одна метка отправки (например, «Продукты»), а теги — несколько произвольных меток. Оба поля необязательны и создаются на месте. Если под группой вы имели в виду объединение нескольких заметок в одну — перерисую.</p>
+      <span class="rec"><svg class="i14"><use href="#fi-check"/></svg>Группа — одна метка отправки; теги — сколько угодно</span>
+    </div>
+    <div class="q">
+      <div class="q-head"><span class="q-num">3</span><h3>Можно ли скорректировать сумму повторно?</h3></div>
+      <p>В макете — да: каждая корректировка создаёт новый связанный документ к исходному. В учёте суммируются все разницы. Альтернатива — только одна корректировка, после неё сумма заморожена.</p>
+      <span class="rec"><svg class="i14"><use href="#fi-check"/></svg>Разрешить повторные корректировки</span>
+      <span class="rec alt">Или одна корректировка</span>
+    </div>
+    <div class="q">
+      <div class="q-head"><span class="q-num">4</span><h3>Что можно менять в отправленном?</h3></div>
+      <p>Только сумму. Состав, отметки, группа и теги после отправки не меняются. В макете можно скорректировать до 0 ₽ (полный возврат).</p>
+      <span class="rec"><svg class="i14"><use href="#fi-check"/></svg>Только сумма; 0 ₽ допустим</span>
+    </div>
+    <div class="q">
+      <div class="q-head"><span class="q-num">5</span><h3>Нужны ли цены внутри заметки?</h3></div>
+      <p>В макете пункт — только название. Сумма всей покупки вводится при отправке и потом корректируется. Если нужна сумма по каждому пункту — это отдельный вариант с расчётом итога.</p>
+      <span class="rec"><svg class="i14"><use href="#fi-check"/></svg>Без цен в пунктах; сумму вводить при отправке</span>
+    </div>
+    <div class="q">
+      <div class="q-head"><span class="q-num">6</span><h3>Куда смотреть за корректировками?</h3></div>
+      <p>Исходная отправка и корректировка — два документа в «Чеках»; корректировка с суммой-разницей и ссылкой. На ПК приходит тип «Корректировка»; итог в учёте = исходная сумма + разницы.</p>
+      <span class="rec"><svg class="i14"><use href="#fi-check"/></svg>Показывать отдельной карточкой в «Чеках»</span>
+    </div>
+  </div>
+</section>
+
+<script>
+  const params = new URLSearchParams(location.search);
+  const view = params.get('view');
+  if (view && ['list', 'mark', 'sent', 'receipts', 'rules'].includes(view)) {
+    document.body.dataset.view = view;
+  }
+</script>
+</body>
+</html>
