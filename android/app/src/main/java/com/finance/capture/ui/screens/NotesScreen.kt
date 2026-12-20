@@ -64,6 +64,8 @@ import com.finance.capture.data.NoteItemEntity
 import com.finance.capture.data.NoteRepository
 import com.finance.capture.data.NoteRules
 import com.finance.capture.data.NoteSendEntity
+import com.finance.capture.data.AmountCalculator
+import com.finance.capture.ui.components.AmountOperatorBar
 import com.finance.capture.ui.components.FinanceCard
 import com.finance.capture.ui.components.GradientButton
 import com.finance.capture.ui.components.SectionLabel
@@ -1093,11 +1095,7 @@ private fun AmountSheet(
             )
             OutlinedTextField(
                 value = amountText,
-                onValueChange = { next ->
-                    if (next.length <= 16 && next.all { it.isDigit() || it == ',' || it == '.' || it == ' ' }) {
-                        amountText = next
-                    }
-                },
+                onValueChange = { next -> amountText = AmountCalculator.sanitizeInput(next) },
                 singleLine = true,
                 placeholder = { Text("0") },
                 suffix = { Text("₽", style = MaterialTheme.typography.titleMedium) },
@@ -1110,8 +1108,21 @@ private fun AmountSheet(
                     unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
                 ),
             )
+            AmountOperatorBar(value = amountText, onValueChange = { amountText = it })
+            if (AmountCalculator.hasOperators(amountText)) {
+                Text(
+                    text = parsed?.let { "= ${formatMoney(it, "RUB")}" } ?: "Проверьте выражение",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (parsed != null) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.error
+                    },
+                )
+            }
             Text(
-                "Цены в заметке не хранятся — укажите фактическую сумму всей покупки. Валюта — RUB, как в ручном вводе.",
+                "Цены в заметке не хранятся — укажите фактическую сумму всей покупки. " +
+                    "Можно считать прямо в поле: например, 2 × 150 + 80. Валюта — RUB.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1182,11 +1193,7 @@ private fun CorrectionSheet(
             )
             OutlinedTextField(
                 value = amountText,
-                onValueChange = { next ->
-                    if (next.length <= 16 && next.all { it.isDigit() || it == ',' || it == '.' || it == ' ' }) {
-                        amountText = next
-                    }
-                },
+                onValueChange = { next -> amountText = AmountCalculator.sanitizeInput(next) },
                 singleLine = true,
                 suffix = { Text("₽", style = MaterialTheme.typography.titleMedium) },
                 textStyle = MaterialTheme.typography.headlineMedium,
@@ -1198,6 +1205,18 @@ private fun CorrectionSheet(
                     unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
                 ),
             )
+            AmountOperatorBar(value = amountText, onValueChange = { amountText = it })
+            if (AmountCalculator.hasOperators(amountText)) {
+                Text(
+                    text = parsed?.let { "= ${formatMoney(it, "RUB")}" } ?: "Проверьте выражение",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (parsed != null) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.error
+                    },
+                )
+            }
             Text(
                 "Сейчас в чеке: ${formatMoney(previous, "RUB")}",
                 style = MaterialTheme.typography.bodySmall,

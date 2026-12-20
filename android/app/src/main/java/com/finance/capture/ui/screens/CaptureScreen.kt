@@ -59,6 +59,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.work.WorkInfo
+import com.finance.capture.data.AmountCalculator
 import com.finance.capture.data.PurchaseHint
 import com.finance.capture.data.PurchaseHintRules
 import com.finance.capture.media.ReceiptCompressor
@@ -66,10 +67,12 @@ import com.finance.capture.ui.camera.CameraState
 import com.finance.capture.ui.camera.EmbeddedCameraController
 import com.finance.capture.ui.camera.EmbeddedCameraPreview
 import com.finance.capture.ui.components.FinanceCard
+import com.finance.capture.ui.components.AmountOperatorBar
 import com.finance.capture.ui.components.GradientButton
 import com.finance.capture.ui.components.Segmented
 import com.finance.capture.ui.components.SoftButton
 import com.finance.capture.ui.components.StatusChip
+import com.finance.capture.ui.format.formatMoney
 import com.finance.capture.ui.icons.FinanceIcons
 import com.finance.capture.ui.status.StatusKind
 import com.finance.capture.ui.theme.LocalFinanceColors
@@ -495,6 +498,7 @@ private fun ManualEntryCard(
     var showError by rememberSaveable { mutableStateOf(false) }
 
     val recent = remember(hints) { PurchaseHintRules.recent(hints) }
+    val parsedAmount = remember(amount) { AmountCalculator.parse(amount) }
     val suggestions = remember(hints, purchaseHint) {
         PurchaseHintRules.suggest(hints, purchaseHint)
     }
@@ -536,7 +540,7 @@ private fun ManualEntryCard(
         BasicTextField(
             value = amount,
             onValueChange = { input ->
-                amount = input.filter { it.isDigit() || it == '.' || it == ',' }.take(12)
+                amount = AmountCalculator.sanitizeInput(input)
                 showError = false
             },
             singleLine = true,
@@ -557,6 +561,27 @@ private fun ManualEntryCard(
                     }
                     innerTextField()
                 }
+            },
+        )
+
+        if (AmountCalculator.hasOperators(amount)) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = parsedAmount?.let { "= ${formatMoney(it, "RUB")}" } ?: "Проверьте выражение",
+                style = MaterialTheme.typography.titleMedium,
+                color = if (parsedAmount != null) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.error
+                },
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        AmountOperatorBar(
+            value = amount,
+            onValueChange = {
+                amount = it
+                showError = false
             },
         )
 
@@ -774,8 +799,8 @@ private fun ManualEntryCard(
             text = if (saving) "Добавляю…" else "Добавить в очередь",
             enabled = !saving,
             onClick = {
-                val value = amount.replace(',', '.').toDoubleOrNull()
-                if (value != null && value.isFinite() && value > 0.0) {
+                val value = AmountCalculator.parse(amount)
+                if (value != null && value > 0.0) {
                     saving = true
                     showError = false
                     scope.launch {

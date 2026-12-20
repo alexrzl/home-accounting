@@ -10,18 +10,8 @@ object NoteRules {
 
     fun roundMoney(value: Double): Double = round(value * 100.0) / 100.0
 
-    /** Ввод суммы в поле: пробелы/запятая допустимы; отрицательные и NaN — нет. */
-    fun parseAmount(input: String): Double? {
-        val normalized = input
-            .trim()
-            .replace('\u00A0', ' ')
-            .replace(" ", "")
-            .replace(',', '.')
-            .removeSuffix("₽")
-        val value = normalized.toDoubleOrNull() ?: return null
-        if (!value.isFinite() || value < 0.0) return null
-        return roundMoney(value)
-    }
+    /** Ввод суммы в поле: число или калькуляторное выражение; отрицательные — нет. */
+    fun parseAmount(input: String): Double? = AmountCalculator.parse(input)
 
     /** Группа: обрезка пробелов, пустая строка — «без группы». */
     fun normalizeGroup(raw: String?): String? =
