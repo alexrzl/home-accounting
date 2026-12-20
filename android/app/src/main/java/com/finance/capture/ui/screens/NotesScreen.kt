@@ -65,7 +65,7 @@ import com.finance.capture.data.NoteRepository
 import com.finance.capture.data.NoteRules
 import com.finance.capture.data.NoteSendEntity
 import com.finance.capture.data.AmountCalculator
-import com.finance.capture.ui.components.AmountOperatorBar
+import com.finance.capture.ui.components.CalculatorDialog
 import com.finance.capture.ui.components.FinanceCard
 import com.finance.capture.ui.components.GradientButton
 import com.finance.capture.ui.components.SectionLabel
@@ -1059,6 +1059,7 @@ private fun AmountSheet(
     onConfirm: (Double) -> Unit,
 ) {
     var amountText by remember { mutableStateOf("") }
+    var showCalculator by remember { mutableStateOf(false) }
     val parsed = NoteRules.parseAmount(amountText)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1097,8 +1098,16 @@ private fun AmountSheet(
                 value = amountText,
                 onValueChange = { next -> amountText = AmountCalculator.sanitizeInput(next) },
                 singleLine = true,
-                placeholder = { Text("0") },
-                suffix = { Text("₽", style = MaterialTheme.typography.titleMedium) },
+                placeholder = { Text("Сумма") },
+                trailingIcon = {
+                    IconButton(onClick = { showCalculator = true }) {
+                        Icon(
+                            imageVector = FinanceIcons.Calculator,
+                            contentDescription = "Открыть калькулятор",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
                 textStyle = MaterialTheme.typography.headlineMedium,
                 shape = MaterialTheme.shapes.medium,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -1108,7 +1117,6 @@ private fun AmountSheet(
                     unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
                 ),
             )
-            AmountOperatorBar(value = amountText, onValueChange = { amountText = it })
             if (AmountCalculator.hasOperators(amountText)) {
                 Text(
                     text = parsed?.let { "= ${formatMoney(it, "RUB")}" } ?: "Проверьте выражение",
@@ -1122,7 +1130,7 @@ private fun AmountSheet(
             }
             Text(
                 "Цены в заметке не хранятся — укажите фактическую сумму всей покупки. " +
-                    "Можно считать прямо в поле: например, 2 × 150 + 80. Валюта — RUB.",
+                    "Нажмите на значок калькулятора, чтобы сложить или умножить значения. Валюта — RUB.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1140,6 +1148,16 @@ private fun AmountSheet(
             TextButton(onClick = onBackToLabels, modifier = Modifier.fillMaxWidth()) {
                 Text("Изменить группу и теги")
             }
+            if (showCalculator) {
+                CalculatorDialog(
+                    value = amountText,
+                    onDismiss = { showCalculator = false },
+                    onApply = {
+                        amountText = it
+                        showCalculator = false
+                    },
+                )
+            }
         }
     }
 }
@@ -1154,6 +1172,7 @@ private fun CorrectionSheet(
 ) {
     val previous = corrections.lastOrNull()?.amount ?: parent.amount
     var amountText by remember(parent.id) { mutableStateOf(amountInput(previous)) }
+    var showCalculator by remember(parent.id) { mutableStateOf(false) }
     val parsed = NoteRules.parseAmount(amountText)
     val delta = parsed?.let { NoteRules.roundMoney(it - previous) }
     val changed = parsed != null && delta != null && delta != 0.0
@@ -1195,7 +1214,16 @@ private fun CorrectionSheet(
                 value = amountText,
                 onValueChange = { next -> amountText = AmountCalculator.sanitizeInput(next) },
                 singleLine = true,
-                suffix = { Text("₽", style = MaterialTheme.typography.titleMedium) },
+                placeholder = { Text("Сумма") },
+                trailingIcon = {
+                    IconButton(onClick = { showCalculator = true }) {
+                        Icon(
+                            imageVector = FinanceIcons.Calculator,
+                            contentDescription = "Открыть калькулятор",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
                 textStyle = MaterialTheme.typography.headlineMedium,
                 shape = MaterialTheme.shapes.medium,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -1205,7 +1233,6 @@ private fun CorrectionSheet(
                     unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
                 ),
             )
-            AmountOperatorBar(value = amountText, onValueChange = { amountText = it })
             if (AmountCalculator.hasOperators(amountText)) {
                 Text(
                     text = parsed?.let { "= ${formatMoney(it, "RUB")}" } ?: "Проверьте выражение",
@@ -1254,6 +1281,16 @@ private fun CorrectionSheet(
                 onClick = { parsed?.let { if (changed) onConfirm(it) } },
                 enabled = changed,
             )
+            if (showCalculator) {
+                CalculatorDialog(
+                    value = amountText,
+                    onDismiss = { showCalculator = false },
+                    onApply = {
+                        amountText = it
+                        showCalculator = false
+                    },
+                )
+            }
         }
     }
 }

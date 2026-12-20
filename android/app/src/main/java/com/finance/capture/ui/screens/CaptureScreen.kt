@@ -32,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -66,8 +67,8 @@ import com.finance.capture.media.ReceiptCompressor
 import com.finance.capture.ui.camera.CameraState
 import com.finance.capture.ui.camera.EmbeddedCameraController
 import com.finance.capture.ui.camera.EmbeddedCameraPreview
+import com.finance.capture.ui.components.CalculatorDialog
 import com.finance.capture.ui.components.FinanceCard
-import com.finance.capture.ui.components.AmountOperatorBar
 import com.finance.capture.ui.components.GradientButton
 import com.finance.capture.ui.components.Segmented
 import com.finance.capture.ui.components.SoftButton
@@ -492,6 +493,7 @@ private fun ManualEntryCard(
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
     var amount by rememberSaveable { mutableStateOf("") }
+    var showCalculator by rememberSaveable { mutableStateOf(false) }
     var purchaseHint by rememberSaveable { mutableStateOf("") }
     var hintFocused by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -537,32 +539,44 @@ private fun ManualEntryCard(
         }
 
         Spacer(modifier = Modifier.height(4.dp))
-        BasicTextField(
-            value = amount,
-            onValueChange = { input ->
-                amount = AmountCalculator.sanitizeInput(input)
-                showError = false
-            },
-            singleLine = true,
-            textStyle = MaterialTheme.typography.displayLarge.copy(
-                color = MaterialTheme.colorScheme.onSurface,
-            ),
-            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            decorationBox = { innerTextField ->
-                Box {
-                    if (amount.isEmpty()) {
-                        Text(
-                            text = "0 ₽",
-                            style = MaterialTheme.typography.displayLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                        )
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicTextField(
+                value = amount,
+                onValueChange = { input ->
+                    amount = AmountCalculator.sanitizeInput(input)
+                    showError = false
+                },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.displayLarge.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.weight(1f),
+                decorationBox = { innerTextField ->
+                    Box {
+                        if (amount.isEmpty()) {
+                            Text(
+                                text = "Сумма",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                            )
+                        }
+                        innerTextField()
                     }
-                    innerTextField()
-                }
-            },
-        )
+                },
+            )
+            IconButton(onClick = { showCalculator = true }) {
+                Icon(
+                    imageVector = FinanceIcons.Calculator,
+                    contentDescription = "Открыть калькулятор",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
 
         if (AmountCalculator.hasOperators(amount)) {
             Spacer(modifier = Modifier.height(4.dp))
@@ -576,15 +590,6 @@ private fun ManualEntryCard(
                 },
             )
         }
-        Spacer(modifier = Modifier.height(8.dp))
-        AmountOperatorBar(
-            value = amount,
-            onValueChange = {
-                amount = it
-                showError = false
-            },
-        )
-
         if (showError) {
             Text(
                 text = "Введите сумму больше нуля",
@@ -819,6 +824,17 @@ private fun ManualEntryCard(
             },
             modifier = Modifier.fillMaxWidth(),
         )
+        if (showCalculator) {
+            CalculatorDialog(
+                value = amount,
+                onDismiss = { showCalculator = false },
+                onApply = {
+                    amount = it
+                    showError = false
+                    showCalculator = false
+                },
+            )
+        }
     }
 }
 

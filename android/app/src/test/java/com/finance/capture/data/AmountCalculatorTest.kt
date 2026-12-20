@@ -52,4 +52,12 @@ class AmountCalculatorTest {
         assertFalse(AmountCalculator.hasOperators("1250,50"))
         assertEquals(AmountCalculator.MAX_LENGTH, AmountCalculator.sanitizeInput("1".repeat(100)).length)
     }
+
+    @Test
+    fun resultIsFormattedForReturningToField() {
+        assertEquals("380", AmountCalculator.formatInput(380.0))
+        assertEquals("112,5", AmountCalculator.formatInput(112.5))
+        assertEquals("1250,5", AmountCalculator.formatInput(1250.5))
+        assertEquals("0", AmountCalculator.formatInput(0.0))
+    }
 }

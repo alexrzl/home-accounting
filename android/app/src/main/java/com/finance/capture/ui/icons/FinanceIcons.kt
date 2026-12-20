@@ -31,6 +31,7 @@ object FinanceIcons {
     val Edit: ImageVector by lazy { lineIcon("Edit", EDIT) }
     val Lock: ImageVector by lazy { lineIcon("Lock", LOCK) }
     val Info: ImageVector by lazy { lineIcon("Info", INFO) }
+    val Calculator: ImageVector by lazy { lineIcon("Calculator", CALCULATOR) }
 
     private fun lineIcon(name: String, pathData: String): ImageVector =
         ImageVector.Builder(
@@ -99,4 +100,11 @@ object FinanceIcons {
 
     private const val INFO =
         "M12 20.6a8.6 8.6 0 1 0 0-17.2 8.6 8.6 0 0 0 0 17.2Z M12 10.6v5.2 M12 7.5v.01"
+
+    private const val CALCULATOR =
+        "M7.2 3.7h9.6a2.4 2.4 0 0 1 2.4 2.4v11.8a2.4 2.4 0 0 1-2.4 2.4H7.2" +
+            "a2.4 2.4 0 0 1-2.4-2.4V6.1a2.4 2.4 0 0 1 2.4-2.4Z " +
+            "M8.1 7.4h7.8v3.1H8.1Z " +
+            "M8.7 14.1h.01 M12 14.1h.01 M15.3 14.1h.01 " +
+            "M8.7 17h.01 M12 17h.01 M15.3 17h.01"
 }

@@ -1,6 +1,7 @@
 package com.finance.capture.data
 
 import kotlin.math.round
+import java.math.BigDecimal
 
 /**
  * Арифметика для полей суммы: пользователь может ввести не только число, но и
@@ -37,6 +38,16 @@ object AmountCalculator {
 
     fun hasOperators(input: String): Boolean =
         input.any { it in "+-−–—*/×÷·•()" }
+
+    /** Компактная запись результата для возврата в поле суммы. */
+    fun formatInput(value: Double): String {
+        val rounded = roundMoney(value)
+        if (rounded == 0.0) return "0"
+        return BigDecimal.valueOf(rounded)
+            .stripTrailingZeros()
+            .toPlainString()
+            .replace('.', ',')
+    }
 
     /**
      * Возвращает сумму или null, если выражение некорректно/отрицательно.
