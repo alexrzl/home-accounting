@@ -103,6 +103,30 @@ impl WebDavProvider {
             })
         }
     }
+
+    /// Тело ответа PROPFIND Depth: 1; `None` — каталог/ресурс отсутствует (404).
+    async fn propfind_body(&self, request_url: &str) -> Result<Option<Vec<u8>>, CloudError> {
+        let response = self
+            .auth(self.client.request(
+                reqwest::Method::from_bytes(b"PROPFIND").unwrap(),
+                request_url.to_string(),
+            ))
+            .header("Depth", "1")
+            .body(PROPFIND_BODY)
+            .send()
+            .await?;
+        let status = response.status().as_u16();
+        if status == 404 {
+            return Ok(None);
+        }
+        if !(200..300).contains(&status) {
+            return Err(CloudError::Remote {
+                status,
+                message: response.text().await.unwrap_or_default(),
+            });
+        }
+        Ok(Some(response.bytes().await?.to_vec()))
+    }
 }
 
 #[async_trait::async_trait]
@@ -134,26 +158,9 @@ impl CloudProvider for WebDavProvider {
 
     async fn list(&self, path: &str) -> Result<Vec<ListEntry>, CloudError> {
         let request_url = self.url(path)?;
-        let response = self
-            .auth(self.client.request(
-                reqwest::Method::from_bytes(b"PROPFIND").unwrap(),
-                request_url.clone(),
-            ))
-            .header("Depth", "1")
-            .body(PROPFIND_BODY)
-            .send()
-            .await?;
-        let status = response.status().as_u16();
-        if status == 404 {
+        let Some(body) = self.propfind_body(&request_url).await? else {
             return Ok(Vec::new());
-        }
-        if !(200..=300).contains(&status) {
-            return Err(CloudError::Remote {
-                status,
-                message: response.text().await.unwrap_or_default(),
-            });
-        }
-        let body = response.bytes().await?;
+        };
         parse_multistatus(&body, &request_url)
     }
 
@@ -216,6 +223,19 @@ impl CloudProvider for WebDavProvider {
         }
     }
 
+    async fn delete_empty_dir(&self, path: &str) -> Result<bool, CloudError> {
+        let request_url = self.url(path)?;
+        let Some(body) = self.propfind_body(&request_url).await? else {
+            return Ok(false);
+        };
+        let (_, children) = parse_multistatus_with_count(&body, &request_url)?;
+        if children > 0 {
+            return Ok(false);
+        }
+        self.delete(path).await?;
+        Ok(true)
+    }
+
     async fn mkdir_p(&self, path: &str) -> Result<(), CloudError> {
         let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
         if segments.is_empty() {
@@ -238,10 +258,20 @@ impl CloudProvider for WebDavProvider {
 
 /// Парсер WebDAV multistatus: href / resourcetype collection / getcontentlength.
 fn parse_multistatus(xml: &[u8], self_url: &str) -> Result<Vec<ListEntry>, CloudError> {
+    parse_multistatus_with_count(xml, self_url).map(|(entries, _)| entries)
+}
+
+/// Возвращает безопасные для листинга записи и полное число дочерних ответов
+/// (включая записи с недопустимыми именами — важно для проверки пустоты каталога).
+fn parse_multistatus_with_count(
+    xml: &[u8],
+    self_url: &str,
+) -> Result<(Vec<ListEntry>, usize), CloudError> {
     use quick_xml::events::Event;
     let mut reader = quick_xml::Reader::from_reader(xml);
     reader.config_mut().trim_text(true);
     let mut entries: Vec<ListEntry> = Vec::new();
+    let mut child_count: usize = 0;
     let mut in_response = false;
     let mut href = String::new();
     let mut in_href = false;
@@ -278,20 +308,24 @@ fn parse_multistatus(xml: &[u8], self_url: &str) -> Result<Vec<ListEntry>, Cloud
                                 .unwrap_or_else(|_| self_url.to_string());
                             let normalized = decoded.trim_matches('/');
                             let self_normalized = self_path.trim_matches('/');
-                            let unsafe_path = normalized.split('/').any(|segment| {
-                                segment == ".." || segment.contains('\\') || segment.contains(':')
-                            });
-                            if !unsafe_path
-                                && !normalized.is_empty()
-                                && normalized != self_normalized
-                            {
-                                let name = normalized.rsplit('/').next().unwrap_or("").to_string();
-                                if !name.is_empty() && super::validate_entry_name(&name).is_ok() {
-                                    entries.push(ListEntry {
-                                        name,
-                                        is_dir: decoded.ends_with('/') || is_collection,
-                                        size: if is_collection { None } else { length },
-                                    });
+                            if !normalized.is_empty() && normalized != self_normalized {
+                                child_count += 1;
+                                let unsafe_path = normalized.split('/').any(|segment| {
+                                    segment == ".."
+                                        || segment.contains('\\')
+                                        || segment.contains(':')
+                                });
+                                if !unsafe_path {
+                                    let name =
+                                        normalized.rsplit('/').next().unwrap_or("").to_string();
+                                    if !name.is_empty() && super::validate_entry_name(&name).is_ok()
+                                    {
+                                        entries.push(ListEntry {
+                                            name,
+                                            is_dir: decoded.ends_with('/') || is_collection,
+                                            size: if is_collection { None } else { length },
+                                        });
+                                    }
                                 }
                             }
                         }
@@ -317,7 +351,7 @@ fn parse_multistatus(xml: &[u8], self_url: &str) -> Result<Vec<ListEntry>, Cloud
         }
     }
     entries.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(entries)
+    Ok((entries, child_count))
 }
 
 /// Абсолютные `href` (некоторые WebDAV-серверы) → path; затем percent-decoding.
@@ -427,12 +461,16 @@ mod tests {
     <d:propstat><d:prop><d:resourcetype/><d:getcontentlength>1</d:getcontentlength></d:prop></d:propstat>
   </d:response>
 </d:multistatus>"#;
-        let entries = parse_multistatus(
+        let (entries, children) = parse_multistatus_with_count(
             xml,
             "https://disk.example/webdav/Finance/home-finance/inbox",
         )
         .unwrap();
         assert_eq!(entries.len(), 1);
+        assert_eq!(
+            children, 2,
+            "unsafe child names still make a directory non-empty"
+        );
         assert_eq!(entries[0].name, "фото 1.jpg");
         assert_eq!(entries[0].size, Some(7));
     }

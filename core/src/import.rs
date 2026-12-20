@@ -274,7 +274,11 @@ pub async fn run_once(
                 }
             }
         }
+        // Если после обработки устройство опустело (в т.ч. остались каталоги
+        // от старых версий) — убираем его; неудача здесь не влияет на отчёт.
+        let _ = provider.delete_empty_dir(&device_dir).await;
     }
+    let _ = provider.delete_empty_dir(&inbox).await;
     Ok(report)
 }
 
@@ -313,8 +317,13 @@ async fn process_batch(
             )));
         }
         match row.status.as_str() {
-            STATUS_CLOUD_DELETED | STATUS_OCR_PENDING | STATUS_MANUAL_ENTRY | STATUS_RECOGNIZED
-            | STATUS_NEEDS_REVIEW => {
+            STATUS_CLOUD_DELETED => {
+                // После старого удаления файлов каталоги могли остаться пустыми —
+                // подчищаем их без изменения статуса и отчёта (best-effort).
+                let _ = prune_empty_cloud_dirs(ctx.provider, device, batch).await;
+                return Ok(None);
+            }
+            STATUS_OCR_PENDING | STATUS_MANUAL_ENTRY | STATUS_RECOGNIZED | STATUS_NEEDS_REVIEW => {
                 return Ok(None);
             }
             STATUS_COMMITTED => {
@@ -806,6 +815,18 @@ async fn finalize_delete(
             Some(message),
         ));
     }
+    // После manifest батч пуст. Убираем пустые каталоги батча, устройства и inbox,
+    // не трогая корень home-finance. Ошибка → committed и повтор прохода:
+    // удаление файлов идемпотентно (отсутствующие файлы считаются удалёнными).
+    if let Err(message) = prune_empty_cloud_dirs(ctx.provider, device, batch).await {
+        update_batch_error(ctx.pool, batch, STATUS_COMMITTED, &message, attempts).await?;
+        return Ok(simple_outcome(
+            batch,
+            device,
+            STATUS_COMMITTED,
+            Some(message),
+        ));
+    }
     let now = chrono::Utc::now().to_rfc3339();
     sqlx::query(
         "UPDATE import_batches SET status = ?1, error = NULL, attempts = ?2, updated_at = ?3 WHERE batch_id = ?4",
@@ -833,6 +854,25 @@ fn simple_outcome(batch: &str, device: &str, status: &str, error: Option<String>
         report: outcome(batch, device, status, error),
         deleted: false,
     }
+}
+
+/// Удаляет пустые каталоги батча и его пустых родителей (устройство, inbox).
+/// Корень `home-finance` не удаляется. Непустые каталоги провайдеры оставляют.
+async fn prune_empty_cloud_dirs(
+    provider: &dyn CloudProvider,
+    device: &str,
+    batch: &str,
+) -> Result<(), String> {
+    for dir in [
+        format!("{CLOUD_ROOT}/{INBOX_DIR}/{device}/{batch}"),
+        format!("{CLOUD_ROOT}/{INBOX_DIR}/{device}"),
+        format!("{CLOUD_ROOT}/{INBOX_DIR}"),
+    ] {
+        if let Err(error) = provider.delete_empty_dir(&dir).await {
+            return Err(format!("cloud directory cleanup failed for {dir}: {error}"));
+        }
+    }
+    Ok(())
 }
 
 /// Фаза 2 удаления для батча, закоммиченного вне `run_once` (матчинг С6):
@@ -1377,7 +1417,7 @@ mod tests {
 
     #[tokio::test]
     async fn imports_expenses_and_creates_category_link_and_payee() {
-        let (_dir, pool, provider, data_dir) = setup().await;
+        let (dir, pool, provider, data_dir) = setup().await;
         let base = "home-finance/inbox/dev-1/batch-1";
         let line = expense_line("client-1", 123.456, "2026-12-08");
         let jsonl = line.as_bytes();
@@ -1406,6 +1446,11 @@ mod tests {
         .unwrap();
         assert_eq!(report.imported_transactions, 1, "{report:?}");
         assert_eq!(report.deleted_batches, 1);
+        assert!(
+            !dir.path().join("cloud/home-finance/inbox").exists(),
+            "empty batch/device/inbox dirs must be removed after cloud delete"
+        );
+        assert!(dir.path().join("cloud/home-finance").is_dir());
         let row: (f64, String, Option<String>, Option<String>) = sqlx::query_as(
             "SELECT amount, type, category_id, payee_id FROM transactions WHERE client_tx_id = 'client-1'",
         )
@@ -1917,6 +1962,10 @@ mod tests {
             self.inner.delete(path).await
         }
 
+        async fn delete_empty_dir(&self, path: &str) -> Result<bool, cloud::CloudError> {
+            self.inner.delete_empty_dir(path).await
+        }
+
         async fn mkdir_p(&self, path: &str) -> Result<(), cloud::CloudError> {
             self.inner.mkdir_p(path).await
         }
@@ -1982,6 +2031,207 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(status, STATUS_CLOUD_DELETED);
+    }
+
+    struct EmptyDirFailing<'a> {
+        inner: &'a LocalProvider,
+        failures: std::sync::atomic::AtomicUsize,
+    }
+
+    #[async_trait::async_trait]
+    impl CloudProvider for EmptyDirFailing<'_> {
+        fn kind(&self) -> &'static str {
+            "local"
+        }
+
+        async fn test(&self) -> Result<(), cloud::CloudError> {
+            self.inner.test().await
+        }
+
+        async fn list(&self, path: &str) -> Result<Vec<cloud::ListEntry>, cloud::CloudError> {
+            self.inner.list(path).await
+        }
+
+        async fn put(&self, path: &str, data: &[u8]) -> Result<(), cloud::CloudError> {
+            self.inner.put(path, data).await
+        }
+
+        async fn get(&self, path: &str) -> Result<Vec<u8>, cloud::CloudError> {
+            self.inner.get(path).await
+        }
+
+        async fn delete(&self, path: &str) -> Result<(), cloud::CloudError> {
+            self.inner.delete(path).await
+        }
+
+        async fn delete_empty_dir(&self, path: &str) -> Result<bool, cloud::CloudError> {
+            if self.failures.load(std::sync::atomic::Ordering::SeqCst) > 0 {
+                self.failures
+                    .fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+                return Err(cloud::CloudError::Remote {
+                    status: 503,
+                    message: "injected directory cleanup failure".to_string(),
+                });
+            }
+            self.inner.delete_empty_dir(path).await
+        }
+
+        async fn mkdir_p(&self, path: &str) -> Result<(), cloud::CloudError> {
+            self.inner.mkdir_p(path).await
+        }
+    }
+
+    #[tokio::test]
+    async fn directory_cleanup_failure_retries_without_reimporting() {
+        let (dir, pool, local, data_dir) = setup().await;
+        let base = "home-finance/inbox/dev-1/batch-dir-retry";
+        let jsonl = expense_line("client-dir-retry", 11.0, "2026-12-08");
+        local
+            .put(&format!("{base}/{EXPENSES_FILE}"), jsonl.as_bytes())
+            .await
+            .unwrap();
+        let manifest = manifest_json(
+            "batch-dir-retry",
+            "dev-1",
+            &[(
+                "expense",
+                EXPENSES_FILE,
+                "application/jsonl",
+                jsonl.as_bytes(),
+            )],
+        );
+        local
+            .put(&format!("{base}/{MANIFEST_FILE}"), manifest.as_bytes())
+            .await
+            .unwrap();
+        let flaky = EmptyDirFailing {
+            inner: &local,
+            failures: std::sync::atomic::AtomicUsize::new(1),
+        };
+        let report = run_once(
+            &pool,
+            &flaky,
+            &data_dir,
+            &prefs(),
+            &ImportOptions::default(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(report.imported_transactions, 1);
+        assert_eq!(report.deleted_batches, 0);
+        assert_eq!(report.errors, 1);
+        let status: String = sqlx::query_scalar(
+            "SELECT status FROM import_batches WHERE batch_id = 'batch-dir-retry'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(status, STATUS_COMMITTED);
+        assert!(dir
+            .path()
+            .join("cloud/home-finance/inbox/dev-1/batch-dir-retry")
+            .is_dir());
+
+        flaky.failures.store(0, std::sync::atomic::Ordering::SeqCst);
+        let report = run_once(
+            &pool,
+            &flaky,
+            &data_dir,
+            &prefs(),
+            &ImportOptions::default(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(report.imported_transactions, 0);
+        assert_eq!(report.deleted_batches, 1);
+        assert_eq!(report.errors, 0);
+        let status: String = sqlx::query_scalar(
+            "SELECT status FROM import_batches WHERE batch_id = 'batch-dir-retry'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(status, STATUS_CLOUD_DELETED);
+        assert!(!dir.path().join("cloud/home-finance/inbox").exists());
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM transactions")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(count, 1);
+    }
+
+    #[tokio::test]
+    async fn empty_dirs_are_removed_legacy_cleanup_keeps_non_empty() {
+        let (dir, pool, provider, data_dir) = setup().await;
+        let base = "home-finance/inbox/dev-1/batch-clean";
+        let jsonl = expense_line("client-clean", 15.0, "2026-12-08");
+        provider
+            .put(&format!("{base}/{EXPENSES_FILE}"), jsonl.as_bytes())
+            .await
+            .unwrap();
+        let manifest = manifest_json(
+            "batch-clean",
+            "dev-1",
+            &[(
+                "expense",
+                EXPENSES_FILE,
+                "application/jsonl",
+                jsonl.as_bytes(),
+            )],
+        );
+        provider
+            .put(&format!("{base}/{MANIFEST_FILE}"), manifest.as_bytes())
+            .await
+            .unwrap();
+        let report = run_once(
+            &pool,
+            &provider,
+            &data_dir,
+            &prefs(),
+            &ImportOptions::default(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(report.deleted_batches, 1);
+        assert!(!dir.path().join("cloud/home-finance/inbox").exists());
+
+        // Старый проход оставил пустой каталог батча с уже удалённым облачным
+        // статусом — следующий импорт должен подчистить его.
+        provider.mkdir_p(base).await.unwrap();
+        let report = run_once(
+            &pool,
+            &provider,
+            &data_dir,
+            &prefs(),
+            &ImportOptions::default(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(report.imported_transactions, 0);
+        assert!(
+            !dir.path().join("cloud/home-finance/inbox").exists(),
+            "legacy empty dirs must be removed on the next import"
+        );
+
+        // Непустой каталог (например, с чужим файлом) не удаляется.
+        provider
+            .put(&format!("{base}/{EXPENSES_FILE}"), b"not a completed batch")
+            .await
+            .unwrap();
+        let report = run_once(
+            &pool,
+            &provider,
+            &data_dir,
+            &prefs(),
+            &ImportOptions::default(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(report.imported_transactions, 0);
+        assert!(dir
+            .path()
+            .join("cloud/home-finance/inbox/dev-1/batch-clean")
+            .is_dir());
     }
 
     #[tokio::test]

@@ -77,6 +77,13 @@ pub trait CloudProvider: Send + Sync {
     async fn put(&self, path: &str, data: &[u8]) -> Result<(), CloudError>;
     async fn get(&self, path: &str) -> Result<Vec<u8>, CloudError>;
     async fn delete(&self, path: &str) -> Result<(), CloudError>;
+    /// Удаляет каталог, только если он пуст (идемпотентно).
+    /// Возвращает `true`, если каталог был удалён; `false` — если он не пуст
+    /// или уже отсутствует. Провайдеры без каталогов (S3) ничего не делают.
+    async fn delete_empty_dir(&self, path: &str) -> Result<bool, CloudError> {
+        let _ = path;
+        Ok(false)
+    }
     async fn mkdir_p(&self, path: &str) -> Result<(), CloudError>;
 }
 
@@ -280,6 +287,10 @@ impl CloudProvider for EncryptedProvider {
 
     async fn delete(&self, path: &str) -> Result<(), CloudError> {
         self.inner.delete(path).await
+    }
+
+    async fn delete_empty_dir(&self, path: &str) -> Result<bool, CloudError> {
+        self.inner.delete_empty_dir(path).await
     }
 
     async fn mkdir_p(&self, path: &str) -> Result<(), CloudError> {

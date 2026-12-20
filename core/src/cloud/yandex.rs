@@ -352,6 +352,35 @@ impl CloudProvider for YandexDiskProvider {
         }
     }
 
+    async fn delete_empty_dir(&self, path: &str) -> Result<bool, CloudError> {
+        super::validate_path(path)?;
+        // Проверяем пустоту по сырому `_embedded.total` (list() отфильтровывает
+        // недопустимые имена, поэтому по его длине нельзя безопасно судить о пустоте).
+        let mut url = self.url_with_path("/resources", path)?;
+        url.query_pairs_mut().append_pair("limit", "1");
+        let response = self
+            .send_with_retry(reqwest::Method::GET, url, None, true)
+            .await?;
+        let status = response.status();
+        if status.as_u16() == 404 {
+            return Ok(false);
+        }
+        if !status.is_success() {
+            return Err(remote_error(response).await);
+        }
+        let body = response.text().await?;
+        let page: ResourcesPage = parse_json(status.as_u16(), &body)?;
+        let Some(embedded) = page.embedded else {
+            return Ok(false);
+        };
+        let child_count = embedded.total.unwrap_or(embedded.items.len() as u64);
+        if child_count > 0 {
+            return Ok(false);
+        }
+        self.delete(path).await?;
+        Ok(true)
+    }
+
     async fn mkdir_p(&self, path: &str) -> Result<(), CloudError> {
         super::validate_path(path)?;
         let mut segments: Vec<&str> = Vec::new();
@@ -603,6 +632,10 @@ mod tests {
 
     impl FlakyApiServer {
         fn spawn(failures: usize) -> Self {
+            Self::spawn_with_total(failures, 0)
+        }
+
+        fn spawn_with_total(failures: usize, total: u64) -> Self {
             let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             listener.set_nonblocking(true).unwrap();
             let addr = listener.local_addr().unwrap();
@@ -623,9 +656,12 @@ mod tests {
                             let mut buffer = [0u8; 2048];
                             let _ = stream.read(&mut buffer);
                             let (status, body) = if count <= failures {
-                                ("503 Service Unavailable", "")
+                                ("503 Service Unavailable".to_string(), String::new())
                             } else {
-                                ("200 OK", r#"{"_embedded":{"total":0,"items":[]}}"#)
+                                (
+                                    "200 OK".to_string(),
+                                    format!(r#"{{"_embedded":{{"total":{total},"items":[]}}}}"#),
+                                )
                             };
                             let response = format!(
                                 "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -672,5 +708,42 @@ mod tests {
         .unwrap();
         provider.test().await.unwrap();
         assert_eq!(server.requests.load(Ordering::SeqCst), 3);
+    }
+
+    #[tokio::test]
+    async fn delete_empty_dir_checks_children_before_delete() {
+        let empty = FlakyApiServer::spawn_with_total(0, 0);
+        let provider = YandexDiskProvider::new(
+            &format!("http://{}", empty.addr),
+            "",
+            Some("oauth:test_token"),
+        )
+        .unwrap();
+        assert!(provider
+            .delete_empty_dir("home-finance/inbox/dev-1/batch-empty")
+            .await
+            .unwrap());
+        assert_eq!(
+            empty.requests.load(Ordering::SeqCst),
+            2,
+            "GET list + DELETE"
+        );
+
+        let non_empty = FlakyApiServer::spawn_with_total(0, 1);
+        let provider = YandexDiskProvider::new(
+            &format!("http://{}", non_empty.addr),
+            "",
+            Some("oauth:test_token"),
+        )
+        .unwrap();
+        assert!(!provider
+            .delete_empty_dir("home-finance/inbox/dev-1/batch-busy")
+            .await
+            .unwrap());
+        assert_eq!(
+            non_empty.requests.load(Ordering::SeqCst),
+            1,
+            "non-empty dir must not be deleted"
+        );
     }
 }

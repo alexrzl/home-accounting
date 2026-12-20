@@ -95,6 +95,26 @@ impl CloudProvider for LocalProvider {
         }
     }
 
+    async fn delete_empty_dir(&self, path: &str) -> Result<bool, CloudError> {
+        let dir = self.resolve(path)?;
+        if dir == self.root {
+            // Корень провайдера не удаляем даже пустым.
+            return Ok(false);
+        }
+        match tokio::fs::remove_dir(&dir).await {
+            Ok(()) => Ok(true),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::NotFound | std::io::ErrorKind::DirectoryNotEmpty
+                ) =>
+            {
+                Ok(false)
+            }
+            Err(error) => Err(error.into()),
+        }
+    }
+
     async fn mkdir_p(&self, path: &str) -> Result<(), CloudError> {
         let dir = self.resolve(path)?;
         tokio::fs::create_dir_all(&dir).await?;
@@ -133,6 +153,26 @@ mod tests {
             .delete("inbox/dev1/b1/manifest.json")
             .await
             .unwrap();
+    }
+
+    #[tokio::test]
+    async fn delete_empty_dir_only_when_empty_and_not_root() {
+        let dir = tempfile::tempdir().unwrap();
+        let provider = LocalProvider::new(dir.path().to_str().unwrap(), "home-finance");
+        provider.test().await.unwrap();
+        provider
+            .put("inbox/dev/batch/file.txt", b"x")
+            .await
+            .unwrap();
+
+        assert!(!provider.delete_empty_dir("inbox/dev/batch").await.unwrap());
+        provider.delete("inbox/dev/batch/file.txt").await.unwrap();
+        assert!(provider.delete_empty_dir("inbox/dev/batch").await.unwrap());
+        assert!(provider.delete_empty_dir("inbox/dev").await.unwrap());
+        assert!(provider.delete_empty_dir("inbox").await.unwrap());
+        assert!(!provider.delete_empty_dir("inbox").await.unwrap());
+        assert!(!provider.delete_empty_dir("").await.unwrap());
+        assert!(dir.path().join("home-finance").is_dir());
     }
 
     #[tokio::test]
